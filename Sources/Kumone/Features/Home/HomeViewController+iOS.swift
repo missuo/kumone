@@ -32,7 +32,7 @@ final class HomeViewController: UIViewController, UICollectionViewDelegate {
         navigationItem.largeTitleDisplayMode = .always
         view.backgroundColor = .systemBackground
 
-        collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
+        collectionView = ShelfCollectionView(frame: .zero, collectionViewLayout: makeLayout())
         collectionView.backgroundColor = .clear
         collectionView.delegate = self
         collectionView.contentInset.bottom = Theme.Layout.sectionSpacing + Theme.Layout.contentInset - 8

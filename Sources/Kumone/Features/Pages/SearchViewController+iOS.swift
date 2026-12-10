@@ -100,7 +100,7 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
             guard let self, let section = self.dataSource.sectionIdentifier(for: index) else { return nil }
             return self.layoutSection(for: section, environment: environment)
         }, configuration: configuration)
-        collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
+        collectionView = ShelfCollectionView(frame: view.bounds, collectionViewLayout: layout)
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .systemBackground
         collectionView.delegate = self

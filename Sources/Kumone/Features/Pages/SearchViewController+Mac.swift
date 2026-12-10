@@ -39,7 +39,7 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate, St
     private var loadTask: Task<Void, Never>?
 
     private let scrollView = NSScrollView()
-    private let collectionView = NSCollectionView()
+    private let collectionView = ShelfCollectionView()
     private var dataSource: NSCollectionViewDiffableDataSource<Section, Item>!
     private var sections: [Section] = []
     /// The songs the 综合 tab shows (its first six results).

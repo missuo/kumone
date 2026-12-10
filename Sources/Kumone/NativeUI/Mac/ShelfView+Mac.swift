@@ -168,14 +168,28 @@ private final class HeaderAccessoryButton: PressableControl {
 
 // MARK: - Horizontal scroll view
 
-/// Scrolls sideways; vertical wheel gestures go to the enclosing page.
+/// Scrolls sideways; vertical wheel gestures go to the enclosing page. Never
+/// shows a scroller (the SwiftUI `showsIndicators: false`): an
+/// `NSCollectionView` with a horizontal flow layout turns its enclosing
+/// scroll view's horizontal scroller back on when it tiles, so the scroller
+/// properties are pinned off here rather than set once.
 final class HorizontalScrollView: NSScrollView {
     private var forwardsGesture = false
 
+    override var hasHorizontalScroller: Bool {
+        get { false }
+        set { super.hasHorizontalScroller = false }
+    }
+
+    override var hasVerticalScroller: Bool {
+        get { false }
+        set { super.hasVerticalScroller = false }
+    }
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        hasHorizontalScroller = false
-        hasVerticalScroller = false
+        super.hasHorizontalScroller = false
+        super.hasVerticalScroller = false
         drawsBackground = false
         verticalScrollElasticity = .none
         horizontalScrollElasticity = .allowed
@@ -352,6 +366,33 @@ final class ShelfView: NSView, NSCollectionViewDelegate, NSCollectionViewDelegat
         guard fitsCardsToWidth, abs(bounds.width - lastWidth) > 0.5 else { return }
         lastWidth = bounds.width
         setCardSize(Theme.Layout.fittedShelfCardSize(availableWidth: bounds.width, leadingInset: contentInset))
+    }
+}
+/// An `NSCollectionView` with orthogonal (sideways) sections: AppKit nests
+/// a scroll view per such section, with a scroller; shelves never show one,
+/// so each nested scroll view loses its scrollers as it appears (sections
+/// added later and after reloads included).
+final class ShelfCollectionView: NSCollectionView {
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        Self.hideScrollers(in: subview)
+    }
+
+    override func layout() {
+        super.layout()
+        for subview in subviews { Self.hideScrollers(in: subview) }
+    }
+
+    /// The nested scroll views may sit in AppKit's own containers.
+    private static func hideScrollers(in view: NSView, depth: Int = 0) {
+        if let scroll = view as? NSScrollView {
+            if scroll.hasHorizontalScroller { scroll.hasHorizontalScroller = false }
+            if scroll.hasVerticalScroller { scroll.hasVerticalScroller = false }
+            scroll.horizontalScroller?.isHidden = true
+            return
+        }
+        guard depth < 3, !(view is NSCollectionViewElement) else { return }
+        for subview in view.subviews { hideScrollers(in: subview, depth: depth + 1) }
     }
 }
 #endif

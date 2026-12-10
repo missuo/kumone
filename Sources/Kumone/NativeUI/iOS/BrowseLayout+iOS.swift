@@ -726,4 +726,34 @@ final class ShelfView: UIView, UICollectionViewDelegate {
         }
     }
 }
+/// The collection view for pages with orthogonal (sideways) sections. UIKit
+/// gives each such section its own embedded scroll view with a horizontal
+/// indicator; shelves never show one (the SwiftUI `showsIndicators: false`),
+/// so every embedded scroll view — including sections added later and
+/// after reloads — has its indicators turned off as it appears.
+final class ShelfCollectionView: UICollectionView {
+    override init(frame: CGRect, collectionViewLayout layout: UICollectionViewLayout) {
+        super.init(frame: frame, collectionViewLayout: layout)
+        showsHorizontalScrollIndicator = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func didAddSubview(_ subview: UIView) {
+        super.didAddSubview(subview)
+        Self.hideIndicators(in: subview)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        for subview in subviews { Self.hideIndicators(in: subview) }
+    }
+
+    private static func hideIndicators(in view: UIView) {
+        guard let scroll = view as? UIScrollView, !(scroll is UICollectionView) else { return }
+        if scroll.showsHorizontalScrollIndicator { scroll.showsHorizontalScrollIndicator = false }
+        if scroll.showsVerticalScrollIndicator { scroll.showsVerticalScrollIndicator = false }
+    }
+}
 #endif

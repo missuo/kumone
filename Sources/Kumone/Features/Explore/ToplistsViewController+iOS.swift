@@ -21,7 +21,7 @@ final class ToplistsViewController: UIViewController, UICollectionViewDelegate {
             grid.contentInsets.bottom = Theme.Layout.contentInset
             return grid
         }
-        collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        collectionView = ShelfCollectionView(frame: .zero, collectionViewLayout: layout)
         collectionView.backgroundColor = .clear
         collectionView.delegate = self
         collectionView.contentInset.bottom = IOSPageMetrics.playerClearance

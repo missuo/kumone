@@ -255,6 +255,19 @@ enum MacShellDebugHooks {
             let maxY = max(0, (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height)
             scroll.contentView.scroll(to: NSPoint(x: 0, y: min(y, maxY)))
             scroll.reflectScrolledClipView(scroll.contentView)
+        case "scrollers":
+            // scrollers — every scroll view in the main window with a
+            // horizontal scroller (none of the shelves may have one).
+            func walk(_ view: NSView, _ out: inout [String]) {
+                if let scroll = view as? NSScrollView, scroll.hasHorizontalScroller {
+                    out.append("\(type(of: scroll)) \(Int(scroll.frame.width))x\(Int(scroll.frame.height))")
+                }
+                view.subviews.forEach { walk($0, &out) }
+            }
+            var found: [String] = []
+            if let content = AppDelegate.shared?.mainWindowController?.window?.contentView { walk(content, &found) }
+            print("SCROLLERS horizontal=\(found.count) \(found.joined(separator: "; "))")
+            fflush(stdout)
         case "tracklist":
             // tracklist:select | tracklist:menu:<row> | tracklist:play:<row> | tracklist:hover:<row>
             guard let page = shell?.debugTopPage, let list = trackList(in: page) else { return }

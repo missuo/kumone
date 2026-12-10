@@ -165,12 +165,9 @@ private final class OtherAlbumsShelf: NSView {
             card.onPress = { AppRouter.shared.open(.album(album.id)) }
             row.addArrangedSubview(card)
         }
-        let scroll = NSScrollView()
-        scroll.drawsBackground = false
-        scroll.hasHorizontalScroller = true
-        scroll.scrollerStyle = .overlay
-        scroll.horizontalScrollElasticity = .allowed
-        scroll.verticalScrollElasticity = .none
+        // No scroller (the SwiftUI `showsIndicators: false`); vertical wheel
+        // gestures go on to the page.
+        let scroll = HorizontalScrollView()
         let document = FlippedView()
         document.addSubview(row)
         row.frame.origin = .zero

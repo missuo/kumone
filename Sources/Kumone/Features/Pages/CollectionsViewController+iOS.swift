@@ -57,7 +57,7 @@ final class CollectionsViewController: UIViewController, UICollectionViewDelegat
                 }
             }
         }, configuration: configuration)
-        collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        collectionView = ShelfCollectionView(frame: .zero, collectionViewLayout: layout)
         collectionView.backgroundColor = .clear
         collectionView.delegate = self
         collectionView.contentInset.bottom = 20 + IOSPageMetrics.playerClearance
