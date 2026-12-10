@@ -1,5 +1,4 @@
 import Foundation
-import os
 
 /// A page of the service that a link names: what a share link points at and
 /// what a pasted or opened link opens (#160).
@@ -208,34 +207,42 @@ struct MusicLinkResolver {
     }
 
     /// The page `url` names, following redirects when it is a short link.
+    /// Redirects are followed one hop at a time from each response's
+    /// `Location`, so the page itself is never downloaded and the logic does
+    /// not depend on how a URL loading system reports redirects.
     func resolve(_ url: URL) async throws -> MusicLink? {
         if let link = MusicLink(url: url) { return link }
         guard MusicLink.isShortLink(url) else { return nil }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 10
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-        let tracker = RedirectTracker()
-        let (_, response) = try await session.data(for: request, delegate: tracker)
-        if let link = tracker.link { return link }
-        return response.url.flatMap(MusicLink.init(url:))
+        var current = url
+        for _ in 0..<Self.maxHops {
+            var request = URLRequest(url: current)
+            request.timeoutInterval = 10
+            request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+            let (_, response) = try await session.data(for: request, delegate: NoRedirects.shared)
+            guard let http = response as? HTTPURLResponse, (300..<400).contains(http.statusCode),
+                  let location = http.value(forHTTPHeaderField: "Location"),
+                  let next = URL(string: location, relativeTo: current)?.absoluteURL else {
+                return response.url.flatMap(MusicLink.init(url:))
+            }
+            if let link = MusicLink(url: next) { return link }
+            current = next
+        }
+        return nil
     }
+
+    private static let maxHops = 5
 
     private static let userAgent =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 }
 
-/// Stops at the first redirect that names a page, so the page itself is
-/// never downloaded.
-private final class RedirectTracker: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private let found = OSAllocatedUnfairLock<MusicLink?>(initialState: nil)
-
-    var link: MusicLink? { found.withLock { $0 } }
+/// Refuses automatic redirects so `resolve(_:)` sees each 3xx response.
+private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    static let shared = NoRedirects()
 
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest) async -> URLRequest? {
-        guard let url = request.url, let link = MusicLink(url: url) else { return request }
-        found.withLock { $0 = link }
-        return nil
+        nil
     }
 }

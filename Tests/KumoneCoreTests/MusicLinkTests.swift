@@ -188,12 +188,10 @@ private final class RedirectStub: URLProtocol, @unchecked Sendable {
         Self.log[id, default: []].append(url.absoluteString)
         let target = Self.routes[id]?[url.absoluteString]
         Self.lock.unlock()
-        if let target, let next = URL(string: target) {
+        if let target {
+            // A bare 3xx response; the resolver reads `Location` itself.
             let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1",
                                            headerFields: ["Location": target])!
-            var redirect = URLRequest(url: next)
-            redirect.setValue(id, forHTTPHeaderField: Self.header)
-            client?.urlProtocol(self, wasRedirectedTo: redirect, redirectResponse: response)
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocolDidFinishLoading(self)
             return
