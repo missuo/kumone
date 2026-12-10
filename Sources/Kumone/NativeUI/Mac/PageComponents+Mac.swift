@@ -6,7 +6,7 @@
 //   symbol, headline title, secondary subtitle, optional 重试 button.
 // - `SkeletonBlock`: `SkeletonView` — quaternary rounded block with a
 //   sweeping highlight (Core Animation, paused under Reduce Motion).
-// - `TrackPageCapsuleButton`: the accent-gradient 播放全部 capsule with its shadow.
+// - (播放全部 is `GradientCapsuleButton`, `PageScrollView+Mac.swift`.)
 // - `CapsuleButton`: the `.primary.opacity(0.06)` capsule (收藏, 心动模式, 下载任务…).
 // - `CircleIconButton`: an icon in a 0.06 circle (share).
 // - `ListSearchField`: the in-list search capsule at the end of an action row.
@@ -176,67 +176,6 @@ final class SkeletonBlock: NSView {
         sweep.duration = 1.5
         sweep.repeatCount = .infinity
         shimmer.add(sweep, forKey: "sweep")
-    }
-}
-
-/// The accent-gradient capsule (播放全部): white semibold label with an icon.
-final class TrackPageCapsuleButton: PressableControl {
-    private let gradient = CAGradientLayer()
-    private let label: NSTextField
-    private let icon = NSImageView()
-    private let padding: NSSize
-
-    init(title: String, symbol: String = "play.fill", fontSize: CGFloat = 13,
-         padding: NSSize = NSSize(width: 18, height: 8), shadowOpacity: CGFloat = 0.3) {
-        label = NSTextField.label(title, font: .systemFont(ofSize: fontSize, weight: .semibold), color: .white)
-        self.padding = padding
-        super.init(frame: .zero)
-        gradient.colors = [NativeTheme.accentGradientStart.cgColor, NativeTheme.accentDeep.cgColor]
-        gradient.startPoint = CGPoint(x: 0, y: 1)
-        gradient.endPoint = CGPoint(x: 1, y: 0)
-        layer?.addSublayer(gradient)
-        layer?.shadowColor = NativeTheme.accent.cgColor
-        layer?.shadowOpacity = Float(shadowOpacity)
-        layer?.shadowRadius = 3
-        layer?.shadowOffset = CGSize(width: 0, height: -2)
-        icon.image = NSImage.symbol(symbol, pointSize: fontSize, weight: .semibold)
-        icon.contentTintColor = .white
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        let stack = NSStackView(views: [icon, label])
-        stack.spacing = 6
-        // Hug the label: the capsule never grows to fill a row.
-        stack.setHuggingPriority(.required, for: .horizontal)
-        stack.setHuggingPriority(.required, for: .vertical)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: padding.width),
-            trailingAnchor.constraint(equalTo: stack.trailingAnchor, constant: padding.width),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: padding.height),
-            bottomAnchor.constraint(equalTo: stack.bottomAnchor, constant: padding.height),
-        ])
-        setAccessibilityLabel(title)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    var title: String {
-        get { label.stringValue }
-        set { label.stringValue = newValue; setAccessibilityLabel(newValue) }
-    }
-
-    override func layout() {
-        super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        gradient.frame = bounds
-        gradient.cornerRadius = bounds.height / 2
-        layer?.cornerRadius = bounds.height / 2
-        layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: bounds.height / 2,
-                                   cornerHeight: bounds.height / 2, transform: nil)
-        CATransaction.commit()
     }
 }
 

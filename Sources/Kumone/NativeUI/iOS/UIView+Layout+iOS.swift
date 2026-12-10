@@ -46,6 +46,41 @@ extension UIViewController {
     }
 }
 
+extension UIView {
+    /// The controller whose view contains this one.
+    var owningViewController: UIViewController? {
+        var responder: UIResponder? = next
+        while let current = responder {
+            if let controller = current as? UIViewController { return controller }
+            responder = current.next
+        }
+        return nil
+    }
+}
+
+extension UILabel {
+    /// A label in a fixed font (the UIKit twin of `NSTextField.label`).
+    static func make(_ text: String = "", font: UIFont, color: UIColor = .label, lines: Int = 1,
+                     alignment: NSTextAlignment = .natural) -> UILabel {
+        let label = UILabel()
+        label.text = text
+        label.font = font
+        label.textColor = color
+        label.numberOfLines = lines
+        label.textAlignment = alignment
+        return label
+    }
+
+    /// A label in a Dynamic Type text style that follows the content size.
+    static func make(_ text: String = "", style: UIFont.TextStyle, color: UIColor = .label, lines: Int = 1,
+                     alignment: NSTextAlignment = .natural) -> UILabel {
+        let label = make(text, font: .preferredFont(forTextStyle: style), color: color, lines: lines,
+                         alignment: alignment)
+        label.adjustsFontForContentSizeCategory = true
+        return label
+    }
+}
+
 extension UIColor {
     /// A color with separate light/dark values.
     static func dynamic(light: UIColor, dark: UIColor) -> UIColor {

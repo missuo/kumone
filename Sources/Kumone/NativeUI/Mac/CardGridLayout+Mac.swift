@@ -110,9 +110,9 @@ enum CardGridPage {
 }
 
 /// A collection-view supplementary view hosting one arbitrary view.
-final class HostingSupplementaryView: NSView, NSCollectionViewElement {
-    static let headerIdentifier = NSUserInterfaceItemIdentifier("HostingHeader")
-    static let footerIdentifier = NSUserInterfaceItemIdentifier("HostingFooter")
+final class ContainerSupplementaryView: NSView, NSCollectionViewElement {
+    static let headerIdentifier = NSUserInterfaceItemIdentifier("ContainerHeader")
+    static let footerIdentifier = NSUserInterfaceItemIdentifier("ContainerFooter")
 
     private(set) var hosted: NSView?
 

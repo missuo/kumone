@@ -893,3 +893,7 @@
 "添加到播放队列" = "Add to Queue";
 "已添加到播放队列" = "Added to Queue";
 "播放最新节目" = "Play Latest Episodes";
+
+// Comments sort (its own key: "推荐" alone is the Home tab)
+"comments.sort.recommended" = "Recommended";
+"最热" = "Hot";

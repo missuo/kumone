@@ -57,6 +57,8 @@ final class IPadPlayerBarView: UIView {
         artistLabel.font = .systemFont(ofSize: 11)
         artistLabel.textColor = .secondaryLabel
         artistLabel.lineBreakMode = .byTruncatingTail
+        // An episode's podcast name opens the podcast (#133).
+        artistLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(openRadio)))
         qualityTag.font = .systemFont(ofSize: 9, weight: .semibold)
         qualityTag.textColor = NativeTheme.accent
         qualityTag.textAlignment = .center
@@ -198,7 +200,11 @@ final class IPadPlayerBarView: UIView {
     private func apply(track: Track?) {
         self.track = track
         titleView.update(text: track?.name ?? String(localized: "未在播放"), fontSize: 13, weight: .medium)
-        artistLabel.text = track?.artistNames ?? "Kumone"
+        artistLabel.text = track?.playerSubtitle ?? "Kumone"
+        let radioName = track?.podcastRadioID != nil ? track?.album.name : nil
+        artistLabel.isUserInteractionEnabled = radioName != nil
+        artistLabel.accessibilityTraits = radioName != nil ? .link : .staticText
+        artistLabel.accessibilityHint = radioName.map { String(localized: "打开播客：\($0)") }
         vip.isHidden = track?.fee != 1
         likeButton.isHidden = track == nil
         addButton.isHidden = track == nil
@@ -206,6 +212,11 @@ final class IPadPlayerBarView: UIView {
         centerSection.alpha = track == nil ? 0.5 : 1
         applyLiked(AccountStore.shared.likedTrackIDs)
         setNeedsLayout()
+    }
+
+    @objc private func openRadio() {
+        guard let radioID = track?.podcastRadioID else { return }
+        AppRouter.shared.open(.radio(radioID))
     }
 
     private func applyLiked(_ ids: Set<Int>) {

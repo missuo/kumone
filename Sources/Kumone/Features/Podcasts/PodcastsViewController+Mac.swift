@@ -79,9 +79,9 @@ final class PodcastsViewController: NSViewController {
         ])
 
         collectionView.register(CenteredCoverCardItem.self, forItemWithIdentifier: CenteredCoverCardItem.identifier)
-        for (kind, identifier) in [(NSCollectionView.elementKindSectionHeader, HostingSupplementaryView.headerIdentifier),
-                                   (NSCollectionView.elementKindSectionFooter, HostingSupplementaryView.footerIdentifier)] {
-            collectionView.register(HostingSupplementaryView.self, forSupplementaryViewOfKind: kind, withIdentifier: identifier)
+        for (kind, identifier) in [(NSCollectionView.elementKindSectionHeader, ContainerSupplementaryView.headerIdentifier),
+                                   (NSCollectionView.elementKindSectionFooter, ContainerSupplementaryView.footerIdentifier)] {
+            collectionView.register(ContainerSupplementaryView.self, forSupplementaryViewOfKind: kind, withIdentifier: identifier)
         }
         dataSource = NSCollectionViewDiffableDataSource<Int, CoverCardModel>(collectionView: collectionView) {
             collectionView, indexPath, card in
@@ -94,8 +94,8 @@ final class PodcastsViewController: NSViewController {
             let isHeader = kind == NSCollectionView.elementKindSectionHeader
             let view = collectionView.makeSupplementaryView(
                 ofKind: kind,
-                withIdentifier: isHeader ? HostingSupplementaryView.headerIdentifier : HostingSupplementaryView.footerIdentifier,
-                for: indexPath) as? HostingSupplementaryView
+                withIdentifier: isHeader ? ContainerSupplementaryView.headerIdentifier : ContainerSupplementaryView.footerIdentifier,
+                for: indexPath) as? ContainerSupplementaryView
             view?.host(isHeader ? self.header : self.footer)
             return view
         }

@@ -121,7 +121,7 @@ final class PlaylistDetailViewController: NSViewController {
 
     private func makeHeader(subscribe: Bool, heartbeat: Bool) -> DetailHeaderView {
         let header = DetailHeaderView()
-        let playAll = TrackPageCapsuleButton(title: String(localized: "播放全部"))
+        let playAll = GradientCapsuleButton(title: String(localized: "播放全部"), symbol: "play.fill")
         playAll.onPress = { [weak self] in self?.model.playAll() }
         playAll.setAccessibilityIdentifier("playlist-play-all")
         header.actionRow.addArrangedSubview(playAll)
@@ -192,7 +192,7 @@ final class PlaylistDetailViewController: NSViewController {
             downloadControl.model.enabled = model.content.canDownloadAll
             if downloadControl.model.tracks != model.content.tracks { downloadControl.model.tracks = model.content.tracks }
         }
-        let playAll = header.actionRow.arrangedSubviews.first as? TrackPageCapsuleButton
+        let playAll = header.actionRow.arrangedSubviews.first as? GradientCapsuleButton
         playAll?.isEnabled = !model.playable.isEmpty
     }
 

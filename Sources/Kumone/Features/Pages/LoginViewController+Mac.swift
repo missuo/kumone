@@ -30,7 +30,7 @@ final class LoginViewController: NSViewController {
     private let codeField = NSTextField()
     private let sendCodeButton = SendCodeButton()
     private let smsMessage = NSTextField.wrapping(font: .systemFont(ofSize: 12), color: NativeTheme.accent)
-    private let smsLogin = FormCapsuleButton(title: String(localized: "登录"))
+    private let smsLogin = GradientCapsuleButton.form(title: String(localized: "登录"))
 
     // `.frame(minHeight: 300)`: the form centred in at least 300pt.
     private lazy var smsContainer = MinHeightCenteringView(content: smsSection, minHeight: 300)
@@ -384,7 +384,7 @@ final class LoginViewController: NSViewController {
             smsMessage.isHidden = message == nil
         }
         smsLogin.isEnabled = model.canLoginWithCode
-        smsLogin.isLoading = model.smsLoggingIn
+        smsLogin.isBusy = model.smsLoggingIn
         smsContainer.contentDidChange()
     }
 
@@ -623,74 +623,4 @@ private final class SendCodeButton: PressableControl {
     }
 }
 
-/// The accent-gradient capsule button (`Theme.accentGradient` in a Capsule,
-/// 15pt semibold white, 13pt vertical padding); grey while disabled, a
-/// spinner while loading.
-final class FormCapsuleButton: PressableControl {
-    private let gradient = CAGradientLayer()
-    private let label: NSTextField
-    private let spinner = NSProgressIndicator()
-
-    var isLoading = false {
-        didSet {
-            label.alphaValue = isLoading ? 0 : 1
-            if isLoading { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
-        }
-    }
-
-    init(title: String) {
-        label = NSTextField.label(title, font: .systemFont(ofSize: 15, weight: .semibold), color: .white)
-        super.init(frame: .zero)
-        pressScale = 0.97
-        disabledOpacity = 1
-        gradient.colors = [NativeTheme.accentGradientStart.cgColor, NativeTheme.accentDeep.cgColor]
-        gradient.startPoint = CGPoint(x: 0, y: 1)
-        gradient.endPoint = CGPoint(x: 1, y: 0)
-        layer?.addSublayer(gradient)
-        layer?.masksToBounds = true
-        label.alignment = .center
-        addSubview(label)
-        spinner.style = .spinning
-        spinner.controlSize = .small
-        spinner.isDisplayedWhenStopped = false
-        spinner.appearance = NSAppearance(named: .darkAqua)
-        spinner.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(spinner)
-        NSLayoutConstraint.activate([
-            label.centerXAnchor.constraint(equalTo: centerXAnchor),
-            label.centerYAnchor.constraint(equalTo: centerYAnchor),
-            spinner.centerXAnchor.constraint(equalTo: centerXAnchor),
-            spinner.centerYAnchor.constraint(equalTo: centerYAnchor),
-            heightAnchor.constraint(equalToConstant: 13 + 18 + 13),
-        ])
-        setAccessibilityLabel(title)
-        updateFill()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    override var isEnabled: Bool {
-        didSet { updateFill() }
-    }
-
-    override func layout() {
-        super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        gradient.frame = bounds
-        layer?.cornerRadius = bounds.height / 2
-        CATransaction.commit()
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateFill()
-    }
-
-    private func updateFill() {
-        gradient.isHidden = !isEnabled
-        layer?.backgroundColor = isEnabled ? nil : resolvedCGColor(.secondary(0.25))
-    }
-}
 #endif

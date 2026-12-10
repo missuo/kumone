@@ -1,7 +1,6 @@
 #if os(macOS)
 import AppKit
 import Combine
-import SwiftUI // TRANSITIONAL: the comments column (`RegularCommentsPanel`) is still SwiftUI.
 
 /// The immersive now-playing page (`NowPlayingView`'s regular layout — the
 /// macOS window never gets narrower than its 720pt compact breakpoint):
@@ -32,20 +31,20 @@ final class NowPlayingViewController: NSViewController {
     // Right column
     private let rightColumn = FlippedView()
     private let lyrics = LyricsListView(metrics: .nowPlaying)
-    private let columnSwitch = ColumnSwitchView()
+    private let columnSwitch = RegularColumnSwitchView()
     private let queueButton = NowPlayingCircleButton(symbol: "list.bullet", size: 13, diameter: 32)
     private let sizeButton = NowPlayingCircleButton(symbol: "textformat.size", size: 13, diameter: 32)
     private let loadingIndicator = NSProgressIndicator()
     private let instrumentalView = InstrumentalView()
     private let noLyricsLabel = NSTextField.label(String(localized: "暂无歌词"), font: .systemFont(ofSize: 15),
                                                   color: NSColor.white.withAlphaComponent(0.5))
-    private var commentsHost: NSViewController?
+    private var commentsHost: SongCommentsViewController?
     private var commentsTrackID: Int?
 
     private let collapseButton = NowPlayingCircleButton(symbol: "chevron.down", size: 14, diameter: 36,
                                                         weight: .semibold)
 
-    private var columnPage: ColumnSwitchView.Page = .lyrics
+    private var columnPage: RegularColumnPage = .lyrics
     private var track: Track?
     private var feedLyrics: ParsedLyrics?
     private var queuePopover: NSPopover?
@@ -88,7 +87,7 @@ final class NowPlayingViewController: NSViewController {
 
         artwork.onPress = { [weak self] in self?.artworkPressed() }
         links.onOpenDestination = { [weak self] destination in self?.onOpenDestination?(destination) }
-        columnSwitch.onSelect = { [weak self] page in self?.setColumnPage(page) }
+        columnSwitch.onChange = { [weak self] page in self?.setColumnPage(page) }
 
         queueButton.toolTip = String(localized: "播放队列")
         queueButton.setAccessibilityLabel(String(localized: "播放队列"))
@@ -282,7 +281,7 @@ final class NowPlayingViewController: NSViewController {
         return .none
     }
 
-    private func setColumnPage(_ page: ColumnSwitchView.Page) {
+    private func setColumnPage(_ page: RegularColumnPage) {
         columnPage = page
         updateRightColumn(animated: true)
     }
@@ -298,14 +297,15 @@ final class NowPlayingViewController: NSViewController {
         if content == .comments, let track = commentsTrack {
             if commentsHost == nil || commentsTrackID != track.id {
                 removeComments()
-                let host = SwiftUIBridge.controller(RegularCommentsPanel(track: track).id(track.id))
-                host.view.appearance = NSAppearance(named: .darkAqua)
+                let host = SongCommentsViewController(track: track, style: .embedded)
+                host.view.setAccessibilityIdentifier("regularNowPlayingComments")
                 addChild(host)
                 rightColumn.addSubview(host.view, positioned: .below, relativeTo: columnSwitch)
                 commentsHost = host
                 commentsTrackID = track.id
                 fadeIn(host.view, animated: animated)
             }
+            commentsHost?.isActive = true
         } else {
             removeComments()
         }
@@ -460,7 +460,7 @@ final class NowPlayingViewController: NSViewController {
         noLyricsLabel.frame = NSRect(x: 0, y: ((bounds.height - labelHeight) / 2).rounded(), width: bounds.width,
                                      height: labelHeight)
         loadingIndicator.frame = NSRect(x: (bounds.width - 16) / 2, y: (bounds.height - 16) / 2, width: 16, height: 16)
-        commentsHost?.view.frame = NSRect(x: 0, y: 52, width: bounds.width, height: max(0, bounds.height - 52))
+        commentsHost?.view.frame = NSRect(x: 8, y: 52, width: max(0, bounds.width - 16), height: max(0, bounds.height - 52))
         let switchSize = columnSwitch.intrinsicContentSize
         columnSwitch.frame = NSRect(x: 24, y: 0, width: switchSize.width, height: switchSize.height)
         let barHeight = switchSize.height
@@ -479,7 +479,7 @@ final class NowPlayingViewController: NSViewController {
     }
 
     func debugShowQueue() { toggleQueue() }
-    func debugSelectColumn(_ page: ColumnSwitchView.Page) {
+    func debugSelectColumn(_ page: RegularColumnPage) {
         columnSwitch.selection = page
         setColumnPage(page)
     }
@@ -562,7 +562,7 @@ private final class NowPlayingBackdropView: NSView {
         CATransaction.setAnimationDuration(animated && !MacMotion.reduceMotion ? 0.8 : 0)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
         CATransaction.setDisableActions(!animated || MacMotion.reduceMotion)
-        wash.colors = [NSColor(colors.primary).cgColor, NSColor(colors.secondary).cgColor]
+        wash.colors = [colors.primaryColor.cgColor, colors.secondaryColor.cgColor]
         CATransaction.commit()
     }
 }
@@ -589,11 +589,8 @@ private final class NowPlayingArtworkView: PressableControl {
         pressedOpacity = 0.85
         stage.wantsLayer = true
         addSubview(stage)
+        stage.setDropShadow(opacity: 0.45, radius: 36, y: 18)
         guard let stageLayer = stage.layer else { return }
-        stageLayer.shadowColor = NSColor.black.cgColor
-        stageLayer.shadowOpacity = 0.45
-        stageLayer.shadowRadius = 36
-        stageLayer.shadowOffset = CGSize(width: 0, height: -18)
         clip.masksToBounds = true
         clip.cornerRadius = 18
         clip.cornerCurve = .continuous

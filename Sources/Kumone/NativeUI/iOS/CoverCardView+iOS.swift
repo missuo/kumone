@@ -270,6 +270,51 @@ final class CoverCardCell: CardCell {
     }
 }
 
+/// A cover card outside a collection view (a plain stack of cards): a
+/// fixed-width `CoverCardView` that dims while pressed and opens the model's
+/// destination when tapped.
+final class CoverCardControl: UIControl {
+    let card = CoverCardView()
+    private let width: CGFloat
+
+    init(model: CoverCardModel, width: CGFloat = Theme.Layout.cardSize) {
+        self.width = width
+        super.init(frame: .zero)
+        card.isUserInteractionEnabled = false
+        card.configure(with: model)
+        addSubview(card)
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        accessibilityLabel = card.accessibilityLabel
+        addAction(UIAction { [weak self] _ in
+            guard let destination = self?.card.model?.destination else { return }
+            AppRouter.shared.open(destination)
+        }, for: .touchUpInside)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var intrinsicContentSize: CGSize {
+        let model = card.model
+        return CGSize(width: width, height: CoverCardView.height(width: width, titleLines: model?.titleLines ?? 2,
+                                                                 hasSubtitle: !(model?.subtitle ?? "").isEmpty))
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        card.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+                self.card.alpha = self.isHighlighted ? 0.8 : 1
+            }
+        }
+    }
+}
+
 final class ArtistCardCell: CardCell {
     static let reuseIdentifier = "ArtistCardCell"
     let card = ArtistCardView()

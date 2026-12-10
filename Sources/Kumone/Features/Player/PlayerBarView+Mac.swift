@@ -1,7 +1,6 @@
 #if os(macOS)
 import AppKit
 import Combine
-import SwiftUI // TRANSITIONAL: the add-to-playlist sheet is still SwiftUI.
 
 /// The floating player bar (`PlayerBar`): a 56pt glass capsule inset 20pt
 /// from the page column's sides and 16pt from its bottom, over a faint
@@ -177,8 +176,8 @@ final class PlayerBarView: FlippedView {
             .sinkDistinctOnMain { [weak self] order in
                 self?.orderButton.symbolName = order.symbolName
                 self?.orderButton.isActive = order != .listed
-                self?.orderButton.toolTip = order.helpText
-                self?.orderButton.setAccessibilityLabel(order.helpText)
+                self?.orderButton.toolTip = order.controlHelp
+                self?.orderButton.setAccessibilityLabel(order.controlHelp)
             }
             .store(in: &bag)
         player.$repeatMode
@@ -393,14 +392,6 @@ final class PlayerBarView: FlippedView {
     }
 }
 
-private extension QueueOrder {
-    var helpText: String {
-        switch self {
-        case .listed, .shuffled: return String(localized: "随机播放")
-        case .autoMix: return String(localized: "AutoMix 顺序")
-        }
-    }
-}
 
 // MARK: - Artwork button
 
@@ -417,10 +408,7 @@ private final class ArtworkButton: PressableControl {
         super.init(frame: frameRect)
         artwork.borderOpacity = 0.1
         addSubview(artwork)
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = 0.2
-        layer?.shadowRadius = 4
-        layer?.shadowOffset = CGSize(width: 0, height: -2)
+        setDropShadow(opacity: 0.2, radius: 4, y: 2)
         toolTip = String(localized: "打开播放页")
         setAccessibilityLabel(String(localized: "打开播放页"))
         setAccessibilityHelp(String(localized: "打开播放页"))
@@ -457,10 +445,7 @@ private final class PlayPauseButton: PressableControl {
         gradient.cornerRadius = 15
         gradient.masksToBounds = true
         layer?.addSublayer(gradient)
-        layer?.shadowColor = NativeTheme.accent.cgColor
-        layer?.shadowOpacity = 0.35
-        layer?.shadowRadius = 5
-        layer?.shadowOffset = CGSize(width: 0, height: -1)
+        setDropShadow(NativeTheme.accent, opacity: 0.35, radius: 5, y: 1)
         icon.imageScaling = .scaleNone
         icon.contentTintColor = .white
         addSubview(icon)
@@ -547,7 +532,8 @@ final class ScrubberView: FlippedView {
         thumb.shadowColor = NSColor.black.cgColor
         thumb.shadowOpacity = 0.25
         thumb.shadowRadius = 1.5
-        thumb.shadowOffset = CGSize(width: 0, height: -0.5)
+        // A sublayer of a flipped view: y runs down.
+        thumb.shadowOffset = CGSize(width: 0, height: 0.5)
         thumb.opacity = 0
         setAccessibilityElement(true)
         setAccessibilityRole(.slider)

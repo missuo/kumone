@@ -168,9 +168,9 @@ final class MainMenuController: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     private func applyShortcuts() {
         for (action, item) in shortcutItems {
-            let shortcut = ShortcutManager.shared.shortcut(for: action, isGlobal: false)
-            item.keyEquivalent = shortcut.key
-            item.keyEquivalentModifierMask = shortcut.key.isEmpty ? [] : shortcut.modifiers.nsModifierFlags
+            let equivalent = ShortcutManager.shared.shortcut(for: action, isGlobal: false).menuKeyEquivalent
+            item.keyEquivalent = equivalent.key
+            item.keyEquivalentModifierMask = equivalent.modifiers
         }
     }
 

@@ -127,7 +127,7 @@ enum MacShellDebugHooks {
 
     static func install() {
         guard ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS"] == "1", observer == nil else { return }
-        let channel = (ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS_CHANNEL"] ?? ProcessInfo.processInfo.environment["KUMONE_DEBUG_CHANNEL"]).map { ".\($0)" } ?? ""
+        let channel = ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS_CHANNEL"].map { ".\($0)" } ?? ""
         observer = DistributedNotificationCenter.default().addObserver(
             forName: .init("app.kumone.debug" + channel), object: nil, queue: .main) { note in
             guard var command = note.object as? String else { return }

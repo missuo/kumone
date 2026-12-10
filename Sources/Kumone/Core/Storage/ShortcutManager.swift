@@ -1,5 +1,4 @@
 #if os(macOS)
-import SwiftUI
 import AppKit
 import OSLog
 
@@ -16,15 +15,6 @@ public struct UserShortcut: Codable, Equatable {
         public static let shift   = ShortcutModifiers(rawValue: 1 << 1)
         public static let option  = ShortcutModifiers(rawValue: 1 << 2)
         public static let control = ShortcutModifiers(rawValue: 1 << 3)
-
-        public var eventModifiers: EventModifiers {
-            var flags: EventModifiers = []
-            if contains(.command) { flags.insert(.command) }
-            if contains(.shift) { flags.insert(.shift) }
-            if contains(.option) { flags.insert(.option) }
-            if contains(.control) { flags.insert(.control) }
-            return flags
-        }
 
         public var nsModifierFlags: NSEvent.ModifierFlags {
             var flags: NSEvent.ModifierFlags = []
@@ -45,9 +35,10 @@ public struct UserShortcut: Codable, Equatable {
         }
     }
 
-    public var keyboardShortcut: KeyboardShortcut? {
-        guard !key.isEmpty else { return nil }
-        return KeyboardShortcut(KeyEquivalent(Character(key)), modifiers: modifiers.eventModifiers)
+    /// The shortcut as an `NSMenuItem` key equivalent: the key and its
+    /// modifier mask, both empty when the action is unassigned.
+    public var menuKeyEquivalent: (key: String, modifiers: NSEvent.ModifierFlags) {
+        key.isEmpty ? ("", []) : (key, modifiers.nsModifierFlags)
     }
 
     public var displayString: String {

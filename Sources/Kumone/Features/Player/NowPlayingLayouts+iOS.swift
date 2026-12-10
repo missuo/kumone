@@ -1,6 +1,5 @@
 #if os(iOS)
 import Combine
-import SwiftUI // TRANSITIONAL: the vinyl turntable is still SwiftUI, hosted here.
 import UIKit
 
 /// What a layout asks of the now-playing controller.
@@ -129,7 +128,7 @@ final class NowPlayingImmersiveLayout: NowPlayingLayoutView {
     private let scrubber = NowPlayingScrubberView()
     private let transport = NowPlayingCompactTransportRow(minimal: false)
     private let secondary = NowPlayingSecondaryControlsRow()
-    private var turntable: UIHostingController<AnyView>?
+    private var turntable: TurntableView?
     private var artworkSize: NSLayoutConstraint!
     private var miniLyricsHeight: NSLayoutConstraint!
     private var image: UIImage?
@@ -311,6 +310,7 @@ final class NowPlayingImmersiveLayout: NowPlayingLayoutView {
         } else if artworkSize.constant != dimension {
             artworkSize.constant = dimension
         }
+        turntable?.discSize = max(artworkSize.constant - 48, 80)
         super.layoutSubviews()
         layoutFloatingArtwork()
     }
@@ -340,36 +340,24 @@ final class NowPlayingImmersiveLayout: NowPlayingLayoutView {
         floatingArtwork.layoutIfNeeded()
     }
 
-    // MARK: Turntable (TRANSITIONAL: SwiftUI `VinylTurntableView`)
+    // MARK: Turntable
 
     private func installTurntable() {
-        let host = UIHostingController(rootView: AnyView(EmptyView()))
-        host.view.backgroundColor = .clear
-        if #available(iOS 16.0, *) { host.sizingOptions = [] }
-        host.view.translatesAutoresizingMaskIntoConstraints = false
+        let stage = TurntableView()
+        stage.onTap = { [weak self] in self?.host?.setPage(lyrics: true, queue: false) }
+        stage.onNextTrack = { PlayerService.shared.next() }
+        stage.onPreviousTrack = { PlayerService.shared.previous() }
         artworkPlaceholder.isUserInteractionEnabled = true
-        artworkPlaceholder.addPinnedSubview(host.view)
-        host.view.accessibilityIdentifier = "vinylTurntable"
-        turntable = host
+        artworkPlaceholder.addPinnedSubview(stage)
+        turntable = stage
     }
 
     private func updateTurntable(playing: Bool) {
         guard let turntable else { return }
-        let size = max(artworkSize.constant - 48, 80)
-        let view = VinylTurntableView(
-            artworkImage: image, isPlaying: playing, trackId: player.currentTrack?.id, size: size,
-            onTap: { [weak self] in self?.host?.setPage(lyrics: true, queue: false) },
-            onNextTrack: { PlayerService.shared.next() },
-            onPreviousTrack: { PlayerService.shared.previous() })
-        turntable.rootView = AnyView(SwiftUIBridge.environment(view))
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if let turntable, turntable.parent == nil, let parent = owningViewController {
-            parent.addChild(turntable)
-            turntable.didMove(toParent: parent)
-        }
+        turntable.discSize = max(artworkSize.constant - 48, 80)
+        turntable.artwork = image
+        turntable.trackID = player.currentTrack?.id
+        turntable.isPlaying = playing
     }
 }
 
@@ -652,7 +640,7 @@ final class NowPlayingRegularLayout: NowPlayingLayoutView {
     private let left = UIView()
     private let right = UIView()
     private let artwork = NowPlayingArtworkView()
-    private var turntable: UIHostingController<AnyView>?
+    private var turntable: TurntableView?
     private let meta = NowPlayingTrackMetaView(titleFont: .systemFont(ofSize: 21, weight: .bold),
                                                linksFont: .systemFont(ofSize: 13.5), alignment: .center, spacing: 5,
                                                linksColor: UIColor.white.withAlphaComponent(0.65))
@@ -660,7 +648,7 @@ final class NowPlayingRegularLayout: NowPlayingLayoutView {
     private let controls = NowPlayingClassicControlsRow(showsSoundEffects: true)
     private let lyrics = NowPlayingLyricsView(kind: .classic)
     private let noLyrics = UILabel()
-    private let columnSwitch = NowPlayingColumnSwitch()
+    private let columnSwitch = RegularColumnSwitchView()
     private var comments: NowPlayingCommentsHost?
     private var artworkSize: NSLayoutConstraint!
     private var bandWidth: NSLayoutConstraint!
@@ -741,7 +729,7 @@ final class NowPlayingRegularLayout: NowPlayingLayoutView {
             columnSwitch.topAnchor.constraint(equalTo: right.topAnchor),
             columnSwitch.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: 24),
         ])
-        columnSwitch.onChange = { [weak self] comments in self?.setShowsComments(comments, animated: true) }
+        columnSwitch.onChange = { [weak self] page in self?.setShowsComments(page == .comments, animated: true) }
 
         if settings.nowPlayingMode == .vinyl { installTurntable(in: stack) }
         controls.soundEffects.onOpenEqualizer = { [weak self] in self?.host?.openSoundEffects() }
@@ -773,7 +761,7 @@ final class NowPlayingRegularLayout: NowPlayingLayoutView {
     }
 
     private var commentsTrack: Track? {
-        guard let track = player.currentTrack, SongCommentsMenuButton.isAvailable(for: track) else { return nil }
+        guard let track = player.currentTrack, track.hasPublicComments else { return nil }
         return track
     }
 
@@ -806,7 +794,7 @@ final class NowPlayingRegularLayout: NowPlayingLayoutView {
 
     private func setShowsComments(_ show: Bool, animated: Bool) {
         showsComments = show
-        columnSwitch.selection = show
+        columnSwitch.selection = show ? .comments : .lyrics
         if show, comments == nil, let track = commentsTrack {
             let host = NowPlayingCommentsHost(track: track)
             host.accessibilityIdentifier = "regularNowPlayingComments"
@@ -846,6 +834,7 @@ final class NowPlayingRegularLayout: NowPlayingLayoutView {
         let dimension = max(120, min(340, bounds.width * 0.32, height - padding * 2 - 300 + 80))
         let size = settings.nowPlayingMode == .vinyl ? dimension + 48 : dimension
         if artworkSize.constant != size { artworkSize.constant = size }
+        turntable?.discSize = max(size - 48, 80)
         super.layoutSubviews()
     }
 
@@ -855,89 +844,29 @@ final class NowPlayingRegularLayout: NowPlayingLayoutView {
         updateTurntable(playing: player.isPlaying)
     }
 
-    // MARK: Turntable (TRANSITIONAL: SwiftUI `VinylTurntableView`)
+    // MARK: Turntable
 
     private func installTurntable(in stack: UIStackView) {
-        let host = UIHostingController(rootView: AnyView(EmptyView()))
-        host.view.backgroundColor = .clear
-        if #available(iOS 16.0, *) { host.sizingOptions = [] }
+        let stage = TurntableView()
+        stage.onTap = { PlayerService.shared.togglePlayPause() }
+        stage.onNextTrack = { PlayerService.shared.next() }
+        stage.onPreviousTrack = { PlayerService.shared.previous() }
         artwork.isHidden = true
-        host.view.translatesAutoresizingMaskIntoConstraints = false
-        stack.insertArrangedSubview(host.view, at: 0)
+        stage.translatesAutoresizingMaskIntoConstraints = false
+        stack.insertArrangedSubview(stage, at: 0)
         NSLayoutConstraint.activate([
-            host.view.widthAnchor.constraint(equalTo: artwork.widthAnchor),
-            host.view.heightAnchor.constraint(equalTo: artwork.widthAnchor, multiplier: 1.2584),
+            stage.widthAnchor.constraint(equalTo: artwork.widthAnchor),
+            stage.heightAnchor.constraint(equalTo: artwork.widthAnchor, multiplier: 1.2584),
         ])
-        turntable = host
+        turntable = stage
     }
 
     private func updateTurntable(playing: Bool) {
         guard let turntable else { return }
-        let size = max(artworkSize.constant - 48, 80)
-        let view = VinylTurntableView(
-            artworkImage: image, isPlaying: playing, trackId: player.currentTrack?.id, size: size,
-            onTap: { PlayerService.shared.togglePlayPause() },
-            onNextTrack: { PlayerService.shared.next() },
-            onPreviousTrack: { PlayerService.shared.previous() })
-        turntable.rootView = AnyView(SwiftUIBridge.environment(view))
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if let turntable, turntable.parent == nil, let parent = owningViewController {
-            parent.addChild(turntable)
-            turntable.didMove(toParent: parent)
-        }
-    }
-}
-
-/// 歌词 | 评论 above the regular page's right column (`RegularColumnSwitch`).
-final class NowPlayingColumnSwitch: UIView {
-    var onChange: ((Bool) -> Void)?
-    /// True for comments.
-    var selection = false { didSet { apply() } }
-    private let lyricsButton = UIButton(type: .custom)
-    private let commentsButton = UIButton(type: .custom)
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        backgroundColor = UIColor.white.withAlphaComponent(0.1)
-        let stack = UIStackView(arrangedSubviews: [lyricsButton, commentsButton])
-        stack.spacing = 2
-        addPinnedSubview(stack, insets: UIEdgeInsets(top: 3, left: 3, bottom: 3, right: 3))
-        for (button, title) in [(lyricsButton, String(localized: "歌词")), (commentsButton, String(localized: "评论"))] {
-            var config = UIButton.Configuration.plain()
-            config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)
-            config.attributedTitle = AttributedString(title, attributes: .init([.font: UIFont.systemFont(ofSize: 13, weight: .semibold)]))
-            config.background.cornerRadius = 14
-            button.configuration = config
-        }
-        lyricsButton.addAction(UIAction { [weak self] _ in self?.select(false) }, for: .touchUpInside)
-        commentsButton.addAction(UIAction { [weak self] _ in self?.select(true) }, for: .touchUpInside)
-        apply()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        layer.cornerRadius = bounds.height / 2
-    }
-
-    private func select(_ comments: Bool) {
-        guard comments != selection else { return }
-        selection = comments
-        onChange?(comments)
-    }
-
-    private func apply() {
-        for (button, selected) in [(lyricsButton, !selection), (commentsButton, selection)] {
-            button.configuration?.baseForegroundColor = UIColor.white.withAlphaComponent(selected ? 0.95 : 0.55)
-            button.configuration?.background.backgroundColor = selected ? UIColor.white.withAlphaComponent(0.18) : .clear
-            button.configuration?.background.cornerRadius = 14
-            button.accessibilityTraits = selected ? [.button, .selected] : .button
-        }
+        turntable.discSize = max(artworkSize.constant - 48, 80)
+        turntable.artwork = image
+        turntable.trackID = player.currentTrack?.id
+        turntable.isPlaying = playing
     }
 }
 

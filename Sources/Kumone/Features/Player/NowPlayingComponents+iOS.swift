@@ -579,7 +579,7 @@ final class NowPlayingVIPBadge: UILabel {
 /// `NowPlayingTrackDestinationLinks`: "A / B — Album" on one line, each name
 /// opening its page. One label (truncating as a whole), hit-tested per name.
 final class NowPlayingDestinationLinksLabel: UILabel {
-    private enum Link { case artist(Int, String), album(Int, String) }
+    private enum Link { case artist(Int, String), album(Int, String), radio(Int, String) }
     private var links: [(range: NSRange, link: Link)] = []
     var linkFont: UIFont = .systemFont(ofSize: 13) { didSet { rebuild() } }
     /// When set, the links follow Dynamic Type in this style.
@@ -626,7 +626,20 @@ final class NowPlayingDestinationLinksLabel: UILabel {
         let attributes: [NSAttributedString.Key: Any] = [.font: linkFont, .foregroundColor: linkColor]
         let text = NSMutableAttributedString()
         let artists = track.artists.filter { $0.id > 0 && !$0.name.isEmpty }
-        if artists.isEmpty {
+        if track.isProgram {
+            // A podcast episode (#133): the host, then its podcast, which opens.
+            if !track.artistNames.isEmpty, track.artistNames != track.album.name {
+                text.append(NSAttributedString(string: track.artistNames, attributes: attributes))
+            }
+            if !track.album.name.isEmpty {
+                if text.length > 0 { text.append(NSAttributedString(string: " — ", attributes: attributes)) }
+                let start = text.length
+                text.append(NSAttributedString(string: track.album.name, attributes: attributes))
+                if let radioID = track.podcastRadioID {
+                    links.append((NSRange(location: start, length: text.length - start), .radio(radioID, track.album.name)))
+                }
+            }
+        } else if artists.isEmpty {
             text.append(NSAttributedString(string: track.artistNames, attributes: attributes))
         } else {
             for (index, artist) in artists.enumerated() {
@@ -636,7 +649,7 @@ final class NowPlayingDestinationLinksLabel: UILabel {
                 links.append((NSRange(location: start, length: text.length - start), .artist(artist.id, artist.name)))
             }
         }
-        if track.album.id > 0, !track.album.name.isEmpty {
+        if !track.isProgram, track.album.id > 0, !track.album.name.isEmpty {
             if !track.artistNames.isEmpty { text.append(NSAttributedString(string: " — ", attributes: attributes)) }
             let start = text.length
             text.append(NSAttributedString(string: track.album.name, attributes: attributes))
@@ -650,6 +663,7 @@ final class NowPlayingDestinationLinksLabel: UILabel {
             switch entry.link {
             case .artist(_, let artist): name = String(localized: "打开歌手：\(artist)")
             case .album(_, let album): name = String(localized: "打开专辑：\(album)")
+            case .radio(_, let radio): name = String(localized: "打开播客：\(radio)")
             }
             return UIAccessibilityCustomAction(name: name) { [weak self] _ in
                 self?.open(entry.link)
@@ -663,6 +677,7 @@ final class NowPlayingDestinationLinksLabel: UILabel {
         switch link {
         case .artist(let id, _): AppRouter.shared.open(.artist(id))
         case .album(let id, _): AppRouter.shared.open(.album(id))
+        case .radio(let id, _): AppRouter.shared.open(.radio(id))
         }
     }
 

@@ -40,7 +40,7 @@ final class LoginViewController: UIViewController, UITextFieldDelegate {
     private let sendCodeButton = UIButton(type: .system)
     private let sendSpinner = UIActivityIndicatorView(style: .medium)
     private let smsMessage = UILabel()
-    private let smsLoginButton = FormCapsuleButton(title: String(localized: "登录"))
+    private let smsLoginButton = GradientCapsuleButton.form(title: String(localized: "登录"))
 
     // Cookie
     private let cookieField = UITextField()
@@ -336,12 +336,7 @@ final class LoginViewController: UIViewController, UITextFieldDelegate {
     }
 
     private func label(_ text: String, size: CGFloat, color: UIColor) -> UILabel {
-        let label = UILabel()
-        label.text = text
-        label.font = .systemFont(ofSize: size)
-        label.textColor = color
-        label.numberOfLines = 0
-        return label
+        UILabel.make(text, font: .systemFont(ofSize: size), color: color, lines: 0)
     }
 
     private func inset(_ view: UIView, _ horizontal: CGFloat) -> UIView {
@@ -474,10 +469,10 @@ final class LoginViewController: UIViewController, UITextFieldDelegate {
         sendCodeButton.setTitleColor(.secondaryLabel, for: .disabled)
         smsMessage.text = model.smsMessage
         smsMessage.superview?.isHidden = model.smsMessage == nil
-        smsLoginButton.isEnabled = model.canLoginWithCode
         smsLoginButton.isBusy = model.smsLoggingIn
-        if model.smsLoggingIn { smsLoginButton.isEnabled = false; smsLoginButton.dimsWhenDisabled = false }
-        else { smsLoginButton.dimsWhenDisabled = true }
+        // While logging in it stays on the gradient (with the spinner), but inert.
+        smsLoginButton.disabledStyle = model.smsLoggingIn ? .unchanged : .flat
+        smsLoginButton.isEnabled = model.canLoginWithCode && !model.smsLoggingIn
     }
 
     private func renderCookie() {

@@ -504,10 +504,7 @@ final class SettingsViewController: SettingsListController, UIDocumentPickerDele
     // MARK: Navigation
 
     private func openSoundEffects() {
-        let page = SwiftUIBridge.controller(SoundEffectsPage())
-        page.title = String(localized: "音效")
-        page.navigationItem.largeTitleDisplayMode = .never
-        navigationController?.pushViewController(page, animated: true)
+        navigationController?.pushViewController(SoundEffectsViewController(initialSection: .effects), animated: true)
     }
 
     private func openStorage() {

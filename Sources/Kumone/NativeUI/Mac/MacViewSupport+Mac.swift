@@ -10,6 +10,9 @@
 //   (re-run it from `viewDidChangeEffectiveAppearance`).
 // - `NSView.applyScaleTransform(_:)`: scale about the centre without moving
 //   the layer's anchor point (AppKit owns it).
+// - `NSView.setDropShadow(…)`: SwiftUI's `.shadow(color:radius:x:y:)` on a
+//   layer-backed view (see the note there: never set the backing layer's
+//   shadow properties directly).
 // - `MacMotion`: the `AppAnimation` tokens as Core Animation timings.
 // - `NSTextField.label(…)`: a non-editing label with the given font/colour.
 import AppKit
@@ -53,6 +56,60 @@ extension NSView {
         transform = CATransform3DScale(transform, scale, scale, 1)
         transform = CATransform3DTranslate(transform, -width / 2, -height / 2, 0)
         layer.transform = transform
+    }
+}
+
+extension NSView {
+    /// SwiftUI's `.shadow(color:radius:x:y:)`: `y` > 0 falls below the view.
+    ///
+    /// Goes through `NSView.shadow` because AppKit resets a backing layer's
+    /// shadow colour/opacity/radius/offset from that property whenever the
+    /// view joins a superview — shadows set on `layer` in an initializer
+    /// silently vanish. Offsets account for flipped views, whose layers are
+    /// geometry-flipped and take y downwards (a negative y there lifts the
+    /// shadow above the view). A `layer.shadowPath` set from `layout()` is
+    /// kept. `opacity` 0 removes the shadow.
+    func setDropShadow(_ color: NSColor = .black, opacity: CGFloat, radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) {
+        wantsLayer = true
+        guard opacity > 0 else {
+            shadow = nil
+            return
+        }
+        let dropShadow = NSShadow()
+        dropShadow.shadowColor = color.withAlphaComponent(color.alphaComponent * opacity)
+        dropShadow.shadowBlurRadius = radius
+        dropShadow.shadowOffset = NSSize(width: x, height: isFlipped ? y : -y)
+        shadow = dropShadow
+    }
+}
+
+extension NSView {
+    /// Fades a hover lift's drop shadow (`setDropShadow`) in or out over
+    /// `duration`; once faded out the shadow is removed, so a reused view
+    /// never brings it back when AppKit re-applies `shadow`.
+    func setLiftShadow(_ lifted: Bool, opacity: CGFloat, radius: CGFloat, y: CGFloat, duration: TimeInterval) {
+        let shown = layer?.presentation()?.shadowOpacity ?? (shadow == nil ? 0 : layer?.shadowOpacity ?? 0)
+        if lifted || shadow != nil { setDropShadow(opacity: opacity, radius: radius, y: y) }
+        guard let layer else { return }
+        layer.removeAnimation(forKey: "lift")
+        let target: Float = lifted ? 1 : 0
+        layer.shadowOpacity = target
+        guard duration > 0, shown != target else {
+            if !lifted { shadow = nil }
+            return
+        }
+        let fade = CABasicAnimation(keyPath: "shadowOpacity")
+        fade.fromValue = shown
+        fade.toValue = target
+        fade.duration = duration
+        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            guard let self, self.layer?.shadowOpacity == 0 else { return }
+            self.shadow = nil
+        }
+        layer.add(fade, forKey: "lift")
+        CATransaction.commit()
     }
 }
 

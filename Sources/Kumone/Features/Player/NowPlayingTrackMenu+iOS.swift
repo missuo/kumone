@@ -1,5 +1,4 @@
 #if os(iOS)
-import SwiftUI // TRANSITIONAL: the add-to-playlist and comments sheets are still SwiftUI.
 import UIKit
 
 /// The now-playing 更多 menu (`CompactTrackHeader` / `MinimalTrackInfoRow`):
@@ -35,7 +34,7 @@ enum NowPlayingTrackMenu {
         let player = PlayerService.shared
         var first: [UIMenuElement] = downloadActions(for: track)
         if let blacklist = blacklistMenu(for: track) { first.append(blacklist) }
-        if SongCommentsMenuButton.isAvailable(for: track) {
+        if track.hasPublicComments {
             first.append(UIAction(title: String(localized: "查看评论"), image: UIImage(systemName: "text.bubble")) { [weak anchor] _ in
                 presentComments(for: track, from: anchor)
             })
@@ -188,19 +187,19 @@ enum NowPlayingTrackMenu {
     // MARK: Sheets
 
     static func presentAddToPlaylist(_ track: Track, from anchor: UIView?) {
-        present(BridgedSheetController(AddToPlaylistSheet(track: track)), from: anchor)
+        guard let anchor, let presenter = anchor.presentationAnchor else { return }
+        AddToPlaylistController.present(tracks: [track], from: presenter, style: style(for: anchor))
     }
 
     static func presentComments(for track: Track, from anchor: UIView?) {
-        present(BridgedSheetController(SongCommentsView(track: track)), from: anchor)
+        guard let anchor, let presenter = anchor.presentationAnchor else { return }
+        SongCommentsPresenter.present(track: track, from: presenter, style: style(for: anchor))
     }
 
     /// Sheets raised from the (always dark) now-playing page are dark too,
     /// as the SwiftUI page's `preferredColorScheme(.dark)` made them.
-    static func present(_ sheet: UIViewController, from anchor: UIView?) {
-        guard let anchor, let presenter = anchor.presentationAnchor else { return }
-        if anchor.isInNowPlaying { sheet.overrideUserInterfaceStyle = .dark }
-        presenter.present(sheet, animated: true)
+    private static func style(for anchor: UIView) -> UIUserInterfaceStyle {
+        anchor.isInNowPlaying ? .dark : .unspecified
     }
 }
 

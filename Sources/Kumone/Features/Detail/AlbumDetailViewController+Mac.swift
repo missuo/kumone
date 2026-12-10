@@ -109,7 +109,7 @@ final class AlbumDetailViewController: NSViewController {
 
     private func makeHeader(subscribe: Bool) -> DetailHeaderView {
         let header = DetailHeaderView()
-        let play = TrackPageCapsuleButton(title: String(localized: "播放"))
+        let play = GradientCapsuleButton(title: String(localized: "播放"), symbol: "play.fill")
         play.onPress = { [weak self] in self?.model.playAll() }
         header.actionRow.addArrangedSubview(play)
         let download = CollectionDownloadControl(owner: model.owner, name: "")
@@ -221,10 +221,6 @@ private final class AlbumShelfCard: PressableControl {
         cover.fixedSize(Theme.Layout.cardSize, Theme.Layout.cardSize)
         addPinned(stack)
         widthAnchor.constraint(equalToConstant: Theme.Layout.cardSize).isActive = true
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowRadius = 6
-        layer?.shadowOffset = CGSize(width: 0, height: -4)
-        layer?.shadowOpacity = 0
         setAccessibilityLabel(title)
     }
 
@@ -235,8 +231,8 @@ private final class AlbumShelfCard: PressableControl {
         CATransaction.begin()
         CATransaction.setAnimationDuration(MacMotion.reduceMotion ? 0 : 0.25)
         applyScaleTransform(isHovering ? 1.02 : 1)
-        layer?.shadowOpacity = isHovering ? 0.15 : 0
         CATransaction.commit()
+        setLiftShadow(isHovering, opacity: 0.15, radius: 6, y: 4, duration: MacMotion.reduceMotion ? 0 : 0.25)
     }
 }
 #endif

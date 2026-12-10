@@ -242,11 +242,7 @@ private final class PodcastRadioHeaderView: FlippedView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        coverShadow.wantsLayer = true
-        coverShadow.layer?.shadowColor = NSColor.black.cgColor
-        coverShadow.layer?.shadowOpacity = 0.25
-        coverShadow.layer?.shadowRadius = 16
-        coverShadow.layer?.shadowOffset = CGSize(width: 0, height: -8)
+        coverShadow.setDropShadow(opacity: 0.25, radius: 16, y: 8)
         cover.placeholderSymbol = "mic"
         coverShadow.addSubview(cover)
         coverShadow.translatesAutoresizingMaskIntoConstraints = false

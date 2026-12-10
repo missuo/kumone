@@ -21,6 +21,19 @@ private final class ShortcutRegistryFixture: GlobalShortcutRegistry {
 
 @Suite @MainActor
 struct ShortcutSettingsTests {
+    @Test func menuKeyEquivalentsCarryTheKeyAndModifierMask() {
+        let shortcut = UserShortcut(key: "s", modifiers: [.command, .shift])
+        #expect(shortcut.menuKeyEquivalent.key == "s")
+        #expect(shortcut.menuKeyEquivalent.modifiers == [.command, .shift])
+        let arrow = UserShortcut(key: "\u{F703}", modifiers: [.option, .control])
+        #expect(arrow.menuKeyEquivalent.key == "\u{F703}")
+        #expect(arrow.menuKeyEquivalent.modifiers == [.option, .control])
+        // Unassigned: no key and no stray modifiers on the menu item.
+        let none = UserShortcut(key: "", modifiers: [.command])
+        #expect(none.menuKeyEquivalent.key.isEmpty)
+        #expect(none.menuKeyEquivalent.modifiers.isEmpty)
+    }
+
     @Test func migratesLegacyBindingsIncludingExplicitlyDisabledDefaults() throws {
         let suite = "kumone-shortcuts-\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))

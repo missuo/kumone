@@ -1,16 +1,8 @@
-import SwiftUI
+import CoreGraphics
 
-/// Design tokens: color, radius, spacing, layout metrics.
+/// Design tokens: radius, spacing, layout metrics. Colors and fonts for the
+/// native views are `NativeTheme`; motion timings are `AppAnimation`.
 enum Theme {
-    /// Accent red, tuned slightly warmer for macOS.
-    static let accent = Color(red: 0.925, green: 0.286, blue: 0.286) // #EC4949
-    static let accentDeep = Color(red: 0.788, green: 0.161, blue: 0.161) // #C92929
-
-    static let accentGradient = LinearGradient(
-        colors: [Color(red: 0.973, green: 0.357, blue: 0.357), accentDeep],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
-
     enum Radius {
         static let badge: CGFloat = 4
         static let small: CGFloat = 6
@@ -51,7 +43,7 @@ enum Theme {
         static let sidebarWidth: CGFloat = 220
         static let playerBarHeight: CGFloat = 56
         /// Gap between the floating player bar and the window's bottom edge.
-        /// Must match the bar's own `.padding(.bottom,)` in PlayerBar.
+        /// Must match the bar's own bottom inset (`PlayerBarView`).
         static let playerBarBottomMargin: CGFloat = 16
         /// Bottom inset pages need so scrolled content clears the floating bar.
         static var playerChromeClearance: CGFloat { playerBarHeight + playerBarBottomMargin }
@@ -100,62 +92,38 @@ enum Theme {
     }
 }
 
-/// Motion tokens (mirrors kaset's `AppAnimation`).
+/// Motion tokens (mirrors kaset's `AppAnimation`), as timings for Core
+/// Animation / `NSAnimationContext` / `UIViewPropertyAnimator`.
 enum AppAnimation {
-    static let quick = Animation.easeOut(duration: 0.15)
-    static let standard = Animation.easeInOut(duration: 0.25)
-    static let smooth = Animation.easeInOut(duration: 0.35)
-    static let spring = Animation.spring(response: 0.35, dampingFraction: 0.7)
-    static let bouncy = Animation.spring(response: 0.4, dampingFraction: 0.6)
-    static let snappy = Animation.spring(response: 0.25, dampingFraction: 0.8)
+    /// An eased curve: `duration` seconds.
+    struct Curve {
+        let duration: Double
+    }
+
+    /// A spring by SwiftUI's terms: `response` (seconds) and damping fraction.
+    struct Spring {
+        let response: Double
+        let dampingFraction: Double
+
+        /// Mass-1 stiffness and damping for `CASpringAnimation`.
+        var stiffness: Double { pow(2 * .pi / response, 2) }
+        var damping: Double { 4 * .pi * dampingFraction / response }
+    }
+
+    /// ease-out
+    static let quick = Curve(duration: 0.15)
+    /// ease-in-out
+    static let standard = Curve(duration: 0.25)
+    /// ease-in-out
+    static let smooth = Curve(duration: 0.35)
+    static let spring = Spring(response: 0.35, dampingFraction: 0.7)
+    static let bouncy = Spring(response: 0.4, dampingFraction: 0.6)
+    static let snappy = Spring(response: 0.25, dampingFraction: 0.8)
 
     static let staggerDelay = 0.04
     static let maxStaggerDelay = 0.4
 
     static func stagger(for index: Int) -> Double {
         min(Double(index) * staggerDelay, maxStaggerDelay)
-    }
-}
-
-extension View {
-    /// `scrollClipDisabled` is iOS 17 / macOS 14; older systems clip normally.
-    @ViewBuilder
-    func compatScrollClipDisabled() -> some View {
-        if #available(iOS 17.0, macOS 14.0, *) { scrollClipDisabled() } else { self }
-    }
-
-    /// Hides the toolbar background; `toolbarBackgroundVisibility` is
-    /// macOS 15+/iOS 18+, so iOS 17 falls back to `toolbarBackground`.
-    @ViewBuilder
-    func compatHiddenToolbarBackground() -> some View {
-        #if os(macOS)
-        toolbarBackgroundVisibility(.hidden, for: .automatic)
-        #else
-        if #available(iOS 18.0, *) {
-            toolbarBackgroundVisibility(.hidden, for: .automatic)
-        } else {
-            toolbarBackground(.hidden, for: .navigationBar)
-        }
-        #endif
-    }
-
-    /// Glass background with a graceful material fallback on macOS 15.
-    @ViewBuilder
-    func compatGlass(interactive: Bool = false, in shape: some Shape) -> some View {
-        #if os(macOS)
-        if #available(macOS 26.0, *) {
-            self.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
-        } else {
-            self.background(.ultraThinMaterial, in: shape)
-        }
-        #elseif os(iOS)
-        if #available(iOS 26.0, *) {
-            self.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
-        } else {
-            self.background(.ultraThinMaterial, in: shape)
-        }
-        #else
-        self.background(.ultraThinMaterial, in: shape)
-        #endif
     }
 }

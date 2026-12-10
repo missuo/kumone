@@ -236,7 +236,11 @@ final class SongCommentsViewController: UIViewController, UISheetPresentationCon
         addChild(floor)
         floor.view.frame = body.frame
         floor.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.insertSubview(floor.view, belowSubview: toastOverlay)
+        if toastOverlay.superview === view {
+            view.insertSubview(floor.view, belowSubview: toastOverlay)
+        } else {
+            view.addSubview(floor.view)
+        }
         floor.didMove(toParent: self)
         slide(floor.view, in: true)
     }
@@ -286,9 +290,11 @@ final class SongCommentsViewController: UIViewController, UISheetPresentationCon
 /// Presents the comments sheet for a song.
 @MainActor
 enum SongCommentsPresenter {
-    static func present(track: Track, from source: UIViewController? = nil) {
+    static func present(track: Track, from source: UIViewController? = nil,
+                        style: UIUserInterfaceStyle = .unspecified) {
         guard track.hasPublicComments else { return }
         let controller = SongCommentsViewController(track: track, style: .sheet)
+        controller.overrideUserInterfaceStyle = style
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         controller.modalPresentationStyle = isPad ? .formSheet : .pageSheet
         if let sheet = controller.sheetPresentationController {

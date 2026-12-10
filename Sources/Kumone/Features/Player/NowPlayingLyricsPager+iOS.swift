@@ -1,6 +1,5 @@
 #if os(iOS)
 import Combine
-import SwiftUI // TRANSITIONAL: the comments list is still SwiftUI, hosted here.
 import UIKit
 
 /// The iPhone now-playing lyrics with the song's comments one page to their
@@ -59,7 +58,7 @@ final class NowPlayingLyricsPagerView: UIView, UIScrollViewDelegate {
 
     private var commentsTrack: Track? {
         guard settings.swipeToComments, let track = player.currentTrack,
-              SongCommentsMenuButton.isAvailable(for: track) else { return nil }
+              track.hasPublicComments else { return nil }
         return track
     }
 
@@ -181,43 +180,36 @@ final class NowPlayingLyricsPagerView: UIView, UIScrollViewDelegate {
     }
 }
 
-// MARK: - Comments (hosted SwiftUI list)
+// MARK: - Comments
 
-/// The playing song's comments, as the SwiftUI `SongCommentsList` (owned by
-/// the comments page port) hosted in UIKit. They load the first time the
-/// page is turned to, not with every song that plays; a load that ended back
-/// at idle (cancelled) restarts while the page is up (#214).
+/// The playing song's comments: the embedded `SongCommentsViewController`
+/// as a view. They load the first time the page is turned to, not with every
+/// song that plays; a load that ended back at idle (cancelled) restarts
+/// while the page is up (#214).
 final class NowPlayingCommentsHost: UIView {
     let track: Track
-    private let content: SongCommentsContent
-    private let host: UIViewController
-    private let fade = CAGradientLayer()
+    private let controller: SongCommentsViewController
+    private let bottomPadding: CGFloat
     private var bag = CancellableBag()
 
-    var isActive = false { didSet { if isActive != oldValue { loadIfNeeded() } } }
+    var isActive = false {
+        didSet {
+            guard isActive != oldValue else { return }
+            controller.isActive = isActive
+        }
+    }
 
     init(track: Track, bottomPadding: CGFloat = 12) {
         self.track = track
-        content = SongCommentsContent(songID: track.id)
-        let share: (SongComment) -> Void = { comment in
-            // Presented outside the list, from the top of the chain.
-            guard let presenter = UIApplication.shared.connectedScenes
-                .compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController }).first?.topmostPresented else { return }
-            presenter.present(BridgedSheetController(CommentShareSheet(track: track, comment: comment)), animated: true)
-        }
-        let list = SongCommentsList(track: track, content: content, onShare: share)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.bottom, bottomPadding)
-            .environment(\.colorScheme, .dark)
-        host = SwiftUIBridge.controller(list)
+        self.bottomPadding = bottomPadding
+        controller = SongCommentsViewController(track: track, style: .embedded)
         super.init(frame: .zero)
-        host.view.backgroundColor = .clear
-        addPinnedSubview(host.view)
-        fade.colors = [UIColor.clear.cgColor, UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
-        fade.locations = [0, 0.03, 0.94, 1]
-        layer.mask = fade
-        content.$phase
-            .sinkOnMain { [weak self] _ in DispatchQueue.main.async { self?.loadIfNeeded() } }
+        addSubview(controller.view)
+        controller.content.$phase
+            .sinkOnMain { [weak self] phase in
+                guard phase == .idle else { return }
+                DispatchQueue.main.async { self?.reloadIfActive() }
+            }
             .store(in: &bag)
     }
 
@@ -226,36 +218,32 @@ final class NowPlayingCommentsHost: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        fade.frame = bounds
-        CATransaction.commit()
+        controller.view.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height - bottomPadding, 0))
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        // The hosting controller joins the nearest controller so the list's
-        // own sheets and safe areas behave.
-        if window != nil, host.parent == nil, let parent = owningViewController {
-            parent.addChild(host)
-            host.didMove(toParent: parent)
+        // The controller joins the nearest controller so its sheets and
+        // safe areas behave.
+        if window != nil, controller.parent == nil, let parent = owningViewController {
+            parent.addChild(controller)
+            controller.didMove(toParent: parent)
         }
     }
 
     override func removeFromSuperview() {
-        if host.parent != nil {
-            host.willMove(toParent: nil)
-            host.removeFromParent()
+        if controller.parent != nil {
+            controller.willMove(toParent: nil)
+            controller.removeFromParent()
         }
         super.removeFromSuperview()
     }
 
-    /// Unstructured so that turning back to the lyrics mid-load doesn't
-    /// cancel it into an error.
-    private func loadIfNeeded() {
-        guard isActive, content.phase == .idle else { return }
-        let content = self.content
-        Task { await content.loadFirstPage() }
+    /// A cancelled load lands back at idle: start it again while on screen.
+    private func reloadIfActive() {
+        guard isActive else { return }
+        controller.isActive = false
+        controller.isActive = true
     }
 }
 #endif

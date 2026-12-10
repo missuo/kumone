@@ -10,7 +10,6 @@
 //   hover / drag thumb over the elapsed and total times; ticks move layers.
 // - `TrackLinksView`: `NowPlayingTrackDestinationLinks` — the artists and
 //   album as plain links on one centred line.
-// - `ColumnSwitchView`: `RegularColumnSwitch` (歌词 | 评论).
 import AppKit
 
 extension NSTextField {
@@ -124,11 +123,7 @@ final class NowPlayingPlayButton: NowPlayingCircleButton {
         super.init(symbol: "play.fill", size: 21, diameter: 58, weight: .bold)
         fill = .white
         tint = NSColor.black.withAlphaComponent(0.85)
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = 0.3
-        layer?.shadowRadius = 12
-        // Non-flipped shadow space: −4 is 4pt down.
-        layer?.shadowOffset = CGSize(width: 0, height: -4)
+        setDropShadow(opacity: 0.3, radius: 12, y: 4)
         setAccessibilityLabel(String(localized: "播放"))
     }
 
@@ -452,89 +447,4 @@ private final class LinkControl: PressableControl {
     }
 }
 
-// MARK: - Column switch
-
-/// 歌词 | 评论: two capsule options in a translucent capsule.
-@MainActor
-final class ColumnSwitchView: FlippedView {
-    enum Page { case lyrics, comments }
-
-    var selection: Page = .lyrics { didSet { if selection != oldValue { update(animated: true) } } }
-    var onSelect: ((Page) -> Void)?
-
-    private let options: [(Page, PressableControl, NSTextField)]
-    private let pill = CALayer()
-
-    override init(frame frameRect: NSRect) {
-        options = [(Page.lyrics, String(localized: "歌词")), (Page.comments, String(localized: "评论"))].map { page, title in
-            let label = NSTextField.label(title, font: .systemFont(ofSize: 13, weight: .semibold), color: .white)
-            label.translatesAutoresizingMaskIntoConstraints = true
-            let control = PressableControl()
-            control.pressScale = 1
-            control.addSubview(label)
-            control.setAccessibilityLabel(title)
-            return (page, control, label)
-        }
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.white.withAlphaComponent(0.1).cgColor
-        pill.backgroundColor = NSColor.white.withAlphaComponent(0.18).cgColor
-        layer?.addSublayer(pill)
-        for (page, control, _) in options {
-            control.onPress = { [weak self] in
-                self?.selection = page
-                self?.onSelect?(page)
-            }
-            addSubview(control)
-        }
-        update(animated: false)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    private func optionSize(_ label: NSTextField) -> NSSize {
-        let size = label.textSize
-        return NSSize(width: size.width - 4 + 28, height: size.height + 12)
-    }
-
-    override var intrinsicContentSize: NSSize {
-        let sizes = options.map { optionSize($0.2) }
-        return NSSize(width: sizes.reduce(0) { $0 + $1.width } + 2 + 6,
-                      height: (sizes.map(\.height).max() ?? 28) + 6)
-    }
-
-    override func layout() {
-        super.layout()
-        layer?.cornerRadius = bounds.height / 2
-        var x: CGFloat = 3
-        for (_, control, label) in options {
-            let size = optionSize(label)
-            control.frame = NSRect(x: x, y: 3, width: size.width, height: bounds.height - 6)
-            let labelSize = label.textSize
-            label.frame = NSRect(x: 14 - 2, y: ((control.bounds.height - labelSize.height) / 2).rounded(),
-                                 width: labelSize.width, height: labelSize.height)
-            x += size.width + 2
-        }
-        update(animated: false)
-    }
-
-    private func update(animated: Bool) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(!animated || MacMotion.reduceMotion)
-        CATransaction.setAnimationDuration(0.2)
-        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
-        for (page, control, label) in options {
-            let selected = page == selection
-            label.textColor = NSColor.white.withAlphaComponent(selected ? 0.95 : 0.55)
-            control.setAccessibilitySelected(selected)
-            if selected {
-                let frame = control.frame
-                pill.frame = frame
-                pill.cornerRadius = frame.height / 2
-            }
-        }
-        CATransaction.commit()
-    }
-}
 #endif

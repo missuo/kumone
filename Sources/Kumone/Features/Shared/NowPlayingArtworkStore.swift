@@ -1,5 +1,5 @@
 import Combine
-import SwiftUI
+import Foundation
 
 /// Shares the current track artwork and palette between app surfaces.
 @MainActor

@@ -35,11 +35,7 @@ final class FMViewController: NSViewController {
         title = String(localized: "漫游")
         view.addSubview(backdrop)
         view.addSubview(content)
-        coverShadow.wantsLayer = true
-        coverShadow.layer?.shadowColor = NSColor.black.cgColor
-        coverShadow.layer?.shadowOpacity = 0.35
-        coverShadow.layer?.shadowRadius = 28
-        coverShadow.layer?.shadowOffset = CGSize(width: 0, height: -14)
+        coverShadow.setDropShadow(opacity: 0.35, radius: 28, y: 14)
         coverShadow.addSubview(cover)
         placeholder.image = NSImage.symbol("wave.3.right.circle", pointSize: 60, weight: .light)
         placeholder.contentTintColor = .tertiaryLabelColor
@@ -277,10 +273,7 @@ private final class FMPlayButton: PressableControl {
         gradient.endPoint = CGPoint(x: 1, y: 1)
         gradient.masksToBounds = true
         layer?.addSublayer(gradient)
-        layer?.shadowColor = NativeTheme.accent.cgColor
-        layer?.shadowOpacity = 0.4
-        layer?.shadowRadius = 12
-        layer?.shadowOffset = CGSize(width: 0, height: 4)
+        setDropShadow(NativeTheme.accent, opacity: 0.4, radius: 12, y: 4)
         icon.contentTintColor = .white
         icon.imageScaling = .scaleNone
         addSubview(icon)

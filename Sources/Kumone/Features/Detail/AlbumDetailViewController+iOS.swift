@@ -215,10 +215,8 @@ final class CoverShelfView: UIView {
         scroll.showsHorizontalScrollIndicator = false
         scroll.alwaysBounceHorizontal = true
         let stack = UIStackView(arrangedSubviews: albums.map { album in
-            AlbumShelfCardView(coverURL: album.picUrl?.resizedImageURL(384), title: album.name,
-                          subtitle: Formatters.date(fromMS: album.publishTime)) {
-                AppRouter.shared.open(.album(album.id))
-            }
+            CoverCardControl(model: .album(album, subtitle: Formatters.date(fromMS: album.publishTime),
+                                           titleLines: Theme.Layout.shelfTitleLineLimit))
         })
         stack.spacing = 16
         stack.alignment = .top
@@ -232,56 +230,4 @@ final class CoverShelfView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
-final class AlbumShelfCardView: UIControl {
-    private let action: () -> Void
-
-    init(coverURL: URL?, title: String, subtitle: String?, size: CGFloat = Theme.Layout.cardSize,
-         action: @escaping () -> Void) {
-        self.action = action
-        super.init(frame: .zero)
-        let cover = ArtworkImageView()
-        cover.shape = .rounded(Theme.Radius.standard)
-        cover.layer.borderWidth = 0.5
-        cover.layer.borderColor = UIColor.primary(0.08).resolvedColor(with: traitCollection).cgColor
-        cover.setURL(coverURL)
-        cover.widthAnchor.constraint(equalToConstant: size).isActive = true
-        cover.heightAnchor.constraint(equalToConstant: size).isActive = true
-        let titleLabel = UILabel()
-        titleLabel.text = title
-        titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
-        titleLabel.numberOfLines = Theme.Layout.shelfTitleLineLimit
-        let stack = UIStackView(arrangedSubviews: [cover, titleLabel])
-        if let subtitle, !subtitle.isEmpty {
-            let label = UILabel()
-            label.text = subtitle
-            label.font = .systemFont(ofSize: 11)
-            label.textColor = .secondaryLabel
-            stack.addArrangedSubview(label)
-        }
-        stack.axis = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
-        stack.setCustomSpacing(2, after: titleLabel)
-        stack.isUserInteractionEnabled = false
-        stack.widthAnchor.constraint(equalToConstant: size).isActive = true
-        addPinnedSubview(stack)
-        addAction(UIAction { [weak self] _ in self?.action() }, for: .touchUpInside)
-        isAccessibilityElement = true
-        accessibilityTraits = .button
-        accessibilityLabel = [title, subtitle].compactMap { $0 }.joined(separator: "，")
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    override var isHighlighted: Bool {
-        didSet {
-            let pressed = isHighlighted
-            UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-                self.transform = pressed ? CGAffineTransform(scaleX: 0.97, y: 0.97) : .identity
-                self.alpha = pressed ? 0.85 : 1
-            }
-        }
-    }
-}
 #endif

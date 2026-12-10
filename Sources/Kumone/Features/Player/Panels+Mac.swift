@@ -10,7 +10,6 @@
 //   list for the now-playing page's queue button (#187).
 import AppKit
 import Combine
-import SwiftUI // TRANSITIONAL: queue rows host the SwiftUI `TrackDownloadButton`.
 
 // MARK: - Shared pieces
 
@@ -511,7 +510,7 @@ private final class QueueTrackCellView: NSTableCellView {
     private let removeButton = PressableControl()
     private let removeIcon = NSImageView()
     private let bars = SpectrumBarsView()
-    private var download: NSHostingView<AnyView>?
+    private let download = TrackDownloadControl()
     private var track: Track?
     private var upcomingIndex: Int?
     private var isCurrent: Bool { upcomingIndex == nil }
@@ -542,6 +541,8 @@ private final class QueueTrackCellView: NSTableCellView {
         removeButton.setAccessibilityLabel(String(localized: "移除"))
         addSubview(removeButton)
         addSubview(bars)
+        download.translatesAutoresizingMaskIntoConstraints = true
+        addSubview(download)
         body.onPress = { [weak self] in self?.jump() }
         removeButton.onPress = { [weak self] in self?.remove() }
     }
@@ -566,16 +567,8 @@ private final class QueueTrackCellView: NSTableCellView {
     }
 
     private func updateDownload() {
-        guard let track else { return }
-        let view = AnyView(SwiftUIBridge.environment(TrackDownloadButton(track: track, isVisible: isHovering)))
-        if let download {
-            download.rootView = view
-        } else {
-            let host = NSHostingView(rootView: view)
-            host.sizingOptions = []
-            addSubview(host)
-            download = host
-        }
+        download.track = track
+        download.isHoverVisible = isHovering
     }
 
     private func updateTrailing() {
@@ -631,7 +624,7 @@ private final class QueueTrackCellView: NSTableCellView {
         let trailingWidth: CGFloat = 32
         let trailing = NSRect(x: inner.maxX - trailingWidth, y: inner.minY, width: trailingWidth, height: inner.height)
         let downloadFrame = NSRect(x: trailing.minX - 6 - 24, y: inner.midY - 12, width: 24, height: 24)
-        download?.frame = downloadFrame
+        download.frame = downloadFrame
         body.frame = NSRect(x: inner.minX, y: inner.minY, width: max(0, downloadFrame.minX - 6 - inner.minX),
                             height: inner.height)
         cover.frame = NSRect(x: 0, y: 0, width: 36, height: 36)

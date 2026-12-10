@@ -1,6 +1,5 @@
 #if os(iOS)
 import Combine
-import SwiftUI
 import UIKit
 
 /// Native `MainWindowAmbientBackground`: a non-interactive artwork tint laid

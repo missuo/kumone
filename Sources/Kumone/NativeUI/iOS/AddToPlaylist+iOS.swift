@@ -18,9 +18,11 @@ final class AddToPlaylistController: UIViewController, UITableViewDataSource, UI
     private var playlists: [PlaylistSummary] = []
     private var bag = CancellableBag()
 
-    static func present(tracks: [Track], from presenter: UIViewController) {
+    static func present(tracks: [Track], from presenter: UIViewController,
+                        style: UIUserInterfaceStyle = .unspecified) {
         guard !tracks.isEmpty else { return }
         let navigation = UINavigationController(rootViewController: AddToPlaylistController(tracks: tracks))
+        navigation.overrideUserInterfaceStyle = style
         if let sheet = navigation.sheetPresentationController {
             sheet.detents = [.medium(), .large()]
             sheet.prefersGrabberVisible = true

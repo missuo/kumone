@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 
 /// Decides between the phone-style (compact) layout and the regular one.
 ///
@@ -7,11 +7,13 @@ import SwiftUI
 /// layout". Either axis being compact (any iPhone orientation, iPad Split
 /// View) keeps the compact layout; iPad and the open Duo get the regular one.
 enum LayoutSizeClass {
+    /// A size class axis, platform-neutral (`UIUserInterfaceSizeClass`
+    /// without `.unspecified`, which callers pass as nil).
+    enum SizeClass { case compact, regular }
+
     /// `fallback` answers for views that have not been measured yet (both
     /// size classes nil), where the idiom is the only hint available.
-    static func isCompact(horizontal: UserInterfaceSizeClass?,
-                          vertical: UserInterfaceSizeClass?,
-                          fallback: Bool) -> Bool {
+    static func isCompact(horizontal: SizeClass?, vertical: SizeClass?, fallback: Bool) -> Bool {
         guard let horizontal, let vertical else { return fallback }
         return horizontal == .compact || vertical == .compact
     }

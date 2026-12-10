@@ -272,10 +272,7 @@ final class CardPlayButton: PressableControl {
         super.init(frame: NSRect(x: 0, y: 0, width: side, height: side))
         circle.backgroundColor = NativeTheme.accent.withAlphaComponent(0.92).cgColor
         layer?.addSublayer(circle)
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = 0.3
-        layer?.shadowRadius = 8
-        layer?.shadowOffset = CGSize(width: 0, height: 3)
+        setDropShadow(opacity: 0.3, radius: 8, y: 3)
         icon.image = NSImage.symbol("play.fill", pointSize: side * 0.38, weight: .bold)
         icon.contentTintColor = .white
         icon.imageScaling = .scaleNone

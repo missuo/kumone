@@ -170,11 +170,7 @@ private final class ArtistHeaderView: FlippedView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         portrait.isCircular = true
-        portraitShadow.wantsLayer = true
-        portraitShadow.layer?.shadowColor = NSColor.black.cgColor
-        portraitShadow.layer?.shadowOpacity = 0.25
-        portraitShadow.layer?.shadowRadius = 16
-        portraitShadow.layer?.shadowOffset = CGSize(width: 0, height: -8)
+        portraitShadow.setDropShadow(opacity: 0.25, radius: 16, y: 8)
         portraitShadow.addSubview(portrait)
         portraitShadow.translatesAutoresizingMaskIntoConstraints = false
         addSubview(portraitShadow)

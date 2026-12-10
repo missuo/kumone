@@ -22,11 +22,16 @@ enum BrowseLayout {
     static let footerKind = UICollectionView.elementKindSectionFooter
 
     static func isCompact(_ traits: UITraitCollection) -> Bool {
-        let horizontal = traits.horizontalSizeClass, vertical = traits.verticalSizeClass
-        guard horizontal != .unspecified, vertical != .unspecified else {
-            return UIDevice.current.userInterfaceIdiom == .phone
+        func sizeClass(_ value: UIUserInterfaceSizeClass) -> LayoutSizeClass.SizeClass? {
+            switch value {
+            case .compact: return .compact
+            case .regular: return .regular
+            default: return nil
+            }
         }
-        return horizontal == .compact || vertical == .compact
+        return LayoutSizeClass.isCompact(horizontal: sizeClass(traits.horizontalSizeClass),
+                                         vertical: sizeClass(traits.verticalSizeClass),
+                                         fallback: UIDevice.current.userInterfaceIdiom == .phone)
     }
 
     static func header(height: CGFloat = 30, pinned: Bool = false) -> NSCollectionLayoutBoundarySupplementaryItem {
@@ -311,14 +316,7 @@ final class StateMessageView: UIView {
             return view
         }
         func label(_ text: String, style: UIFont.TextStyle, color: UIColor) -> UILabel {
-            let label = UILabel()
-            label.text = text
-            label.font = .preferredFont(forTextStyle: style)
-            label.adjustsFontForContentSizeCategory = true
-            label.textColor = color
-            label.numberOfLines = 0
-            label.textAlignment = .center
-            return label
+            UILabel.make(text, style: style, color: color, lines: 0, alignment: .center)
         }
         func button(_ title: String, action: @escaping () -> Void) -> UIButton {
             var configuration = UIButton.Configuration.borderedProminent()
@@ -377,14 +375,57 @@ final class StateMessageCell: UICollectionViewCell {
 
 // MARK: - Capsule buttons
 
-/// The accent-gradient capsule with a white symbol and title.
+/// The accent-gradient capsule (`Theme.accentGradient` in a Capsule) with a
+/// white symbol and semibold title, with the `.pressable` feedback (0.9
+/// scale, 0.7 opacity while pressed).
+///
+/// `GradientCapsuleButton.form(title:)` is the forms' full-width variant
+/// (login, updater, 15pt, no shadow): flat `secondary 0.25` while disabled
+/// instead of dimmed, and `isBusy` swaps the title for a spinner.
 final class GradientCapsuleButton: UIControl {
+    enum DisabledStyle {
+        /// The whole button at half opacity.
+        case dimmed
+        /// The gradient gives way to a flat `secondary 0.25` capsule.
+        case flat
+        /// No change (inert while `isBusy`).
+        case unchanged
+    }
+
     private let gradient = CAGradientLayer()
     private let icon = UIImageView()
     private let label = UILabel()
     private let padding: UIEdgeInsets
     private let iconGap: CGFloat
+    private lazy var spinner: UIActivityIndicatorView = {
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.color = .white
+        spinner.hidesWhenStopped = true
+        spinner.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        addSubview(spinner)
+        return spinner
+    }()
     var fillsWidth = false
+    var pressScale: CGFloat = 0.9
+    var disabledStyle = DisabledStyle.dimmed { didSet { updateEnabledLook() } }
+    /// Shows a spinner in place of the title (a request in flight).
+    var isBusy = false {
+        didSet {
+            guard isBusy != oldValue else { return }
+            label.alpha = isBusy ? 0 : 1
+            icon.alpha = isBusy ? 0 : 1
+            if isBusy { spinner.startAnimating() } else { spinner.stopAnimating() }
+            setNeedsLayout()
+        }
+    }
+
+    /// The forms' primary button (登录, 自动安装): full width at 15pt semibold.
+    static func form(title: String, verticalPadding: CGFloat = 13) -> GradientCapsuleButton {
+        let button = GradientCapsuleButton(title: title, symbol: nil, fontSize: 15, horizontalPadding: 16,
+                                           verticalPadding: verticalPadding, shadowOpacity: 0)
+        button.disabledStyle = .flat
+        return button
+    }
 
     init(title: String, symbol: String?, fontSize: CGFloat = 13, horizontalPadding: CGFloat = 18,
          verticalPadding: CGFloat = 8, shadowRadius: CGFloat = 6, shadowY: CGFloat = 2, shadowOpacity: Float = 0.3) {
@@ -430,6 +471,7 @@ final class GradientCapsuleButton: UIControl {
         CATransaction.setDisableActions(true)
         gradient.frame = bounds
         gradient.cornerRadius = bounds.height / 2
+        layer.cornerRadius = bounds.height / 2
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2).cgPath
         CATransaction.commit()
         let text = label.intrinsicContentSize
@@ -438,22 +480,48 @@ final class GradientCapsuleButton: UIControl {
         var x = ((bounds.width - content) / 2).rounded()
         icon.frame = CGRect(x: x, y: (bounds.height - iconSize.height) / 2, width: iconSize.width, height: iconSize.height)
         x += iconSize.width + iconGap
-        label.frame = CGRect(x: x, y: (bounds.height - text.height) / 2, width: ceil(text.width), height: ceil(text.height))
+        let labelWidth = min(ceil(text.width), bounds.width - padding.left - padding.right)
+        label.frame = CGRect(x: max(x, padding.left), y: (bounds.height - text.height) / 2, width: labelWidth,
+                             height: ceil(text.height))
+        if isBusy { spinner.center = CGPoint(x: bounds.midX, y: bounds.midY) }
+    }
+
+    func setTitle(_ title: String) {
+        label.text = title
+        accessibilityLabel = title
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
     }
 
     override var isHighlighted: Bool {
-        didSet { animatePress(isHighlighted) }
+        didSet { if isHighlighted != oldValue { animatePress(isHighlighted) } }
     }
 
     override var isEnabled: Bool {
-        didSet { alpha = isEnabled ? 1 : 0.5 }
+        didSet { updateEnabledLook() }
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        updateEnabledLook()
+    }
+
+    private var restingAlpha: CGFloat { isEnabled || disabledStyle != .dimmed ? 1 : 0.5 }
+
+    private func updateEnabledLook() {
+        let flat = !isEnabled && disabledStyle == .flat
+        gradient.isHidden = flat
+        backgroundColor = flat ? UIColor.secondaryLabel.withAlphaComponent(0.25) : .clear
+        layer.cornerRadius = bounds.height / 2
+        alpha = restingAlpha
+        accessibilityTraits = isEnabled ? .button : [.button, .notEnabled]
     }
 
     /// `PressableButtonStyle`: 0.9 scale, 70% opacity.
     fileprivate func animatePress(_ pressed: Bool) {
         UIView.animate(withDuration: 0.15, delay: 0, options: [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction]) {
-            self.transform = pressed ? CGAffineTransform(scaleX: 0.9, y: 0.9) : .identity
-            self.alpha = pressed ? 0.7 : (self.isEnabled ? 1 : 0.5)
+            self.transform = pressed ? CGAffineTransform(scaleX: self.pressScale, y: self.pressScale) : .identity
+            self.alpha = pressed ? 0.7 : self.restingAlpha
         }
     }
 }

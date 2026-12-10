@@ -410,8 +410,7 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
             return layout
         case .songs:
             // The track list's rows have a fixed height (#3).
-            let traits = environment.traitCollection
-            let compactRows = traits.horizontalSizeClass == .compact || traits.verticalSizeClass == .compact
+            let compactRows = BrowseLayout.isCompact(environment.traitCollection)
             let rowHeight = compactRows ? UIFontMetrics(forTextStyle: .body).scaledValue(for: 64)
                 : TrackRowStyle.full.desktopRowHeight
             let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .absolute(rowHeight))
@@ -427,15 +426,15 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
             return layout
         case .artists, .albums, .playlists, .radios:
             let isArtist = section == .artists
+            // Playlists carry no subtitle (`CoverCardBody` with a play count).
+            let hasSubtitle = section != .playlists
             if model.tab == .all {
                 // A shelf: cards scroll sideways, edge to edge.
                 let cardWidth: CGFloat = isArtist ? 140 : Theme.Layout.cardSize
-                let estimated = isArtist ? 154 : cardWidth + 60
-                let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .absolute(cardWidth),
-                                                                    heightDimension: .estimated(estimated)))
-                let group = NSCollectionLayoutGroup.horizontal(layoutSize: .init(widthDimension: .absolute(cardWidth),
-                                                                                 heightDimension: .estimated(estimated)),
-                                                               subitems: [item])
+                let height = isArtist ? ArtistCardView.Metrics.collection.height
+                    : CoverCardView.height(width: cardWidth, titleLines: 2, hasSubtitle: hasSubtitle)
+                let size = NSCollectionLayoutSize(widthDimension: .absolute(cardWidth), heightDimension: .absolute(height))
+                let group = NSCollectionLayoutGroup.horizontal(layoutSize: size, subitems: [NSCollectionLayoutItem(layoutSize: size)])
                 let layout = NSCollectionLayoutSection(group: group)
                 layout.orthogonalScrollingBehavior = .continuous
                 layout.interGroupSpacing = 16
@@ -449,11 +448,13 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
             let available = width - inset * 2
             let columns = isCompact ? 2 : max(1, Int((available + spacing) / (minWidth + spacing)))
             let cellWidth = (available - CGFloat(columns - 1) * spacing) / CGFloat(columns)
-            let estimated = isArtist ? min(cellWidth, 140) + 26 : cellWidth + 60
+            let height = isArtist ? ArtistCardView.Metrics.collection.height
+                : CoverCardView.height(width: isCompact ? cellWidth : Theme.Layout.cardSize, titleLines: 2,
+                                       hasSubtitle: hasSubtitle)
             let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(1 / CGFloat(columns)),
-                                                                heightDimension: .estimated(estimated)))
+                                                                heightDimension: .absolute(height)))
             let group = NSCollectionLayoutGroup.horizontal(layoutSize: .init(widthDimension: .fractionalWidth(1),
-                                                                             heightDimension: .estimated(estimated)),
+                                                                             heightDimension: .absolute(height)),
                                                            subitem: item, count: columns)
             group.interItemSpacing = .fixed(spacing)
             let layout = NSCollectionLayoutSection(group: group)
@@ -489,27 +490,34 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
                                            isLiked: self.account.isLiked(id), selection: nil, isCompact: compact),
                            style: .full)
         }
-        let coverCell = UICollectionView.CellRegistration<SearchCoverCardCell, Item> { [weak self] cell, _, item in
+        // The browse cards, as the SwiftUI search showed `CoverCardBody`: no
+        // play button; a fixed 160pt card in the regular grid's columns,
+        // filling the column on a phone and in the 综合 shelves.
+        let coverCell = UICollectionView.CellRegistration<CoverCardCell, Item> { [weak self] cell, _, item in
             guard let self else { return }
+            var card: CoverCardModel?
             switch item {
             case .album(let id):
                 guard let album = self.model.albums.first(where: { $0.id == id }) else { return }
-                cell.configure(coverURL: album.picUrl?.resizedImageURL(384), title: album.name,
-                               subtitle: album.artistName)
+                card = .album(album, subtitle: album.artistName, idPrefix: "search-album")
             case .playlist(let id):
                 guard let playlist = self.model.playlists.first(where: { $0.id == id }) else { return }
-                cell.configure(coverURL: playlist.coverURL?.resizedImageURL(384), title: playlist.name,
-                               subtitle: nil, playCount: playlist.playCount)
+                card = .playlist(playlist, idPrefix: "search-playlist")
             case .radio(let id):
                 guard let radio = self.model.radios.first(where: { $0.id == id }) else { return }
-                cell.configure(coverURL: radio.picUrl?.resizedImageURL(384), title: radio.name,
-                               subtitle: radio.dj?.nickname)
+                card = .radio(radio, idPrefix: "search-radio")
             default: break
             }
+            guard var card else { return }
+            card.play = nil
+            // `CardGrid`'s rule: two flexible columns in a compact width.
+            let regularGrid = self.model.tab != .all && self.traitCollection.horizontalSizeClass != .compact
+            let fixedWidth = regularGrid ? Theme.Layout.cardSize : nil
+            cell.configure(with: card, cardWidth: fixedWidth)
         }
-        let artistCell = UICollectionView.CellRegistration<SearchArtistCardCell, Int> { [weak self] cell, _, id in
+        let artistCell = UICollectionView.CellRegistration<ArtistCardCell, Int> { [weak self] cell, _, id in
             guard let artist = self?.model.artists.first(where: { $0.id == id }) else { return }
-            cell.configure(artist)
+            cell.configure(with: ArtistCardModel(artist), metrics: .collection)
         }
         let pickerCell = UICollectionView.CellRegistration<SearchTabPickerCell, Item> { [weak self] cell, _, _ in
             guard let self else { return }
@@ -642,11 +650,7 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
     }
 
     /// Phone-shaped rows (the track list's rule): compact width or height.
-    private var isCompactLayout: Bool {
-        let traits = traitCollection
-        if traits.horizontalSizeClass == .unspecified { return UIDevice.current.userInterfaceIdiom == .phone }
-        return traits.horizontalSizeClass == .compact || traits.verticalSizeClass == .compact
-    }
+    private var isCompactLayout: Bool { BrowseLayout.isCompact(traitCollection) }
 }
 
 // MARK: - Cells

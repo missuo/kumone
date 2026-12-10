@@ -39,7 +39,7 @@ final class PageStackController: NSViewController {
     override func viewDidAppear() {
         super.viewDidAppear()
         installEventMonitor()
-        updateTitleBridging()
+        observeTopTitle()
     }
 
     override func viewDidDisappear() {
@@ -57,7 +57,7 @@ final class PageStackController: NSViewController {
         }
         entries = [Entry(destination: nil, controller: controller)]
         show(controller)
-        updateTitleBridging()
+        observeTopTitle()
         onTopChange?()
     }
 
@@ -67,7 +67,7 @@ final class PageStackController: NSViewController {
         let previous = entries.last?.controller
         entries.append(Entry(destination: destination, controller: controller))
         show(controller)
-        updateTitleBridging()
+        observeTopTitle()
         onTopChange?()
         guard let previous else { return }
         animateTransition(incoming: controller.view, outgoing: previous.view, forward: true) {
@@ -80,7 +80,7 @@ final class PageStackController: NSViewController {
         let leaving = entries.removeLast().controller
         let revealed = entries[entries.count - 1].controller
         show(revealed, below: leaving.view)
-        updateTitleBridging()
+        observeTopTitle()
         onTopChange?()
         let finish = {
             leaving.view.removeFromSuperview()
@@ -157,12 +157,9 @@ final class PageStackController: NSViewController {
 
     // MARK: Titles
 
-    private func updateTitleBridging() {
+    private func observeTopTitle() {
         titleObservation = nil
-        for (index, entry) in entries.enumerated() {
-            (entry.controller as? WindowTitleBridging)?.bridgesWindowTitle = index == entries.count - 1
-        }
-        guard let top = topController, !(top is WindowTitleBridging) else { return }
+        guard let top = topController else { return }
         titleObservation = top.observe(\.title, options: [.initial, .new]) { [weak self] controller, _ in
             MainActor.assumeIsolated {
                 self?.view.window?.title = controller.title ?? ""

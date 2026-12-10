@@ -1,6 +1,5 @@
 #if os(iOS)
 import Combine
-import SwiftUI
 import UIKit
 
 /// The iPad shell: a sidebar + detail split view, the desktop-style floating

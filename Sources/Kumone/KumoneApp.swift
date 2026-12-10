@@ -215,11 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private static func applyAppearance(_ appearance: AppAppearance) {
-        switch appearance {
-        case .light: NSApp.appearance = NSAppearance(named: .aqua)
-        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
-        case .auto: NSApp.appearance = nil // follow system
-        }
+        NSApp.appearance = appearance.nsAppearance
     }
 }
 

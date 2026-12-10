@@ -1,6 +1,5 @@
 #if os(iOS)
 import CoreImage
-import SwiftUI // TRANSITIONAL: `ArtworkColors` still holds SwiftUI colours.
 import UIKit
 
 /// The page's artwork-tinted backdrop (`NowPlayingView.backdrop`): a

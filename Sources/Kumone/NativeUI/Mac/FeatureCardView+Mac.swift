@@ -60,22 +60,13 @@ final class FeatureCardView: PressableControl {
         icon.imageScaling = .scaleNone
         dateLabel.alignment = .center
         // `.shadow(color: .black.opacity(0.4), radius: 2, y: 1)` on the text.
-        content.wantsLayer = true
-        content.shadow = {
-            let shadow = NSShadow()
-            shadow.shadowColor = NSColor.black.withAlphaComponent(0.4)
-            shadow.shadowBlurRadius = 2
-            shadow.shadowOffset = NSSize(width: 0, height: -1)
-            return shadow
-        }()
+        content.setDropShadow(opacity: 0.4, radius: 2, y: 1)
 
         border.borderWidth = 0.5
         border.borderColor = NSColor.white.withAlphaComponent(0.12).cgColor
         border.cornerRadius = Theme.Radius.large
         border.cornerCurve = .continuous
         layer?.addSublayer(border)
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = 0
         onHoverChange = { [weak self] _ in self?.updateLift() }
     }
 
@@ -149,10 +140,8 @@ final class FeatureCardView: PressableControl {
         CATransaction.setAnimationDuration(MacMotion.reduceMotion ? 0 : 0.3)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(controlPoints: 0.3, 1.2, 0.4, 1))
         applyScaleTransform(lifted ? 1.02 : 1)
-        layer?.shadowOpacity = lifted ? 0.15 : 0
-        layer?.shadowRadius = lifted ? 12 : 0
-        layer?.shadowOffset = CGSize(width: 0, height: lifted ? 4 : 0)
         CATransaction.commit()
+        setLiftShadow(lifted, opacity: 0.15, radius: 12, y: 4, duration: MacMotion.reduceMotion ? 0 : 0.3)
     }
 }
 #endif

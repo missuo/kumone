@@ -1,7 +1,11 @@
 import CryptoKit
 import Foundation
 import ImageIO
-import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Two-tier (memory + disk) image cache with in-flight request coalescing.
 actor ImageCache {
@@ -206,7 +210,7 @@ actor ImageCache {
     }
 }
 
-/// Keep pixels bound to their source, even while SwiftUI reuses a view for a
+/// Keep pixels bound to their source, even while a reused view moves on to a
 /// different URL or a cancelled request finishes after the next one starts.
 struct CachedImageState {
     private(set) var url: URL?
@@ -225,74 +229,5 @@ struct CachedImageState {
     mutating func finish(_ image: PlatformImage?, for url: URL) {
         guard self.url == url else { return }
         self.image = image
-    }
-}
-
-/// AsyncImage replacement backed by `ImageCache`, with a crossfade reveal.
-struct CachedAsyncImage<Placeholder: View>: View {
-    let url: URL?
-    var animated: Bool = true
-    @ViewBuilder var placeholder: () -> Placeholder
-
-    @State private var imageState: CachedImageState
-
-    init(url: URL?, animated: Bool = true,
-         @ViewBuilder placeholder: @escaping () -> Placeholder) {
-        self.url = url
-        self.animated = animated
-        self.placeholder = placeholder
-        // Seed from the in-memory cache so a re-created view (e.g. the iOS 26
-        // tab-bar accessory rebuilt on a tab switch, #46) shows already-decoded
-        // artwork immediately instead of flashing the placeholder.
-        let seeded = url.flatMap { ImageCache.shared.cachedImage(for: $0) }
-        _imageState = State(initialValue: CachedImageState(url: url, image: seeded))
-    }
-
-    var body: some View {
-        ZStack {
-            placeholder()
-            // A reused row keeps its State. Resolve an already decoded cover
-            // synchronously when the URL changes, before the new task runs.
-            if let image = imageState.image(for: url) ?? url.flatMap({ ImageCache.shared.cachedImage(for: $0) }) {
-                Image(platformImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .transition(animated ? .opacity.animation(.easeIn(duration: 0.22)) : .identity)
-            }
-        }
-        .task(id: url) {
-            guard let url else {
-                imageState = CachedImageState()
-                return
-            }
-            // Synchronous memory hit first — no actor hop, no placeholder frame.
-            let memoryHit = ImageCache.shared.cachedImage(for: url)
-            if imageState.url != url || memoryHit != nil {
-                imageState = CachedImageState(url: url, image: memoryHit)
-            }
-            guard memoryHit == nil else { return }
-            let cached = await ImageCache.shared.image(for: url) { preview in
-                guard !Task.isCancelled else { return }
-                imageState.finish(preview, for: url)
-            }
-            guard !Task.isCancelled, let cached else { return }
-            imageState.finish(cached, for: url)
-        }
-    }
-}
-
-extension CachedAsyncImage where Placeholder == AnyView {
-    /// Default placeholder: a quiet neutral fill with a music note.
-    init(url: URL?, animated: Bool = true) {
-        self.init(url: url, animated: animated) {
-            AnyView(
-                ZStack {
-                    Rectangle().fill(.quaternary.opacity(0.5))
-                    Image(systemName: "music.note")
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(.quaternary)
-                }
-            )
-        }
     }
 }

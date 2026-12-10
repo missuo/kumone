@@ -1,6 +1,5 @@
 #if os(iOS)
 import Combine
-import SwiftUI
 import UIKit
 
 /// The iOS app's window root. Hosts the shell (iPhone tabs or iPad split
@@ -275,13 +274,7 @@ public final class KumoneRootViewController: UIViewController {
     }
 
     private func applyAppearance(_ appearance: AppAppearance) {
-        let style: UIUserInterfaceStyle
-        switch appearance {
-        case .auto: style = .unspecified
-        case .light: style = .light
-        case .dark: style = .dark
-        }
-        view.window?.overrideUserInterfaceStyle = style
+        view.window?.overrideUserInterfaceStyle = appearance.userInterfaceStyle
     }
 
     // MARK: Alerts
@@ -356,38 +349,6 @@ public final class KumoneRootViewController: UIViewController {
     private func sceneActivityChanged(active: Bool) {
         player.checkpointPlayback()
         Task { await SyncService.shared.setForeground(active) }
-    }
-}
-
-/// Hosts a SwiftUI sheet (via the bridge) and reports when it goes away,
-/// whether swiped down or closed by its own `dismiss`.
-final class BridgedSheetController: UIViewController {
-    var onDismiss: (() -> Void)?
-    private let content: UIViewController
-
-    init<V: View>(_ view: V) {
-        content = SwiftUIBridge.controller(view)
-        super.init(nibName: nil, bundle: nil)
-        // SwiftUI's `.sheet`: a page sheet on iPhone, a centred form sheet on iPad.
-        modalPresentationStyle = UIDevice.current.userInterfaceIdiom == .pad ? .formSheet : .pageSheet
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = .systemBackground
-        content.view.backgroundColor = .systemBackground
-        embed(content)
-    }
-
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        if isBeingDismissed || presentingViewController == nil {
-            onDismiss?()
-            onDismiss = nil
-        }
     }
 }
 #endif

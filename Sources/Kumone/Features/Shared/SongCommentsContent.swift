@@ -23,7 +23,7 @@ final class SongCommentsContent: ObservableObject {
 
         var title: String {
             switch self {
-            case .recommended: return String(localized: "推荐")
+            case .recommended: return String(localized: "comments.sort.recommended", defaultValue: "推荐")
             case .hot: return String(localized: "最热")
             case .latest: return String(localized: "最新")
             }

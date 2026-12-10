@@ -79,7 +79,8 @@ final class DailySongsViewController: NSViewController {
 /// The 220pt banner: the first song's cover under a dark gradient, the date,
 /// 每日推荐, its explanation and 播放全部, in a 12pt rounded rect.
 private final class DailyBanner: NSView {
-    let playAll = TrackPageCapsuleButton(title: String(localized: "播放全部"), padding: NSSize(width: 18, height: 9))
+    let playAll = GradientCapsuleButton(title: String(localized: "播放全部"), symbol: "play.fill", verticalPadding: 9,
+                                        shadowColor: .black)
     private let image = ArtworkImageView(cornerRadius: Theme.Radius.large, glyph: false)
     private let gradient = CAGradientLayer()
 
@@ -118,14 +119,7 @@ private final class DailyBanner: NSView {
         texts.orientation = .vertical
         texts.alignment = .leading
         texts.spacing = 6
-        texts.shadow = {
-            let shadow = NSShadow()
-            shadow.shadowColor = NSColor.black.withAlphaComponent(0.4)
-            shadow.shadowBlurRadius = 3
-            shadow.shadowOffset = NSSize(width: 0, height: -1)
-            return shadow
-        }()
-        playAll.layer?.shadowColor = NSColor.black.cgColor
+        texts.setDropShadow(opacity: 0.4, radius: 3, y: 1)
         for view in [texts, playAll] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
@@ -161,8 +155,8 @@ final class RecentsViewController: NSViewController {
     private let list = TrackListController(style: .compact)
     private let headerStack = PageStack(spacing: 16)
     private let picker = NSSegmentedControl()
-    private let playAll = TrackPageCapsuleButton(title: String(localized: "播放全部"), fontSize: 12.5,
-                                                padding: NSSize(width: 14, height: 7), shadowOpacity: 0)
+    private let playAll = GradientCapsuleButton(title: String(localized: "播放全部"), symbol: "play.fill", fontSize: 12.5,
+                                                horizontalPadding: 14, verticalPadding: 7, shadowOpacity: 0)
     private var stateKey: String?
     private var shownTracks: [Track] = []
 
@@ -239,8 +233,8 @@ final class CloudViewController: NSViewController {
     private let list = TrackListController(style: .compact)
     private let headerStack = PageStack(spacing: 16)
     private let sizeLabel = NSTextField.label(font: .systemFont(ofSize: 12), color: .secondaryLabelColor)
-    private let playAll = TrackPageCapsuleButton(title: String(localized: "播放全部"), fontSize: 12.5,
-                                                padding: NSSize(width: 14, height: 7), shadowOpacity: 0)
+    private let playAll = GradientCapsuleButton(title: String(localized: "播放全部"), symbol: "play.fill", fontSize: 12.5,
+                                                horizontalPadding: 14, verticalPadding: 7, shadowOpacity: 0)
     private let searchField = ListSearchField(placeholder: String(localized: "搜索云盘歌曲"))
     private let summaryLabel = NSTextField.label(font: .systemFont(ofSize: 11), color: .secondaryLabelColor)
     private var stateKey: String?

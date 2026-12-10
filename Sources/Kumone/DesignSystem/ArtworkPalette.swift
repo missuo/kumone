@@ -140,6 +140,6 @@ enum ArtworkPalette {
 extension ArtworkColors {
     /// Both colours as sRGB `CGColor`s, for Core Graphics drawing.
     var cgColors: (CGColor, CGColor) {
-        (PlatformColor(primary).cgColor, PlatformColor(secondary).cgColor)
+        (primaryColor.cgColor, secondaryColor.cgColor)
     }
 }

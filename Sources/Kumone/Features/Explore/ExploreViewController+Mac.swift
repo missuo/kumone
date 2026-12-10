@@ -36,12 +36,12 @@ final class ExploreViewController: NSViewController, NSCollectionViewDelegate {
         collectionView.delegate = self
         collectionView.register(CenteredCoverCardItem.self, forItemWithIdentifier: CenteredCoverCardItem.identifier)
         collectionView.register(ToplistCardItem.self, forItemWithIdentifier: ToplistCardItem.identifier)
-        collectionView.register(HostingSupplementaryView.self,
+        collectionView.register(ContainerSupplementaryView.self,
                                 forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader,
-                                withIdentifier: HostingSupplementaryView.headerIdentifier)
-        collectionView.register(HostingSupplementaryView.self,
+                                withIdentifier: ContainerSupplementaryView.headerIdentifier)
+        collectionView.register(ContainerSupplementaryView.self,
                                 forSupplementaryViewOfKind: NSCollectionView.elementKindSectionFooter,
-                                withIdentifier: HostingSupplementaryView.footerIdentifier)
+                                withIdentifier: ContainerSupplementaryView.footerIdentifier)
 
         chips.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(chips)
@@ -74,8 +74,8 @@ final class ExploreViewController: NSViewController, NSCollectionViewDelegate {
             let isHeader = kind == NSCollectionView.elementKindSectionHeader
             let view = collectionView.makeSupplementaryView(
                 ofKind: kind,
-                withIdentifier: isHeader ? HostingSupplementaryView.headerIdentifier : HostingSupplementaryView.footerIdentifier,
-                for: indexPath) as? HostingSupplementaryView
+                withIdentifier: isHeader ? ContainerSupplementaryView.headerIdentifier : ContainerSupplementaryView.footerIdentifier,
+                for: indexPath) as? ContainerSupplementaryView
             view?.host(isHeader ? self.header : self.footer)
             return view
         }

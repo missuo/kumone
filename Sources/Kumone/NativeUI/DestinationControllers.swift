@@ -1,8 +1,7 @@
 import Foundation
 
-/// Maps a navigation destination to the page controller that shows it.
-/// While a page is still SwiftUI it is hosted through `SwiftUIBridge.page`;
-/// porting a page means replacing its case with the native controller.
+/// Maps a navigation destination to the page controller that shows it
+/// (AppKit on macOS, UIKit on iOS).
 @MainActor
 enum DestinationControllers {
     static func make(_ destination: Destination) -> PlatformViewController {

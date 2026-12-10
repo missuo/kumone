@@ -179,6 +179,14 @@ final class TrackListController: NSViewController {
         apply(animated: false)
     }
 
+    /// A text field in the header or footer being edited, with its selection.
+    private func editingChromeField() -> (NSTextField, NSRange)? {
+        guard let editor = view.window?.firstResponder as? NSTextView, editor.isFieldEditor,
+              let field = editor.delegate as? NSTextField,
+              field.isDescendant(of: headerCell) || field.isDescendant(of: footerCell) else { return nil }
+        return (field, editor.selectedRange())
+    }
+
     // MARK: Public API
 
     /// Replaces the list. `queue` is what a row plays from (defaults to
@@ -292,7 +300,15 @@ final class TrackListController: NSViewController {
         // Large lists (thousands of liked songs) and filter keystrokes apply
         // without row animations.
         let animate = animated && view.window != nil && !MacMotion.reduceMotion && tracks.count < 300
+        // Applying without animation reloads the table, which takes the
+        // header out of the window for a moment: a search field typing in it
+        // (filtering the list) would lose its editor with every keystroke.
+        let editing = editingChromeField()
         dataSource.apply(snapshot, animatingDifferences: animate)
+        if let (field, selection) = editing, field.currentEditor() == nil,
+           view.window?.makeFirstResponder(field) == true {
+            field.currentEditor()?.selectedRange = selection
+        }
         // Same identity, possibly new content (a reload, a replaced recommendation).
         reconfigureVisibleRows()
         syncTableSelection()
@@ -640,6 +656,12 @@ private final class ChromeCell: NSView {
     func measure(width: CGFloat) -> CGFloat {
         guard let content else { return 0 }
         let innerWidth = max(1, width - insets.left - insets.right)
+        // Lay the cell out at the new width first (the table resizes it only
+        // later), so wrapping text measures against the width it will get.
+        if abs(frame.width - width) > 0.5 {
+            frame.size.width = width
+        }
+        layoutSubtreeIfNeeded()
         let constraint = content.widthAnchor.constraint(equalToConstant: innerWidth)
         constraint.isActive = true
         content.layoutSubtreeIfNeeded()

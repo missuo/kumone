@@ -1,4 +1,9 @@
-import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+import Combine
 
 enum AudioQuality: String, CaseIterable, Identifiable {
     case standard
@@ -43,13 +48,25 @@ enum AppAppearance: String, CaseIterable, Identifiable {
         }
     }
 
-    var colorScheme: ColorScheme? {
+    #if os(macOS)
+    /// `NSApp.appearance` for the setting; nil follows the system.
+    var nsAppearance: NSAppearance? {
         switch self {
         case .auto: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+    #else
+    /// The window's `overrideUserInterfaceStyle` for the setting.
+    var userInterfaceStyle: UIUserInterfaceStyle {
+        switch self {
+        case .auto: return .unspecified
         case .light: return .light
         case .dark: return .dark
         }
     }
+    #endif
 }
 
 /// What to show above Japanese lyrics.

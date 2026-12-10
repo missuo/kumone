@@ -280,17 +280,60 @@ final class StateMessageView: NSView {
 
 // MARK: - Capsule buttons
 
-/// The accent gradient capsule with a white symbol and title.
+/// The accent gradient capsule (`Theme.accentGradient` in a Capsule) with a
+/// white symbol and semibold title — 播放全部 and the other primary actions
+/// of the browse, list and podcast pages. `.shadow(color: accent 0.3,
+/// radius: 6, y: 2)` by default.
+///
+/// `GradientCapsuleButton.form(title:)` is the forms' full-width variant
+/// (login, 15pt, no shadow): flat `secondary 0.25` while disabled instead of
+/// dimmed, and `isBusy` swaps the title for a spinner.
 final class GradientCapsuleButton: PressableControl {
+    enum DisabledStyle {
+        /// The whole button at half opacity.
+        case dimmed
+        /// The gradient gives way to a flat `secondary 0.25` capsule.
+        case flat
+    }
+
     private let gradient = CAGradientLayer()
     private let icon = NSImageView()
     private let label: NSTextField
     private let insets: NSEdgeInsets
     private let iconGap: CGFloat
+    private lazy var spinner: NSProgressIndicator = {
+        let spinner = NSProgressIndicator()
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.isDisplayedWhenStopped = false
+        spinner.appearance = NSAppearance(named: .darkAqua)
+        addSubview(spinner)
+        return spinner
+    }()
+    var disabledStyle = DisabledStyle.dimmed { didSet { updateEnabledLook() } }
+    /// Shows a spinner in place of the title (a request in flight).
+    var isBusy = false {
+        didSet {
+            guard isBusy != oldValue else { return }
+            label.alphaValue = isBusy ? 0 : 1
+            icon.alphaValue = isBusy ? 0 : 1
+            if isBusy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+            needsLayout = true
+        }
+    }
+
+    /// The forms' primary button (登录): full width at 15pt semibold.
+    static func form(title: String, verticalPadding: CGFloat = 13) -> GradientCapsuleButton {
+        let button = GradientCapsuleButton(title: title, symbol: nil, fontSize: 15, horizontalPadding: 16,
+                                           verticalPadding: verticalPadding, shadowOpacity: 0)
+        button.disabledStyle = .flat
+        button.pressScale = 0.97
+        return button
+    }
 
     init(title: String, symbol: String?, fontSize: CGFloat = 13, horizontalPadding: CGFloat = 18,
-         verticalPadding: CGFloat = 8, iconGap: CGFloat = 6, shadowRadius: CGFloat = 6, shadowY: CGFloat = 2,
-         shadowOpacity: Float = 0.3) {
+         verticalPadding: CGFloat = 8, iconGap: CGFloat = 6, shadowColor: NSColor = NativeTheme.accent,
+         shadowRadius: CGFloat = 6, shadowY: CGFloat = 2, shadowOpacity: Float = 0.3) {
         label = NSTextField.label(title, font: .systemFont(ofSize: fontSize, weight: .semibold), color: .white)
         insets = NSEdgeInsets(top: verticalPadding, left: horizontalPadding, bottom: verticalPadding, right: horizontalPadding)
         self.iconGap = symbol == nil ? 0 : iconGap
@@ -301,10 +344,7 @@ final class GradientCapsuleButton: PressableControl {
         gradient.endPoint = CGPoint(x: 1, y: 1)
         gradient.masksToBounds = true
         layer?.addSublayer(gradient)
-        layer?.shadowColor = NativeTheme.accent.cgColor
-        layer?.shadowOpacity = shadowOpacity
-        layer?.shadowRadius = shadowRadius
-        layer?.shadowOffset = CGSize(width: 0, height: shadowY)
+        setDropShadow(shadowColor, opacity: CGFloat(shadowOpacity), radius: shadowRadius, y: shadowY)
         if let symbol {
             icon.image = NSImage.symbol(symbol, pointSize: fontSize, weight: .semibold)
             icon.contentTintColor = .white
@@ -356,10 +396,26 @@ final class GradientCapsuleButton: PressableControl {
         // Text fields inset their text by 2pt on each side.
         label.frame = NSRect(x: x - 2, y: ((bounds.height - text.height) / 2).rounded(),
                              width: ceil(text.width) + 4, height: ceil(text.height))
+        if isBusy {
+            spinner.frame = NSRect(x: (bounds.width - 16) / 2, y: (bounds.height - 16) / 2, width: 16, height: 16)
+        }
     }
 
     override var isEnabled: Bool {
-        didSet { alphaValue = isEnabled ? 1 : 0.5 }
+        didSet { updateEnabledLook() }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateEnabledLook()
+    }
+
+    private func updateEnabledLook() {
+        let flat = !isEnabled && disabledStyle == .flat
+        alphaValue = isEnabled || flat ? 1 : 0.5
+        gradient.isHidden = flat
+        layer?.backgroundColor = flat ? resolvedCGColor(.secondary(0.25)) : nil
+        layer?.cornerRadius = bounds.height / 2
     }
 }
 

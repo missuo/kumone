@@ -1,19 +1,16 @@
 #if os(macOS)
-// Minimal native result rows and cards for the search page (and anything
-// else that needs them before the shared track list / browse cards land):
+// The search page's 综合 rows:
 //
 // - `SearchTrackRowItem`: the `TrackRow` (.full) look — index / playing
 //   bars, 42pt artwork, title (+ alias, VIP), artists, album, playability
 //   tag, like heart (hover or liked), duration; hover fill, double-click plays,
 //   the track context menu.
-// - `SearchCoverCardItem`: `CoverCardBody` — 160pt cover (r8, hairline),
-//   play-count badge, two-line title, one-line subtitle.
-// - `SearchArtistCardItem`: the search page's artist card — 128pt circle and
-//   the name, 140pt wide.
 // - `SearchSectionHeaderView`: `SectionHeader` — title2 semibold title with
 //   an optional chevron that nudges on hover.
 //
-// TODO(unify): replace with the shared track list / cards when they exist.
+// Cards are the browse ones (`CoverCardItem`, `CenteredCoverCardItem`,
+// `ArtistCardItem` with `.search` metrics); the 单曲 tab is the shared
+// `TrackListController`.
 import AppKit
 import Combine
 
@@ -440,152 +437,4 @@ enum TrackContextMenu {
     }
 }
 
-// MARK: - Cover card
-
-final class SearchCoverCardItem: NSCollectionViewItem {
-    static let identifier = NSUserInterfaceItemIdentifier("SearchCoverCardItem")
-
-    var onOpen: (() -> Void)?
-    private let card = SearchCardView(circular: false)
-
-    override func loadView() { view = card }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        card.onPress = { [weak self] in self?.onOpen?() }
-    }
-
-    func configure(coverURL: URL?, title: String, subtitle: String?, playCount: Int) {
-        card.configure(imageURL: coverURL, title: title, subtitle: subtitle, playCount: playCount)
-    }
-
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        onOpen = nil
-        card.configure(imageURL: nil, title: "", subtitle: nil, playCount: 0)
-    }
-}
-
-final class SearchArtistCardItem: NSCollectionViewItem {
-    static let identifier = NSUserInterfaceItemIdentifier("SearchArtistCardItem")
-
-    var onOpen: (() -> Void)?
-    private let card = SearchCardView(circular: true)
-
-    override func loadView() { view = card }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        card.onPress = { [weak self] in self?.onOpen?() }
-    }
-
-    func configure(artist: ArtistSummary) {
-        card.configure(imageURL: artist.picUrl?.resizedImageURL(256), title: artist.name, subtitle: nil, playCount: 0)
-    }
-
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        onOpen = nil
-        card.configure(imageURL: nil, title: "", subtitle: nil, playCount: 0)
-    }
-}
-
-/// Artwork over a title (and subtitle). Square covers fill the card's width;
-/// artist circles are 128pt in a 140pt card with the name centred.
-final class SearchCardView: PressableControl {
-    private let circular: Bool
-    private let artwork: ArtworkImageView
-    private let badge = SearchPlayCountBadgeView()
-    private let titleLabel: NSTextField
-    private let subtitleLabel = NSTextField.label(font: .systemFont(ofSize: 11), color: .secondaryLabelColor)
-
-    init(circular: Bool) {
-        self.circular = circular
-        artwork = ArtworkImageView(cornerRadius: circular ? 0 : Theme.Radius.standard)
-        artwork.isCircular = circular
-        artwork.borderOpacity = circular ? nil : 0.08
-        titleLabel = NSTextField.label(font: .systemFont(ofSize: 13, weight: .medium), lines: circular ? 1 : 2)
-        super.init(frame: .zero)
-        pressScale = 1
-        pressedOpacity = 0.85
-        titleLabel.alignment = circular ? .center : .left
-        titleLabel.lineBreakMode = circular ? .byTruncatingTail : .byWordWrapping
-        titleLabel.cell?.truncatesLastVisibleLine = true
-        for view in [artwork, badge, titleLabel, subtitleLabel] as [NSView] {
-            view.translatesAutoresizingMaskIntoConstraints = true
-            addSubview(view)
-        }
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    func configure(imageURL: URL?, title: String, subtitle: String?, playCount: Int) {
-        artwork.url = imageURL
-        titleLabel.stringValue = title
-        subtitleLabel.stringValue = subtitle ?? ""
-        subtitleLabel.isHidden = subtitle?.isEmpty ?? true
-        badge.count = playCount
-        badge.isHidden = playCount <= 0
-        setAccessibilityLabel(subtitle.map { "\(title), \($0)" } ?? title)
-        needsLayout = true
-    }
-
-    override func layout() {
-        super.layout()
-        let width = bounds.width
-        if circular {
-            let side = min(128, width)
-            artwork.frame = NSRect(x: (width - side) / 2, y: 0, width: side, height: side)
-            titleLabel.frame = NSRect(x: 0, y: side + 10, width: width, height: 17)
-        } else {
-            artwork.frame = NSRect(x: 0, y: 0, width: width, height: width)
-            let badgeSize = badge.intrinsicContentSize
-            badge.frame = NSRect(x: width - 6 - badgeSize.width, y: 6, width: badgeSize.width, height: badgeSize.height)
-            titleLabel.preferredMaxLayoutWidth = width
-            let titleHeight = min(titleLabel.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width,
-                                                                               height: 1000)).height ?? 17, 34)
-            titleLabel.frame = NSRect(x: 0, y: width + 8, width: width, height: ceil(titleHeight))
-            subtitleLabel.frame = NSRect(x: 0, y: titleLabel.frame.maxY + 8, width: width, height: 14)
-        }
-    }
-}
-
-/// `PlayCountBadge`: ▶ count on a dark capsule.
-final class SearchPlayCountBadgeView: NSView {
-    var count = 0 { didSet { label.stringValue = Formatters.playCount(count); invalidateIntrinsicContentSize() } }
-    private let icon = NSImageView()
-    private let label = NSTextField.label(font: .systemFont(ofSize: 10, weight: .semibold), color: .white)
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(white: 0, alpha: 0.42).cgColor
-        icon.image = NSImage.symbol("play.fill", pointSize: 8, weight: .bold)
-        icon.contentTintColor = .white
-        for view in [icon, label] as [NSView] {
-            view.translatesAutoresizingMaskIntoConstraints = true
-            addSubview(view)
-        }
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    override var isFlipped: Bool { true }
-
-    override var intrinsicContentSize: NSSize {
-        label.sizeToFit()
-        return NSSize(width: 7 + 9 + 3 + label.frame.width + 7, height: max(label.frame.height, 10) + 7)
-    }
-
-    override func layout() {
-        super.layout()
-        layer?.cornerRadius = bounds.height / 2
-        label.sizeToFit()
-        icon.frame = NSRect(x: 7, y: (bounds.height - 9) / 2, width: 9, height: 9)
-        label.frame = NSRect(x: icon.frame.maxX + 3, y: (bounds.height - label.frame.height) / 2,
-                             width: label.frame.width, height: label.frame.height)
-    }
-}
 #endif

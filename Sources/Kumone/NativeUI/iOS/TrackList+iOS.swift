@@ -214,13 +214,7 @@ final class TrackListController: UIViewController, UICollectionViewDelegate {
 
     var playableQueue: [Track] { TrackPlayabilityResolver.playable(queue ?? tracks, privileges: privileges) }
 
-    var isCompact: Bool {
-        let traits = traitCollection
-        if traits.horizontalSizeClass == .unspecified || traits.verticalSizeClass == .unspecified {
-            return UIDevice.current.userInterfaceIdiom == .phone
-        }
-        return traits.horizontalSizeClass == .compact || traits.verticalSizeClass == .compact
-    }
+    var isCompact: Bool { BrowseLayout.isCompact(traitCollection) }
 
     // MARK: Layout
 

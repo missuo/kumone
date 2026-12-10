@@ -1,7 +1,6 @@
 #if os(macOS)
 import AppKit
 import Combine
-import SwiftUI // TRANSITIONAL: `ArtworkColors` are SwiftUI colours (`NSColor(_:)`).
 
 // MARK: - Now Playing
 
@@ -467,11 +466,7 @@ private final class ToastBubble: NSView {
         label = NSTextField.label(message, font: .systemFont(ofSize: 12.5, weight: .medium), lines: 3)
         label.alignment = .center
         super.init(frame: .zero)
-        wantsLayer = true
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = 0.15
-        layer?.shadowRadius = 8
-        layer?.shadowOffset = CGSize(width: 0, height: -4)
+        setDropShadow(opacity: 0.15, radius: 8, y: 4)
         addSubview(glass)
         glass.contentView.addSubview(label)
         setAccessibilityElement(true)

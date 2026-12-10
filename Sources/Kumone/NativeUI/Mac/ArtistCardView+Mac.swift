@@ -19,6 +19,8 @@ final class ArtistCardView: PressableControl {
 
         /// Home's 推荐歌手 and 我的收藏: 128pt with a hairline, 140pt wide.
         static let standard = Metrics(imageSize: 128, width: 140, spacing: 10, fontSize: 13, showsBorder: true)
+        /// Search results: the standard card without the hairline.
+        static let search = Metrics(imageSize: 128, width: 140, spacing: 10, fontSize: 13, showsBorder: false)
         /// The artist page's 相似歌手.
         static let similar = Metrics(imageSize: 100, width: 100, spacing: 8, fontSize: 12, showsBorder: false)
 

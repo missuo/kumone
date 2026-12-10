@@ -1,5 +1,9 @@
 import CoreText
-import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Builds the Core Text attributed string that carries the ruby annotations.
 enum RubyAttributedString {
@@ -138,138 +142,6 @@ enum RubyAttributedString {
             framesetter, CFRangeMake(0, 0), CGPath(rect: path, transform: nil), nil
         )
         CTFrameDraw(frame, context)
-    }
-}
-
-/// Draws a lyric line with furigana over the kanji.
-///
-/// SwiftUI's `Text` has no ruby support and TextKit ignores CTRubyAnnotation,
-/// so the line is drawn with Core Text inside a `Canvas`. A `Layout` wrapper
-/// asks the framesetter how tall the line will be at the proposed width, which
-/// keeps the view participating in normal SwiftUI sizing and wrapping.
-struct RubyText: View, Animatable {
-    private var segments: [RubySegment]
-    private var size: CGFloat
-    private var weight: Font.Weight
-    private var color: Color
-    private var rubyColor: Color
-    private var rubyScale: CGFloat
-    private var alignment: NSTextAlignment
-    private var rounded: Bool
-    private var alphas: [Double]?
-
-    init(
-        segments: [RubySegment],
-        size: CGFloat,
-        weight: Font.Weight = .regular,
-        color: Color = .primary,
-        rubyColor: Color? = nil,
-        rubyScale: CGFloat = 0.5,
-        alignment: NSTextAlignment = .left,
-        rounded: Bool = false,
-        alphas: [Double]? = nil
-    ) {
-        self.segments = segments
-        self.size = size
-        self.weight = weight
-        self.color = color
-        self.rubyColor = rubyColor ?? color.opacity(0.75)
-        self.rubyScale = rubyScale
-        self.alignment = alignment
-        self.rounded = rounded
-        self.alphas = alphas
-    }
-
-    /// The glyphs are drawn by hand, so SwiftUI cannot interpolate them the way
-    /// it does the ones inside a `Text`. Left to itself it animates the frame
-    /// this view reports while the string jumps straight to its new size, and a
-    /// frame shorter than one line of that string draws *nothing*: Core Text
-    /// keeps whole lines or none. That is what makes a lyric blink out of
-    /// existence for the length of the highlight animation. Animating the size
-    /// instead rebuilds the string at every step, so the text and the space it
-    /// was given are never out of step.
-    var animatableData: CGFloat {
-        get { size }
-        set { size = newValue }
-    }
-
-    var body: some View {
-        let style = RubyAttributedString.Style(
-            size: size,
-            weight: weight.platform,
-            color: PlatformColor(color),
-            rubyColor: PlatformColor(rubyColor),
-            rubyScale: rubyScale,
-            alignment: alignment,
-            rounded: rounded
-        )
-        let attributed = RubyAttributedString.make(segments, style: style, alphas: alphas)
-
-        return RubyTextLayout(attributed: attributed) {
-            Canvas(rendersAsynchronously: false) { context, canvasSize in
-                context.withCGContext { cgContext in
-                    cgContext.saveGState()
-                    cgContext.textMatrix = .identity
-                    // Core Text draws bottom-up; SwiftUI hands over a top-down context.
-                    cgContext.translateBy(x: 0, y: canvasSize.height)
-                    cgContext.scaleBy(x: 1, y: -1)
-                    RubyAttributedString.draw(
-                        attributed,
-                        in: CGRect(origin: .zero, size: canvasSize),
-                        context: cgContext
-                    )
-                    cgContext.restoreGState()
-                }
-            }
-        }
-    }
-}
-
-/// `Layout` is `Sendable`, and `NSAttributedString` is not. The string is built
-/// once and only ever read, so carrying it in a box is enough.
-private final class AttributedBox: @unchecked Sendable {
-    let string: NSAttributedString
-    init(_ string: NSAttributedString) { self.string = string }
-}
-
-private struct RubyTextLayout: Layout {
-    private let box: AttributedBox
-
-    init(attributed: NSAttributedString) {
-        box = AttributedBox(attributed)
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
-        // No width offered means the caller wants the natural one — under
-        // `fixedSize` the line must not stretch to some arbitrary default.
-        guard let proposed = proposal.width, proposed.isFinite, proposed > 0 else {
-            let fitted = RubyAttributedString.fittedSize(box.string, width: .greatestFiniteMagnitude)
-            return CGSize(width: ceil(fitted.width), height: ceil(fitted.height))
-        }
-        let fitted = RubyAttributedString.fittedSize(box.string, width: proposed)
-        return CGSize(width: proposed, height: ceil(fitted.height))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        for subview in subviews {
-            subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
-        }
-    }
-}
-
-extension Font.Weight {
-    var platform: PlatformFont.Weight {
-        switch self {
-        case .ultraLight: return .ultraLight
-        case .thin: return .thin
-        case .light: return .light
-        case .medium: return .medium
-        case .semibold: return .semibold
-        case .bold: return .bold
-        case .heavy: return .heavy
-        case .black: return .black
-        default: return .regular
-        }
     }
 }
 

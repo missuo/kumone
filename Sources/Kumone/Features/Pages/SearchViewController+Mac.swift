@@ -28,8 +28,7 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
         static let inset = Theme.Layout.contentInset
         static let rowInset = Theme.Layout.contentInset - 10
         static let headerHeight: CGFloat = 26
-        static let coverCardHeight: CGFloat = 160 + 8 + 34 + 8 + 14
-        static let artistCardHeight: CGFloat = 128 + 10 + 17
+        static let artistCardHeight: CGFloat = ArtistCardView.Metrics.search.height
     }
 
     private let model: SearchViewModel
@@ -74,8 +73,9 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
         collectionView.isSelectable = false
         collectionView.delegate = self
         collectionView.register(SearchTrackRowItem.self, forItemWithIdentifier: SearchTrackRowItem.identifier)
-        collectionView.register(SearchCoverCardItem.self, forItemWithIdentifier: SearchCoverCardItem.identifier)
-        collectionView.register(SearchArtistCardItem.self, forItemWithIdentifier: SearchArtistCardItem.identifier)
+        collectionView.register(CoverCardItem.self, forItemWithIdentifier: CoverCardItem.identifier)
+        collectionView.register(CenteredCoverCardItem.self, forItemWithIdentifier: CenteredCoverCardItem.identifier)
+        collectionView.register(ArtistCardItem.self, forItemWithIdentifier: ArtistCardItem.identifier)
         collectionView.register(SearchTabsItem.self, forItemWithIdentifier: SearchTabsItem.identifier)
         collectionView.register(SearchStateItem.self, forItemWithIdentifier: SearchStateItem.identifier)
         collectionView.register(SearchHistoryItem.self, forItemWithIdentifier: SearchHistoryItem.identifier)
@@ -195,40 +195,26 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
             }
             return cell
         case .artist(let id):
-            let cell = collectionView.makeItem(withIdentifier: SearchArtistCardItem.identifier,
-                                               for: indexPath) as? SearchArtistCardItem
+            let cell = collectionView.makeItem(withIdentifier: ArtistCardItem.identifier, for: indexPath) as? ArtistCardItem
             if let artist = artistsByID[id] {
-                cell?.configure(artist: artist)
-                cell?.onOpen = { AppRouter.shared.open(.artist(id)) }
+                cell?.configure(with: ArtistCardModel(artist), metrics: .search)
             }
             return cell
         case .album(let id):
-            let cell = collectionView.makeItem(withIdentifier: SearchCoverCardItem.identifier,
-                                               for: indexPath) as? SearchCoverCardItem
-            if let album = albumsByID[id] {
-                cell?.configure(coverURL: album.picUrl?.resizedImageURL(384), title: album.name,
-                                subtitle: album.artistName, playCount: 0)
-                cell?.onOpen = { AppRouter.shared.open(.album(id)) }
-            }
-            return cell
+            guard let album = albumsByID[id] else { return coverItem(collectionView, indexPath: indexPath, card: nil) }
+            // `CoverCardBody` as the SwiftUI search showed it: no play button.
+            return coverItem(collectionView, indexPath: indexPath,
+                             card: .album(album, subtitle: album.artistName, idPrefix: "search-album"))
         case .playlist(let id):
-            let cell = collectionView.makeItem(withIdentifier: SearchCoverCardItem.identifier,
-                                               for: indexPath) as? SearchCoverCardItem
-            if let playlist = playlistsByID[id] {
-                cell?.configure(coverURL: playlist.coverURL?.resizedImageURL(384), title: playlist.name,
-                                subtitle: nil, playCount: playlist.playCount)
-                cell?.onOpen = { AppRouter.shared.open(.playlist(id)) }
-            }
-            return cell
+            guard let playlist = playlistsByID[id] else { return coverItem(collectionView, indexPath: indexPath, card: nil) }
+            var model = CoverCardModel.playlist(playlist, idPrefix: "search-playlist")
+            model.play = nil
+            return coverItem(collectionView, indexPath: indexPath, card: model)
         case .radio(let id):
-            let cell = collectionView.makeItem(withIdentifier: SearchCoverCardItem.identifier,
-                                               for: indexPath) as? SearchCoverCardItem
-            if let radio = radiosByID[id] {
-                cell?.configure(coverURL: radio.picUrl?.resizedImageURL(384), title: radio.name,
-                                subtitle: radio.dj?.nickname, playCount: 0)
-                cell?.onOpen = { AppRouter.shared.open(.radio(id)) }
-            }
-            return cell
+            guard let radio = radiosByID[id] else { return coverItem(collectionView, indexPath: indexPath, card: nil) }
+            var model = CoverCardModel.radio(radio, idPrefix: "search-radio")
+            model.play = nil
+            return coverItem(collectionView, indexPath: indexPath, card: model)
         case .loading, .empty, .prompt:
             let cell = collectionView.makeItem(withIdentifier: SearchStateItem.identifier, for: indexPath) as? SearchStateItem
             cell?.configure(item == .loading ? .loading : item == .empty ? .empty : .prompt)
@@ -250,6 +236,21 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
             }
             return cell
         }
+    }
+
+    /// A browse cover card: a shelf item on 综合, centred in its grid column
+    /// (`CardGrid`) on the albums / playlists / podcasts tabs.
+    private func coverItem(_ collectionView: NSCollectionView, indexPath: IndexPath,
+                           card: CoverCardModel?) -> NSCollectionViewItem? {
+        if model.tab == .all {
+            let cell = collectionView.makeItem(withIdentifier: CoverCardItem.identifier, for: indexPath) as? CoverCardItem
+            if let card { cell?.configure(with: card, size: Theme.Layout.cardSize) }
+            return cell
+        }
+        let cell = collectionView.makeItem(withIdentifier: CenteredCoverCardItem.identifier,
+                                           for: indexPath) as? CenteredCoverCardItem
+        if let card { cell?.configure(with: card, size: Theme.Layout.cardSize) }
+        return cell
     }
 
     private func configureHeader(_ header: SearchSectionHeaderView?, section: Section?) {
@@ -472,10 +473,11 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
                 ? shelf(itemWidth: 140, height: Layout.artistCardHeight)
                 : grid(minWidth: 140, width: width, height: { _ in Layout.artistCardHeight })
         case .albums, .playlists, .radios:
+            // Playlists carry no subtitle (`CoverCardBody` with a play count).
+            let height = CoverCardView.height(titleLines: 2, hasSubtitle: section != .playlists)
             return tab == .all
-                ? shelf(itemWidth: Theme.Layout.cardSize, height: Layout.coverCardHeight)
-                : grid(minWidth: Theme.Layout.cardSize, width: width,
-                       height: { itemWidth in itemWidth + 8 + 34 + 8 + 14 })
+                ? shelf(itemWidth: Theme.Layout.cardSize, height: height)
+                : grid(minWidth: Theme.Layout.cardSize, width: width, height: { _ in height })
         case .state:
             return fullWidth(height: 300, insets: .init(top: 0, leading: Layout.inset, bottom: 0, trailing: Layout.inset))
         case .prompt:
