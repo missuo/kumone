@@ -82,6 +82,9 @@ public final class KumoneRootViewController: UIViewController {
 
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // The window may not be attached yet in viewWillAppear (iPad's first
+        // scene), which left a launch-time `-settings.appearance` unapplied.
+        applyAppearance(settings.appearance)
         // A request made before the window was up (CarPlay, an intent).
         if player.showNowPlaying { setNowPlayingVisible(true) }
         if IOSUpdater.shared.showSheet { presentUpdater() }
