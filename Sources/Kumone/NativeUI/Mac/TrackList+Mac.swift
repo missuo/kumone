@@ -561,6 +561,12 @@ extension TrackListController {
             if let track = track(atRow: row) { presentAddToPlaylist([track]) }
         case "rows":
             table.selectRowIndexes(IndexSet(integersIn: row..<(row + 3)), byExtendingSelection: false)
+        case "geometry":
+            // tracklist:geometry — row rects, the scroll offset and the first songs.
+            let rects = (0..<min(4, table.numberOfRows)).map { "\($0):\(table.rect(ofRow: $0))" }
+            print("GEOMETRY offset=\(scrollView.contentView.bounds.origin.y) header=\(headerHeight) "
+                  + rects.joined(separator: " ") + " tracks=" + tracks.prefix(2).map(\.name).joined(separator: ","))
+            fflush(stdout)
         default: break
         }
     }

@@ -151,7 +151,9 @@ final class LyricsPanelViewController: NSViewController {
         contributorLabel.isHidden = lyrics?.contributor == nil
         let hasLines = lyrics.map { !$0.isEmpty } ?? false
         let isInstrumental = !hasLines && lyrics?.isInstrumental == true
-        let isLoading = !hasLines && !isInstrumental && PlayerService.shared.hasCurrentTrack
+        // Loaded-but-empty lyrics (an episode, a song without any) read 暂无歌词,
+        // as on the now-playing page, instead of spinning for ever.
+        let isLoading = lyrics == nil && PlayerService.shared.hasCurrentTrack
         list.isHidden = !hasLines
         instrumental.isHidden = !isInstrumental
         loading.isHidden = !isLoading
@@ -621,7 +623,8 @@ private final class QueueTrackCellView: NSTableCellView {
         hoverFill.frame = row
         CATransaction.commit()
         let inner = row.insetBy(dx: 8, dy: 5)
-        let trailingWidth: CGFloat = 32
+        // 32pt as the SwiftUI row had, wider for hour-long episodes (62:47).
+        let trailingWidth = max(32, ceil(durationLabel.textSize.width))
         let trailing = NSRect(x: inner.maxX - trailingWidth, y: inner.minY, width: trailingWidth, height: inner.height)
         let downloadFrame = NSRect(x: trailing.minX - 6 - 24, y: inner.midY - 12, width: 24, height: 24)
         download.frame = downloadFrame

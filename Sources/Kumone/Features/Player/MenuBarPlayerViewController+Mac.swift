@@ -69,6 +69,11 @@ final class MenuBarPlayerViewController: NSViewController {
         texts.alignment = .leading
         texts.spacing = 2
         texts.setHuggingPriority(.defaultLow, for: .horizontal)
+        // The text column takes the row's spare width (the title truncates
+        // at the heart, not at the artist's width); the heart hugs its glyph.
+        texts.setContentHuggingPriority(.init(1), for: .horizontal)
+        likeButton.setContentHuggingPriority(.required, for: .horizontal)
+        likeButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         for label in [titleLabel, artistLabel] {
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
@@ -76,6 +81,7 @@ final class MenuBarPlayerViewController: NSViewController {
         let top = NSStackView(views: [artwork, texts, likeButton])
         top.orientation = .horizontal
         top.alignment = .centerY
+        top.distribution = .fill
         top.spacing = 10
 
         openButton.isBordered = false
