@@ -454,7 +454,11 @@ final class NowPlayingViewController: NSViewController {
 
     private func layoutRight() {
         let bounds = rightColumn.bounds
-        lyrics.frame = bounds
+        // The lyrics start under the 歌词 | 评论 bar, so no line ever runs
+        // beneath the switch or the buttons beside it.
+        let barBottom = columnSwitch.isHidden && sizeButton.isHidden && queueButton.isHidden
+            ? 0 : columnSwitch.intrinsicContentSize.height + 12
+        lyrics.frame = NSRect(x: 0, y: barBottom, width: bounds.width, height: max(0, bounds.height - barBottom))
         instrumentalView.frame = bounds
         let labelHeight = noLyricsLabel.textSize.height
         noLyricsLabel.frame = NSRect(x: 0, y: ((bounds.height - labelHeight) / 2).rounded(), width: bounds.width,

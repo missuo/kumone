@@ -650,6 +650,8 @@ final class NowPlayingRegularLayout: NowPlayingLayoutView {
     private let noLyrics = UILabel()
     private let columnSwitch = RegularColumnSwitchView()
     private var comments: NowPlayingCommentsHost?
+    private var lyricsTopToSwitch: NSLayoutConstraint!
+    private var lyricsTopToColumn: NSLayoutConstraint!
     private var artworkSize: NSLayoutConstraint!
     private var bandWidth: NSLayoutConstraint!
     private var leftTrailing: NSLayoutConstraint!
@@ -716,8 +718,17 @@ final class NowPlayingRegularLayout: NowPlayingLayoutView {
             controls.widthAnchor.constraint(equalTo: transport.widthAnchor),
         ])
 
-        // Right column: lyrics / comments, with 歌词 | 评论 above.
-        right.addPinnedSubview(lyrics)
+        // Right column: lyrics / comments, with 歌词 | 评论 above. The lyrics
+        // start under the switch (no line ever runs beneath it), or at the
+        // top when there is no switch.
+        lyrics.translatesAutoresizingMaskIntoConstraints = false
+        right.addSubview(lyrics)
+        lyricsTopToColumn = lyrics.topAnchor.constraint(equalTo: right.topAnchor)
+        NSLayoutConstraint.activate([
+            lyrics.leadingAnchor.constraint(equalTo: right.leadingAnchor),
+            lyrics.trailingAnchor.constraint(equalTo: right.trailingAnchor),
+            lyrics.bottomAnchor.constraint(equalTo: right.bottomAnchor),
+        ])
         noLyrics.text = String(localized: "暂无歌词")
         noLyrics.font = .systemFont(ofSize: 15)
         noLyrics.textColor = UIColor.white.withAlphaComponent(0.5)
@@ -729,6 +740,8 @@ final class NowPlayingRegularLayout: NowPlayingLayoutView {
             columnSwitch.topAnchor.constraint(equalTo: right.topAnchor),
             columnSwitch.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: 24),
         ])
+        lyricsTopToSwitch = lyrics.topAnchor.constraint(equalTo: columnSwitch.bottomAnchor, constant: 12)
+        lyricsTopToSwitch.isActive = true
         columnSwitch.onChange = { [weak self] page in self?.setShowsComments(page == .comments, animated: true) }
 
         if settings.nowPlayingMode == .vinyl { installTurntable(in: stack) }
@@ -787,6 +800,8 @@ final class NowPlayingRegularLayout: NowPlayingLayoutView {
         leftTrailing.constant = hasLyricsColumn ? -30 : 0
         bandWidth.constant = hasRight ? 1040 : 560
         columnSwitch.isHidden = commentsTrack == nil
+        lyricsTopToSwitch.isActive = !columnSwitch.isHidden
+        lyricsTopToColumn.isActive = columnSwitch.isHidden
         if commentsTrack == nil, showsComments { setShowsComments(false, animated: false) }
         applyRightColumn(animated: false)
         setNeedsLayout()
