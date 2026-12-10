@@ -3,6 +3,7 @@ import Combine
 import AVFoundation
 import Foundation
 import OSLog
+import UIKit
 
 enum RepeatMode: String, CaseIterable {
     case off, all, one
@@ -143,6 +144,7 @@ final class PlayerService: ObservableObject {
     @Published var volume: Float = 1 {
         didSet {
             engine.volume = volume
+            autoMixBackend?.volume = volume
             UserDefaults.standard.set(volume, forKey: "player.volume")
         }
     }
@@ -175,9 +177,30 @@ final class PlayerService: ObservableObject {
     /// Live playback position straight from the player, for smooth per-frame
     /// karaoke highlighting (the published `progress` is intentionally coarse).
     var livePlaybackTime: TimeInterval {
+        if usesAutoMixEngine { return autoMixBackend?.position ?? progress }
         let t = engine.currentTime().seconds
         return t.isFinite ? t : progress
     }
+
+    // MARK: - AutoMix engine (#222)
+
+    /// The dual-deck engine that plays while AutoMix is on. Created the first
+    /// time AutoMix plays and kept, suspended, after it is turned off — an
+    /// AutoMix-off listener never has an `AVAudioEngine` at all.
+    private var autoMixBackend: AutoMixPlaybackBackend?
+    /// Which player carries the song: the engine while AutoMix is on, the
+    /// `AVPlayer` (`engine`) otherwise. Follows the setting through
+    /// `handleBackendModeChange`, never on its own.
+    private var usesAutoMixEngine = false
+    private var autoMixObservations: Set<AnyCancellable> = []
+    /// Where the engine is streaming the current track from, and the length
+    /// the service gave, for the failure path's one reload.
+    private var autoMixRemoteURL: URL?
+    private var autoMixDurationMS: Int?
+    /// What the track a hand-over just retired held on its file. Its deck is
+    /// still sounding until the transition completes.
+    private var retiringCacheLease: UUID?
+    private var retiringOfflineLease: OfflinePlaybackLease?
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var audioResourceLoader: CachingAudioResourceLoader?
@@ -287,25 +310,7 @@ final class PlayerService: ObservableObject {
             forInterval: CMTime(seconds: 0.2, preferredTimescale: 600), queue: .main
         ) { [weak self] time in
             MainActor.assumeIsolated {
-                guard let self, !self.isScrubbing else { return }
-                let seconds = time.seconds
-                guard seconds.isFinite else { return }
-
-                // Lyrics need this cadence to stay in sync; the cursor itself
-                // only publishes when the line actually changes.
-                self.updateLyricsCursor(at: seconds)
-
-                // The scrubber does not. Publishing the position every tick
-                // re-renders it — and SwiftUI rebuilds the display list for the
-                // whole tree each time — to move the thumb a fraction of a
-                // pixel. Half a second is still smoother than the eye needs.
-                if abs(seconds - self.progress) > 0.45 {
-                    self.progress = seconds
-                    NowPlayingManager.shared.updateElapsed(seconds, rate: self.isPlaying ? 1 : 0)
-                }
-                if self.isPlaying, self.lastPlaybackCheckpoint.duration(to: .now) >= .seconds(20) {
-                    self.persistState()
-                }
+                self?.handlePlaybackTick(time.seconds)
             }
         }
 
@@ -328,10 +333,32 @@ final class PlayerService: ObservableObject {
             Task { try? await AudioCache.shared.enforce(maximumSizeMB: await SettingsManager.shared.effectiveAudioCacheSizeMB()) }
         }
         restoreState()
+        observeAutoMixSettings()
     }
 
     /// Set while the user drags the seek bar so the time observer doesn't fight the thumb.
     var isScrubbing = false
+
+    /// The playback clock, from whichever player carries the song.
+    private func handlePlaybackTick(_ seconds: TimeInterval) {
+        guard !isScrubbing, seconds.isFinite else { return }
+
+        // Lyrics need this cadence to stay in sync; the cursor itself
+        // only publishes when the line actually changes.
+        updateLyricsCursor(at: seconds)
+
+        // The scrubber does not. Publishing the position every tick
+        // re-renders it — and SwiftUI rebuilds the display list for the
+        // whole tree each time — to move the thumb a fraction of a
+        // pixel. Half a second is still smoother than the eye needs.
+        if abs(seconds - progress) > 0.45 {
+            progress = seconds
+            NowPlayingManager.shared.updateElapsed(seconds, rate: isPlaying ? 1 : 0)
+        }
+        if isPlaying, lastPlaybackCheckpoint.duration(to: .now) >= .seconds(20) {
+            persistState()
+        }
+    }
 
     #if os(iOS)
     private var wasPlayingBeforeInterruption = false
@@ -342,6 +369,9 @@ final class PlayerService: ObservableObject {
         switch type {
         case .began:
             wasPlayingBeforeInterruption = isPlaying
+            // The system stopped the engine's output; pause the decks with it
+            // so the resume below continues rather than restarts them.
+            if usesAutoMixEngine { autoMixBackend?.interruptionBegan() }
             if isPlaying {
                 // The system already silenced us; sync our state and UI.
                 isPlaying = false
@@ -354,7 +384,11 @@ final class PlayerService: ObservableObject {
             guard wasPlayingBeforeInterruption, options.contains(.shouldResume) else { return }
             wasPlayingBeforeInterruption = false
             try? AVAudioSession.sharedInstance().setActive(true)
-            engine.play()
+            if usesAutoMixEngine {
+                autoMixBackend?.resume(from: livePlaybackTime)
+            } else {
+                engine.play()
+            }
             isPlaying = true
             NowPlayingManager.shared.updateElapsed(progress, rate: 1)
         @unknown default:
@@ -410,6 +444,15 @@ final class PlayerService: ObservableObject {
         if isPlaying {
             pause()
             return
+        } else if usesAutoMixEngine {
+            guard let backend = autoMixBackend, backend.isLoaded else {
+                // Restored session or a player switch while paused.
+                startPlaying(track, resumeAt: progress)
+                return
+            }
+            backend.resume(from: progress)
+            isPlaying = true
+            scrobbleStartIfNeeded()
         } else if engine.currentItem == nil {
             // Restored session: re-resolve the source.
             startPlaying(track, resumeAt: progress)
@@ -424,6 +467,7 @@ final class PlayerService: ObservableObject {
 
     func pause() {
         engine.pause()
+        if usesAutoMixEngine { autoMixBackend?.pause() }
         isPlaying = false
         AudioSpectrum.shared.reset()
         NowPlayingManager.shared.updateElapsed(progress, rate: 0)
@@ -431,6 +475,9 @@ final class PlayerService: ObservableObject {
     }
 
     func next() {
+        // AutoMix: next during a prepared hand-over lands on the incoming
+        // track through the hand-over, brought forward to now.
+        if usesAutoMixEngine, autoMixBackend?.handOverNow() == true { return }
         advanceToNext(userInitiated: true)
     }
 
@@ -464,6 +511,15 @@ final class PlayerService: ObservableObject {
     func seek(to seconds: TimeInterval, completion: (@MainActor () -> Void)? = nil) {
         progress = seconds
         updateLyricsCursor(at: seconds)
+        if usesAutoMixEngine {
+            // The engine seeks synchronously; a deck that is not loaded yet
+            // starts from `progress` when it is.
+            autoMixBackend?.seek(to: seconds)
+            NowPlayingManager.shared.updateElapsed(seconds, rate: isPlaying ? 1 : 0)
+            persistState()
+            completion?()
+            return
+        }
         engine.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
                     toleranceBefore: .zero, toleranceAfter: .zero) { _ in
             guard let completion else { return }
@@ -693,6 +749,19 @@ final class PlayerService: ObservableObject {
 
         if repeatMode == .one, !isFMMode {
             scrobbled = false
+            if usesAutoMixEngine {
+                progress = 0
+                updateLyricsCursor(at: 0)
+                if autoMixBackend?.restartCurrent() != true, let track = currentTrack {
+                    // A drained stream cannot restart in place; the second
+                    // pass usually finds the file its mirror committed.
+                    startPlaying(track)
+                    return
+                }
+                isPlaying = true
+                NowPlayingManager.shared.updateElapsed(0, rate: 1)
+                return
+            }
             seek(to: 0)
             engine.play()
             isPlaying = true
@@ -718,7 +787,7 @@ final class PlayerService: ObservableObject {
         // Silence the outgoing song now rather than when the next one is
         // ready: resolving its URL can take seconds, and meanwhile the old
         // item would keep playing under the new song's title and lyrics.
-        if engine.currentItem != nil {
+        if engine.currentItem != nil || autoMixBackend?.isLoaded == true {
             engine.replaceCurrentItem(with: nil)
             releaseCurrentPlaybackResources()
         }
@@ -966,6 +1035,10 @@ final class PlayerService: ObservableObject {
     ) async -> ResolvedURLLoadResult {
         // Skip a CDN host that just failed to connect (see CDNHost).
         let remote = CDNHost.preferred(for: url)
+        if usesAutoMixEngine {
+            return await streamOnAutoMix(remote, for: track, durationMS: durationMS,
+                                         generation: generation, resumeAt: resumeAt)
+        }
 
         var asset = AVURLAsset(url: remote)
         var resourceLoader: CachingAudioResourceLoader?
@@ -1059,6 +1132,11 @@ final class PlayerService: ObservableObject {
         offlineLease: OfflinePlaybackLease? = nil,
         resumeAt: TimeInterval = 0
     ) async -> ResolvedURLLoadResult {
+        if usesAutoMixEngine, asset.url.isFileURL {
+            return await installOnAutoMix(file: asset.url, for: track, generation: generation,
+                                          durationMS: durationMS, cacheLease: cacheLease,
+                                          offlineLease: offlineLease, resumeAt: resumeAt)
+        }
         // Resolve the audio track before the item goes live: an audio mix attached
         // after playback starts is silently ignored. The one tap now drives both
         // the spectrum and iOS equalizer, so local/cache/offline assets take the
@@ -1277,6 +1355,11 @@ final class PlayerService: ObservableObject {
     }
 
     private func releaseCurrentPlaybackResources() {
+        // Every place that empties the AVPlayer comes through here, so this is
+        // also where the AutoMix engine lets go of the current track.
+        if let backend = autoMixBackend, backend.isLoaded { backend.stop() }
+        autoMixRemoteURL = nil
+        autoMixDurationMS = nil
         let resourceLoader = audioResourceLoader
         let cacheLease = audioCacheLease
         audioResourceLoader = nil
@@ -1311,6 +1394,7 @@ final class PlayerService: ObservableObject {
             guard generation == resolveGeneration else { return }
             lyrics = LyricsParser.parse(saved)
             updateLyricsCursor(at: progress)
+            if usesAutoMixEngine { autoMixBackend?.setCurrentLyrics(saved.lrc?.lyric) }
         }
         guard generation == resolveGeneration else { return }
         guard !usesOfflineQueue else {
@@ -1325,6 +1409,7 @@ final class PlayerService: ObservableObject {
         }
         lyrics = LyricsParser.parse(response)
         updateLyricsCursor(at: progress)
+        if usesAutoMixEngine { autoMixBackend?.setCurrentLyrics(response.lrc?.lyric) }
         lookForEmbeddedLyricsIfNeeded(track)
         if let scope, SettingsManager.shared.enableAudioCache || DownloadManager.shared.isDownloaded(trackID: track.id) {
             await OfflineMetadataStore.shared.keepPlaybackData(track: track, lyrics: response, scope: scope)
@@ -1344,6 +1429,10 @@ final class PlayerService: ObservableObject {
         guard currentTrack?.id == trackID, lyrics?.isEmpty ?? true else { return }
         lyrics = found.parsed
         updateLyricsCursor(at: progress)
+        // Timed words are the outgoing side's line ends at the next seam.
+        if usesAutoMixEngine, let lrc = found.response?.lrc?.lyric {
+            autoMixBackend?.setCurrentLyrics(lrc)
+        }
     }
 
     // MARK: - Offline playback
@@ -1391,6 +1480,13 @@ final class PlayerService: ObservableObject {
     }
 
     private func updatePrefetch() {
+        if usesAutoMixEngine {
+            // The engine prepares the next track itself, whole, into its own
+            // cache; the song-cache prefetcher would download it a second time.
+            queuePrefetcher.update(nil)
+            autoMixBackend?.schedulePrefetch()
+            return
+        }
         guard isPlaying, !isBuffering, SettingsManager.shared.enableAudioCache, let current = currentTrack,
               QueuePrefetcher.permits(network: networkState, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
         else { queuePrefetcher.update(nil); return }
@@ -1554,6 +1650,8 @@ final class PlayerService: ObservableObject {
         offlineScanID = UUID()
         offlineIssue = nil
         scheduleUpdatePrefetch()
+        // A prepared next track may hold a download of the previous account.
+        autoMixBackend?.discardPreparedNext()
         guard offlinePlaybackLease != nil else { return }
         resolveGeneration += 1
         engine.replaceCurrentItem(with: nil)
@@ -1759,6 +1857,530 @@ final class PlayerService: ObservableObject {
             .appendingPathComponent("Kumone", isDirectory: true)
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         return support.appendingPathComponent("player-state.json")
+    }
+}
+
+// MARK: - AutoMix on iOS (#222)
+
+/// While AutoMix is on, the song plays through the dual-deck engine
+/// (`AutoMixPlaybackBackend`) instead of `AVPlayer`: the same gapless and
+/// planned hand-overs as macOS. Everything above stays the player — queue,
+/// source resolution (downloads, song cache, third-party sources, the failure
+/// retries), lyrics, scrobbling, Now Playing — and only the last step, putting
+/// the resolved source on a player, branches. With AutoMix off none of this
+/// runs and the `AVPlayer` path is exactly what it was.
+extension PlayerService: AutoMixPlaybackHost {
+
+    private func observeAutoMixSettings() {
+        let settings = SettingsManager.shared
+        usesAutoMixEngine = settings.automixEnabled
+        // `@Published` fires before the value lands; act on the stored value.
+        settings.$automixEnabled
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.handleBackendModeChange(toEngine: SettingsManager.shared.automixEnabled)
+            }
+            .store(in: &autoMixObservations)
+        settings.$automixTransitionsEnabled.map { _ in }
+            .merge(with: settings.$loudnessCompensationEnabled.map { _ in })
+            .dropFirst(2)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.autoMixBackend?.settingsDidChange() }
+            .store(in: &autoMixObservations)
+        settings.$soundEffectPreset.map { _ in }
+            .merge(with: settings.$customEqualizerGains.map { _ in })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.applyAutoMixEqualizer() }
+            .store(in: &autoMixObservations)
+        settings.$enableAudioCache.map { _ in }
+            .merge(with: settings.$audioCacheSizeMB.map { _ in },
+                   settings.$audioCacheAutomatic.map { _ in })
+            .dropFirst(3)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in
+                self?.refreshAutoMixCacheLimit()
+                // Turned off: what the engine kept as temporary files goes
+                // as soon as playback is done with it (#241).
+                if self?.autoMixBackend != nil { EngineAudioCache.shared.scheduleTemporaryPurge() }
+            }
+            .store(in: &autoMixObservations)
+        sleepTimer.onStateChange = { [weak self] _ in
+            guard let self, self.usesAutoMixEngine else { return }
+            self.autoMixBackend?.handOverPermissionDidChange()
+        }
+        // The engine's temporary files (song cache off, trial fragments) are
+        // garbage once nothing plays; whatever a killed app leaves is
+        // removed when the engine cache is next created (#241).
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard self?.autoMixBackend != nil else { return }
+                EngineAudioCache.shared.removeTemporaryFilesNow()
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: AVAudioSession.sharedInstance(), queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.handleMediaServicesReset() }
+        }
+    }
+
+    @discardableResult
+    private func makeAutoMixBackendIfNeeded() -> AutoMixPlaybackBackend {
+        if let backend = autoMixBackend { return backend }
+        let backend = AutoMixPlaybackBackend(host: self)
+        backend.volume = volume
+        autoMixBackend = backend
+        applyAutoMixEqualizer()
+        refreshAutoMixCacheLimit()
+        return backend
+    }
+
+    private func applyAutoMixEqualizer() {
+        guard let backend = autoMixBackend else { return }
+        let settings = SettingsManager.shared
+        backend.setEqualizer(SoundEffectParameters(
+            preset: settings.soundEffectPreset, custom: settings.customEqualizerConfiguration))
+    }
+
+    /// Size the engine cache from the song-cache settings; see
+    /// `AutoMixPlaybackBackend.engineCacheLimitBytes`.
+    private func refreshAutoMixCacheLimit() {
+        guard autoMixBackend != nil else { return }
+        Task {
+            let settings = SettingsManager.shared
+            // Off, `EngineAudioCache` writes temporary files only and the
+            // cache is neither read nor shrunk (#241).
+            guard settings.enableAudioCache else { return }
+            let megabytes = await settings.effectiveAudioCacheSizeMB()
+            await EngineAudioCache.shared.setLimitBytes(
+                AutoMixPlaybackBackend.engineCacheLimitBytes(songCacheMB: megabytes))
+        }
+    }
+
+    /// AutoMix was turned on or off: hand the song to the other player at the
+    /// position it had reached, paused or playing as it was.
+    private func handleBackendModeChange(toEngine: Bool) {
+        guard toEngine != usesAutoMixEngine else { return }
+        let track = currentTrack
+        let wasPlaying = isPlaying
+        let position = max(0, livePlaybackTime)
+        // A download keeps its lease across the switch, so the restart cannot
+        // lose the file to a delete in between.
+        let capturedLease = offlinePlaybackLease
+        offlinePlaybackLease = nil
+
+        resolveGeneration += 1
+        pendingAudioResourceLoader?.cancel()
+        pendingAudioResourceLoader = nil
+        itemStatusObservation?.invalidate()
+        itemStatusObservation = nil
+        engine.pause()
+        engine.replaceCurrentItem(with: nil)
+        releaseCurrentPlaybackResources()
+        releaseRetiringLeases()
+        if !toEngine { autoMixBackend?.suspend() }
+        usesAutoMixEngine = toEngine
+        if toEngine { makeAutoMixBackendIfNeeded() }
+        scheduleUpdatePrefetch()
+
+        if let track, wasPlaying {
+            let resumeAt = duration > 1 ? min(position, duration - 1) : position
+            restartPreservingScrobble(track, localLease: capturedLease, resumeAt: resumeAt)
+        } else {
+            if let capturedLease { Task { try? await OfflineStore.shared.release(capturedLease) } }
+            progress = position
+            isPlaying = false
+            isBuffering = false
+            AudioSpectrum.shared.reset()
+            NowPlayingManager.shared.updateElapsed(position, rate: 0)
+        }
+    }
+
+    /// Start the same song over on a fresh player without reporting it as a
+    /// new listen: the partial-play scrobble `startPlaying` sends and the
+    /// start scrobble it re-arms both belong to a listen still in progress.
+    private func restartPreservingScrobble(_ track: Track, localLease: OfflinePlaybackLease? = nil,
+                                           resumeAt: TimeInterval) {
+        let wasScrobbled = scrobbled
+        let wasStartScrobbled = startScrobbled
+        scrobbled = true
+        startPlaying(track, localLease: localLease, resumeAt: resumeAt)
+        scrobbled = wasScrobbled
+        startScrobbled = wasStartScrobbled
+    }
+
+    /// The audio server restarted: every audio object the app held is dead.
+    /// The engine gets a fresh graph and the song resumes where it was. (The
+    /// `AVPlayer` path recovers on its own and is left as it was.)
+    private func handleMediaServicesReset() {
+        guard usesAutoMixEngine, let backend = autoMixBackend else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default,
+                                                         policy: .longFormAudio, options: [])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let wasPlaying = isPlaying
+        let position = max(0, livePlaybackTime)
+        resolveGeneration += 1
+        releaseCurrentPlaybackResources()
+        releaseRetiringLeases()
+        backend.rebuildEngine()
+        applyAutoMixEqualizer()
+        if let track = currentTrack, wasPlaying {
+            restartPreservingScrobble(track, resumeAt: position)
+        } else {
+            progress = position
+            isPlaying = false
+            isBuffering = false
+            NowPlayingManager.shared.updateElapsed(position, rate: 0)
+        }
+    }
+
+    // MARK: Loading the current track
+
+    /// The engine-cache (and analysis) identity of a source the player
+    /// resolved, from what it knows about it at this point.
+    private func autoMixKey(for track: Track, url: URL, level: String?,
+                            unblock: String?) -> EngineAudioCache.Key {
+        let ext = url.pathExtension.isEmpty ? "mp3" : url.pathExtension.lowercased()
+        return EngineAudioCache.Key(
+            trackID: track.id, level: level ?? SettingsManager.shared.audioQuality.rawValue,
+            source: unblock.map { "unblock:\($0)" } ?? Upstream.tag, fileExtension: ext)
+    }
+
+    /// `installResolvedAsset`'s engine branch: a complete local file (a
+    /// download or the song cache), with the leases that keep it on disk.
+    private func installOnAutoMix(file url: URL, for track: Track, generation: Int,
+                                  durationMS: Int?, cacheLease: UUID?,
+                                  offlineLease: OfflinePlaybackLease?,
+                                  resumeAt: TimeInterval) async -> ResolvedURLLoadResult {
+        guard generation == resolveGeneration else {
+            if let cacheLease { releaseAudioCacheLease(cacheLease) }
+            if let offlineLease { Task { try? await OfflineStore.shared.release(offlineLease) } }
+            return .superseded
+        }
+        swapPlaybackLeases(cacheLease: cacheLease, offlineLease: offlineLease)
+        embeddedLyrics.offer(localFile: url, trackID: track.id)
+        let source = AutoMixTrackSource(
+            location: .file(url),
+            key: autoMixKey(for: track, url: url, level: servedQuality, unblock: unblockSource),
+            durationHint: durationMS.map { TimeInterval($0) / 1000 })
+        return await loadOnAutoMix(track, source: source, generation: generation,
+                                   remoteURL: nil, resumeAt: resumeAt)
+    }
+
+    /// `loadResolvedURL`'s engine branch: a remote URL, streamed (or, to
+    /// resume mid-song, downloaded first) into the engine cache.
+    private func streamOnAutoMix(_ remote: URL, for track: Track, durationMS: Int?,
+                                 generation: Int, resumeAt: TimeInterval) async -> ResolvedURLLoadResult {
+        guard generation == resolveGeneration else { return .superseded }
+        swapPlaybackLeases(cacheLease: nil, offlineLease: nil)
+        autoMixRemoteURL = remote
+        autoMixDurationMS = durationMS
+        // Until the mirror lands, a cloud upload's tags come off the stream.
+        embeddedLyrics.offer(remoteURL: remote, trackID: track.id)
+        let source = AutoMixTrackSource(
+            location: .stream(remote),
+            // A trial fragment is never cached, so it never gets an identity.
+            key: isTrial ? nil : autoMixKey(for: track, url: remote, level: servedQuality,
+                                            unblock: unblockSource),
+            durationHint: durationMS.map { TimeInterval($0) / 1000 })
+        return await loadOnAutoMix(track, source: source, generation: generation,
+                                   remoteURL: remote, resumeAt: resumeAt)
+    }
+
+    /// The previous item's holds go as the new one takes over, exactly as
+    /// `installResolvedAsset` swaps them.
+    private func swapPlaybackLeases(cacheLease: UUID?, offlineLease: OfflinePlaybackLease?) {
+        let previousCacheLease = audioCacheLease
+        let previousOfflineLease = offlinePlaybackLease
+        audioCacheLease = cacheLease
+        offlinePlaybackLease = offlineLease
+        if let previousCacheLease, previousCacheLease != cacheLease {
+            releaseAudioCacheLease(previousCacheLease)
+        }
+        if let previousOfflineLease, previousOfflineLease.token != offlineLease?.token {
+            Task { try? await OfflineStore.shared.release(previousOfflineLease) }
+        }
+    }
+
+    private func loadOnAutoMix(_ track: Track, source: AutoMixTrackSource, generation: Int,
+                               remoteURL: URL?, resumeAt: TimeInterval) async -> ResolvedURLLoadResult {
+        let backend = makeAutoMixBackendIfNeeded()
+        let result = await backend.load(track, source: source, resumeAt: resumeAt, play: isPlaying)
+        guard generation == resolveGeneration else { return .superseded }
+        switch result {
+        case .loaded(let length):
+            // The song is playing for real: the failure streak is over.
+            consecutiveFailures = 0
+            if let length, length > 0 {
+                duration = length
+                NowPlayingManager.shared.updateMetadata(for: track, duration: length)
+                NowPlayingManager.shared.updateElapsed(resumeAt, rate: isPlaying ? 1 : 0)
+            }
+            if isPlaying { scrobbleStartIfNeeded() }
+            return .loaded
+        case .superseded:
+            return .superseded
+        case .failed(let reason):
+            Self.resolveLog.error("AutoMix could not play \(track.id): \(reason, privacy: .public)")
+            // As an `AVPlayerItem` failure arrives: after the load returned.
+            Task { @MainActor [weak self] in
+                self?.autoMixSourceFailed(track: track, generation: generation,
+                                          remoteURL: remoteURL, error: nil)
+            }
+            return .loaded
+        }
+    }
+
+    /// The engine could not play the current source: the `AVPlayer` path's
+    /// failure policy — one reload, then third-party sources, then skip.
+    private func autoMixSourceFailed(track: Track, generation: Int, remoteURL: URL?, error: Error?) {
+        guard generation == resolveGeneration, currentTrack?.id == track.id else { return }
+        if let sourceID = currentUnblockSourceID {
+            handleUnblockItemFailure(track: track, generation: generation, sourceID: sourceID)
+        } else {
+            handleItemFailure(track: track, generation: generation, remoteURL: remoteURL,
+                              durationMS: autoMixDurationMS, error: error)
+        }
+    }
+
+    private func releaseRetiringLeases() {
+        if let lease = retiringCacheLease {
+            retiringCacheLease = nil
+            releaseAudioCacheLease(lease)
+        }
+        if let lease = retiringOfflineLease {
+            retiringOfflineLease = nil
+            Task { try? await OfflineStore.shared.release(lease) }
+        }
+    }
+
+    // MARK: AutoMixPlaybackHost
+
+    func autoMixNextTarget() -> Track? {
+        guard !isTrial, repeatMode != .one else { return nil }
+        if isFMMode { return fmUpcoming.first }
+        if let next = playNextList.first { return next }
+        guard !activeQueue.isEmpty, currentIndex >= 0 else { return nil }
+        let index = currentIndex + 1
+        if index < activeQueue.count { return activeQueue[index] }
+        return repeatMode == .all ? activeQueue.first : nil
+    }
+
+    func autoMixMayHandOver() -> Bool {
+        sleepTimer.state != .endOfCurrentTrack
+    }
+
+    /// The next track's source, in the order the current one is looked up: a
+    /// download, the song cache, then the service (and third-party sources).
+    /// A trial fragment is never prepared — it cannot be cached or analyzed.
+    func autoMixPrepare(_ track: Track) async -> AutoMixPreparedTrack? {
+        let settings = SettingsManager.shared
+        let quality = settings.audioQuality.rawValue
+        if let scope = offlineAccountScope,
+           let lease = try? await OfflineStore.shared.acquire(
+               accountScope: scope, trackID: track.id, preferredQuality: quality,
+               allowLowerQuality: !networkState.connected) {
+            guard scope == offlineAccountScope else {
+                try? await OfflineStore.shared.release(lease)
+                return nil
+            }
+            let level = lease.descriptor.identity.quality
+            return AutoMixPreparedTrack(
+                track: track,
+                source: .init(location: .file(lease.url),
+                              key: autoMixKey(for: track, url: lease.url, level: level, unblock: nil),
+                              durationHint: lease.descriptor.duration),
+                level: level, offlineLease: lease)
+        }
+        if settings.enableAudioCache {
+            let allowsUnblock = settings.canResolveUnblockedTracks
+            let entry = usesOfflineQueue
+                ? try? await AudioCache.shared.fallbackEntry(for: track.id, allowsUnblock: allowsUnblock)
+                : try? await AudioCache.shared.entry(for: track.id, requestedQuality: quality,
+                                                     allowsUnblock: false)
+            if let entry {
+                let lease = await AudioCache.shared.retain(entry)
+                var unblock: String?
+                if case .unblock(let source) = entry.metadata.source { unblock = source }
+                let level = entry.metadata.servedQuality ?? entry.metadata.requestedQuality
+                return AutoMixPreparedTrack(
+                    track: track,
+                    source: .init(location: .file(entry.fileURL),
+                                  key: autoMixKey(for: track, url: entry.fileURL, level: level,
+                                                  unblock: unblock),
+                                  durationHint: nil),
+                    level: level, unblockSource: unblock, cacheLease: lease)
+            }
+        }
+        if usesOfflineQueue {
+            // Without a network, a copy an earlier AutoMix session cached is
+            // the last place to look.
+            guard let file = await EngineAudioCache.shared.cachedFileURL(trackID: track.id) else {
+                return nil
+            }
+            return AutoMixPreparedTrack(
+                track: track,
+                source: .init(location: .file(file),
+                              key: autoMixKey(for: track, url: file, level: nil, unblock: nil),
+                              durationHint: nil))
+        }
+        guard let resolved = await resolveAutoMixRemote(track) else { return nil }
+        return AutoMixPreparedTrack(
+            track: track,
+            source: .init(location: .stream(resolved.url),
+                          key: autoMixKey(for: track, url: resolved.url, level: resolved.level,
+                                          unblock: resolved.unblock),
+                          durationHint: resolved.durationMS.map { TimeInterval($0) / 1000 }),
+            level: resolved.level, unblockSource: resolved.unblock)
+    }
+
+    /// The service's URL for the next track — quality fallback, https
+    /// upgrade, third-party rescue — with no toasts and no player state: it
+    /// is not playing yet, and may never.
+    private func resolveAutoMixRemote(_ track: Track) async
+        -> (url: URL, level: String?, unblock: String?, durationMS: Int?)? {
+        let settings = SettingsManager.shared
+        let quality = settings.audioQuality.rawValue
+        var data = try? await MusicAPI.songURLRetrying(ids: [track.id], level: quality).first
+        if data?.url == nil, quality != AudioQuality.standard.rawValue {
+            data = try? await MusicAPI.songURLRetrying(
+                ids: [track.id], level: AudioQuality.standard.rawValue).first
+        }
+        guard !Task.isCancelled else { return nil }
+        if let urlString = data?.url, data?.freeTrialInfo == nil,
+           let url = URL(string: urlString.replacingOccurrences(of: "http://", with: "https://")) {
+            return (url, data?.level, nil, data?.time)
+        }
+        // Refused, or only a trial: third-party sources, as playback does.
+        guard settings.canResolveUnblockedTracks else { return nil }
+        let resolution = await UnblockService.resolve(
+            track, enabledSources: settings.enabledAudioSourceIDs, excluding: [])
+        guard let unblocked = resolution.source else { return nil }
+        return (unblocked.url, nil, unblocked.displayName, nil)
+    }
+
+    func autoMixLyrics(for track: Track) async -> String? {
+        if let scope = offlineAccountScope,
+           let saved = await OfflineMetadataStore.shared.lyrics(trackID: track.id, scope: scope) {
+            return saved.lrc?.lyric
+        }
+        guard !usesOfflineQueue else { return nil }
+        return try? await MusicAPI.lyric(id: track.id).lrc?.lyric
+    }
+
+    func autoMixDiscard(_ prepared: AutoMixPreparedTrack) {
+        if let lease = prepared.cacheLease { releaseAudioCacheLease(lease) }
+        if let lease = prepared.offlineLease {
+            Task { try? await OfflineStore.shared.release(lease) }
+        }
+    }
+
+    /// The hand-over's midpoint: the incoming track is the current one from
+    /// here, advanced to the way `advanceToNext` would have.
+    func autoMixDidHandOver(to prepared: AutoMixPreparedTrack,
+                            position: TimeInterval, duration length: TimeInterval) {
+        let next = prepared.track
+        // The outgoing file is still sounding under the fade; its holds go
+        // when the transition completes.
+        releaseRetiringLeases()
+        retiringCacheLease = audioCacheLease
+        retiringOfflineLease = offlinePlaybackLease
+        audioCacheLease = prepared.cacheLease
+        offlinePlaybackLease = prepared.offlineLease
+        autoMixRemoteURL = nil
+        autoMixDurationMS = nil
+
+        // A hand-over is an automatic advance.
+        currentWasAdvanced = true
+        pendingAutoAdvance = false
+        scrobbleIfNeeded(completed: true)
+        if isFMMode {
+            if fmUpcoming.first?.id == next.id { fmUpcoming.removeFirst() }
+        } else if playNextList.first?.id == next.id {
+            playNextList.removeFirst()
+        } else {
+            // Sequentially, like advanceToNext; search only if the queue
+            // changed under us, or a duplicated song would jump back.
+            var index = currentIndex + 1
+            if index >= activeQueue.count { index = 0 }
+            if index < activeQueue.count, activeQueue[index].id == next.id {
+                currentIndex = index
+            } else if let found = activeQueue.firstIndex(where: { $0.id == next.id }) {
+                currentIndex = found
+            }
+        }
+
+        currentTrack = next
+        embeddedLyrics.reset(trackID: next.id)
+        playbackAccountID = AccountStore.shared.profile?.userId
+        servedQuality = prepared.level
+        unblockSource = prepared.unblockSource
+        currentUnblockSourceID = nil
+        attemptedUnblockSources.removeAll()
+        isTrial = false
+        isBuffering = false
+        consecutiveFailures = 0
+        isPlaying = true
+        progress = position
+        duration = length
+        lyrics = nil
+        lyricsCursor.activeIndex = nil
+        scrobbled = false
+        startScrobbled = false
+        resolveGeneration += 1
+        let generation = resolveGeneration
+        NowPlayingManager.shared.updateMetadata(for: next, duration: length)
+        NowPlayingManager.shared.updateElapsed(position, rate: 1)
+        persistState()
+        scrobbleStartIfNeeded()
+        Task { await loadLyrics(for: next, generation: generation) }
+
+        if isFMMode, fmUpcoming.isEmpty {
+            Task {
+                if let more = try? await MusicAPI.personalFM() {
+                    fmUpcoming.append(contentsOf: more)
+                }
+            }
+        }
+    }
+
+    func autoMixHandOverDidComplete() {
+        releaseRetiringLeases()
+    }
+
+    /// The current track's complete file is on disk: a stream's mirror
+    /// committed, or a hand-over adopted a prepared file. A cloud upload's
+    /// embedded lyrics read best from it.
+    func autoMixCurrentFileDidLand(_ url: URL) {
+        guard let track = currentTrack else { return }
+        embeddedLyrics.offer(localFile: url, trackID: track.id)
+    }
+
+    func autoMixCurrentDidFinish() {
+        handleItemEnded()
+    }
+
+    func autoMixBufferingChanged(_ buffering: Bool) {
+        isBuffering = buffering
+    }
+
+    func autoMixCurrentDidFail(_ error: Error) {
+        guard let track = currentTrack else { return }
+        autoMixSourceFailed(track: track, generation: resolveGeneration,
+                            remoteURL: autoMixRemoteURL, error: error)
+    }
+
+    func autoMixTick(position: TimeInterval) {
+        handlePlaybackTick(position)
+    }
+
+    func autoMixListedAdjacent(_ outgoing: Track, _ incoming: Track) -> Bool {
+        guard let index = queue.firstIndex(where: { $0.id == outgoing.id }) else { return false }
+        return index + 1 < queue.count && queue[index + 1].id == incoming.id
     }
 }
 #endif

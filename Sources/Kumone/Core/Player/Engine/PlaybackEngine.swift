@@ -1,4 +1,3 @@
-#if os(macOS)
 import Accelerate
 import AudioToolbox
 import AVFoundation
@@ -104,6 +103,13 @@ final class PlaybackEngine: @unchecked Sendable {
     /// override flips `AVAudioUnitEffect.bypass`, never the topology.
     private let masterLimiter = DeckChain.makeMasterLimiter()
     private let masterMixer = AVAudioMixerNode()
+    #if os(iOS)
+    /// The listener's 音效 equalizer (`DeckChain.makeUserEqualizer`), in front
+    /// of the limiter so a boost meets the ceiling. iOS only: macOS has no
+    /// sound-effect setting. Wired for the life of the engine like every other
+    /// node; a flat preset bypasses it.
+    private let userEqualizer = DeckChain.makeUserEqualizer()
+    #endif
     /// Whether the limiter is doing anything. Off, the node is bypassed *and*
     /// the ceiling's −1 dB compensation comes off with it, so the whole master
     /// path is byte-identical to the pre-limiter player.
@@ -622,6 +628,9 @@ final class PlaybackEngine: @unchecked Sendable {
         engine.mainMixerNode.outputVolume = 1
         engine.attach(masterLimiter)
         engine.attach(masterMixer)
+        #if os(iOS)
+        engine.attach(userEqualizer)
+        #endif
 
         // Wire all three chains once, before the engine ever starts — the graph
         // is immutable from here on (see graphFormat).
@@ -1686,7 +1695,12 @@ final class PlaybackEngine: @unchecked Sendable {
     /// the pre-limiter topology underneath us.
     private func connectMasterChainLocked() {
         engine.mainMixerNode.outputVolume = 1
+        #if os(iOS)
+        engine.connect(engine.mainMixerNode, to: userEqualizer, format: nil)
+        engine.connect(userEqualizer, to: masterLimiter, format: nil)
+        #else
         engine.connect(engine.mainMixerNode, to: masterLimiter, format: nil)
+        #endif
         engine.connect(masterLimiter, to: masterMixer, format: nil)
         engine.connect(masterMixer, to: engine.outputNode, format: nil)
         masterLimiter.bypass = !masterLimiterActive
@@ -1889,6 +1903,17 @@ final class PlaybackEngine: @unchecked Sendable {
             ? userOutputVolume * DeckChain.masterCeilingTrimGain
             : userOutputVolume
     }
+
+    #if os(iOS)
+    /// Apply the listener's sound effect (iOS 音效) to everything the engine
+    /// plays. Parameter writes only — the node is always wired — so this is
+    /// safe mid-song and mid-hand-over.
+    func setUserEqualizer(_ parameters: SoundEffectParameters) {
+        queue.async {
+            DeckChain.configureUserEqualizer(self.userEqualizer, parameters)
+        }
+    }
+    #endif
 
     /// Turn the master limiter on or off (`AutoMixOverrides.enableMasterLimiter`).
     ///
@@ -2910,6 +2935,9 @@ final class PlaybackEngine: @unchecked Sendable {
             if node === engine.mainMixerNode { return "mainMixer" }
             if node === masterLimiter { return "limiter" }
             if node === masterMixer { return "masterMixer" }
+            #if os(iOS)
+            if node === userEqualizer { return "userEQ" }
+            #endif
             if node === engine.outputNode { return "output" }
             if node === segmentState.player { return "segPlayer" }
             for (deck, state) in deckStates {
@@ -5680,4 +5708,3 @@ final class PlaybackEngine: @unchecked Sendable {
         if isPaused, pauseDrain == nil, engine.isRunning { engine.pause() }
     }
 }
-#endif

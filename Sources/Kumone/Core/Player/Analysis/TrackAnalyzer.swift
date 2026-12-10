@@ -1,4 +1,3 @@
-#if os(macOS)
 import Accelerate
 import AVFoundation
 import Foundation
@@ -52,9 +51,13 @@ enum TrackAnalyzer {
 
     // MARK: - Entry points
 
-    static func analyzeInBackground(fileAt url: URL) async throws -> TrackAnalysis {
+    /// - Parameter priority: `.utility` on macOS; the iOS player asks for
+    ///   `.background`, where an analysis must never compete with the UI or
+    ///   the audio it is analyzing for.
+    static func analyzeInBackground(fileAt url: URL,
+                                    priority: TaskPriority = .utility) async throws -> TrackAnalysis {
         try Task.checkCancellation()
-        let task = Task.detached(priority: .utility) { try analyze(fileAt: url) }
+        let task = Task.detached(priority: priority) { try analyze(fileAt: url) }
         return try await withTaskCancellationHandler {
             let analysis = try await task.value
             try Task.checkCancellation()
@@ -1368,4 +1371,3 @@ enum TrackAnalyzer {
         return out
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if os(macOS)
 import AVFoundation
 import AudioToolbox
 
@@ -356,5 +355,45 @@ enum DeckChain {
         return (read(kLimiterParam_AttackTime), read(kLimiterParam_DecayTime),
                 read(kLimiterParam_PreGain))
     }
+
+    // MARK: - The listener's 音效 equalizer (iOS)
+
+    /// The iOS sound-effect EQ, as one engine node on the master path.
+    ///
+    /// iOS's `AVPlayer` path shapes PCM in an `MTAudioProcessingTap` with
+    /// `GraphicEqualizerDSP`; the engine has no player item to tap, so under
+    /// AutoMix the same ten peaking bands (`EqualizerConfiguration.frequencies`,
+    /// Q `EqualizerMath.q`) and the same automatic preamp are set on an
+    /// `AVAudioUnitEQ` instead. Same filter family, same centres, same width:
+    /// a preset sounds the same whichever player is carrying the song.
+    static func makeUserEqualizer() -> AVAudioUnitEQ {
+        let eq = AVAudioUnitEQ(numberOfBands: EqualizerConfiguration.bandCount)
+        for (index, band) in eq.bands.enumerated() {
+            band.filterType = .parametric
+            band.frequency = EqualizerConfiguration.frequencies[index]
+            band.bandwidth = userEqualizerBandwidthOctaves
+            band.gain = 0
+            band.bypass = false
+        }
+        eq.globalGain = 0
+        eq.bypass = true
+        return eq
+    }
+
+    /// `EqualizerMath.q` as the octave bandwidth `AVAudioUnitEQ` wants:
+    /// BW = 2·asinh(1 / 2Q) / ln 2 (RBJ's peaking-filter relation).
+    static let userEqualizerBandwidthOctaves =
+        Float(2 * asinh(1 / (2 * EqualizerMath.q)) / log(2))
+
+    /// Point the node at a published sound effect. A flat preset is a
+    /// bypass, so 原声 costs nothing and is bit-transparent.
+    static func configureUserEqualizer(_ eq: AVAudioUnitEQ,
+                                       _ parameters: SoundEffectParameters) {
+        for (index, band) in eq.bands.enumerated()
+        where parameters.gains.indices.contains(index) {
+            band.gain = parameters.isBypassed ? 0 : parameters.gains[index]
+        }
+        eq.globalGain = parameters.isBypassed ? 0 : parameters.preampDB
+        eq.bypass = parameters.isBypassed
+    }
 }
-#endif
