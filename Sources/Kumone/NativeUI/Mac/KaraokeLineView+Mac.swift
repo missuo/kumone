@@ -44,6 +44,8 @@ final class NativeKaraokeLineView: NSView {
         var maximumLines = 0
 
         var secondarySize: CGFloat = 15
+        /// The line above (romaji) in its own size; nil uses `secondarySize`.
+        var aboveSize: CGFloat?
         var secondaryWeight: NSFont.Weight = .regular
         var secondaryColor: NSColor = NSColor.white.withAlphaComponent(0.78)
         var secondaryShadow: Shadow?
@@ -148,7 +150,7 @@ final class NativeKaraokeLineView: NSView {
 
     /// The size `content` needs in `style` at `maximumWidth`, without a view.
     static func size(for content: Content, style: Style, maximumWidth: CGFloat) -> CGSize {
-        Layout(content: content, style: style, maximumWidth: maximumWidth).size
+        Layout(content: content, style: style, maximumWidth: maximumWidth, measuresCharacters: false).size
     }
 
     // MARK: Layout and rendering
@@ -512,9 +514,12 @@ private extension NativeKaraokeLineView {
 
         private init() { size = .zero }
 
-        init(content: Content, style: Style, maximumWidth: CGFloat) {
+        /// `measuresCharacters` false skips the wipe's per-character spans,
+        /// which a size-only measurement does not need.
+        init(content: Content, style: Style, maximumWidth: CGFloat, measuresCharacters: Bool = true) {
             let secondaryFont = NativeKaraokeLineView.font(style.secondarySize, style.secondaryWeight, style.rounded)
-            func secondary(_ text: String?) -> Block? {
+            let aboveFont = style.aboveSize.map { NativeKaraokeLineView.font($0, style.secondaryWeight, style.rounded) }
+            func secondary(_ text: String?, font secondaryFont: NSFont = secondaryFont) -> Block? {
                 guard let text, !text.isEmpty else { return nil }
                 let paragraph = NSMutableParagraphStyle()
                 paragraph.alignment = style.alignment
@@ -532,8 +537,8 @@ private extension NativeKaraokeLineView {
             let main = Block(string: RubyAttributedString.make(segments, style: ruby),
                              maximumWidth: maximumWidth, shadow: style.shadow,
                              maximumLines: style.maximumLines)
-            main.measureCharacters()
-            above = secondary(content.above)
+            if measuresCharacters { main.measureCharacters() }
+            above = secondary(content.above, font: aboveFont ?? secondaryFont)
             self.main = main
             below = secondary(content.below)
 
