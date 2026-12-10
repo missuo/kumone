@@ -90,7 +90,7 @@ extension SettingsManager {
             case (Keys.mainWindowAmbientBackground, .boolean(let value)): showMainWindowAmbientBackground = value
             case (Keys.mainWindowAmbientBackgroundIntensity, .number(let value)): mainWindowAmbientBackgroundIntensity = value
             case (Keys.unblockSources, .strings(let value)):
-                enabledAudioSourceIDs = Set(value.compactMap(AudioSourceID.init(rawValue:)))
+                enabledAudioSourceIDs = Set(value.compactMap(AudioSourceID.init(rawValue:)).filter(\.isBuiltIn))
             default: break
             }
         }
