@@ -579,6 +579,60 @@ struct CustomSourceRuntimeTests {
             #expect(message.contains("boom"))
         }
     }
+
+    @Test func aFailedStartKeepsItsLog() async throws {
+        let script = "/**\n * @name broken\n */\nconsole.log('loading keys')\nthrow new Error('boom')"
+        let record = try record(script: script)
+        let runtime = CustomSourceRuntime(configuration: CustomSourceFixture.configuration(), loader: { _ in script })
+
+        await #expect(throws: CustomSourceError.self) { try await runtime.capabilities(for: record) }
+        // The host is gone, its console output and the reason it died are not.
+        let log = await runtime.diagnostics(for: record.id)
+        #expect(log.contains { $0.level == .log && $0.message.contains("loading keys") })
+        #expect(log.last?.level == .error)
+        #expect(log.last?.message.contains("boom") == true)
+        // The reason is the host's own line, not repeated by the runtime.
+        #expect(log.filter { $0.message == log.last?.message }.count == 1)
+        // Still there while it cools down; gone once evicted.
+        await #expect(throws: CustomSourceError.self) { try await runtime.capabilities(for: record) }
+        #expect(await runtime.diagnostics(for: record.id) == log)
+        await runtime.evict(id: record.id)
+        #expect(await runtime.diagnostics(for: record.id).isEmpty)
+    }
+
+    @Test func anAbandonedScriptKeepsItsLog() async throws {
+        let script = """
+        /**
+         * @name spinner
+         */
+        console.warn('about to spin')
+        const end = Date.now() + 1200
+        while (Date.now() < end) {}
+        lx.send(lx.EVENT_NAMES.inited, { sources: {} })
+        """
+        let record = try record(script: script)
+        let runtime = CustomSourceRuntime(
+            configuration: CustomSourceFixture.configuration(initTimeout: 0.3),
+            loader: { _ in script }
+        )
+        await #expect(throws: CustomSourceError.scriptUnresponsive) {
+            try await runtime.capabilities(for: record)
+        }
+        let log = await runtime.diagnostics(for: record.id)
+        #expect(log.contains { $0.level == .warn && $0.message.contains("about to spin") })
+        #expect(log.last?.level == .error)
+        #expect(log.last?.message == CustomSourceError.scriptUnresponsive.localizedDescription)
+    }
+
+    @Test func aScriptThatCannotBeReadLogsWhy() async throws {
+        let script = "/**\n * @name missing\n */\n"
+        let record = try record(script: script)
+        let runtime = CustomSourceRuntime(configuration: CustomSourceFixture.configuration(),
+                                          loader: { _ in throw CustomSourceError.notFound })
+        await #expect(throws: CustomSourceError.notFound) { try await runtime.capabilities(for: record) }
+        let log = await runtime.diagnostics(for: record.id)
+        #expect(log.map(\.message) == [CustomSourceError.notFound.localizedDescription])
+    }
 }
 
 @Suite("Custom source store")
@@ -683,6 +737,10 @@ struct CustomSourceStoreTests {
         #expect(message.contains("boom"))
         #expect(store.lastError(for: bad.id)?.contains("boom") == true)
         #expect(store.item(id: bad.id)?.lastError?.contains("boom") == true)
+        // 诊断日志 says why, after the failed script has been dropped.
+        #expect(await store.diagnostics(for: bad.id).contains {
+            $0.level == .error && $0.message.contains("boom")
+        })
     }
 }
 
