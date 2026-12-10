@@ -1,0 +1,49 @@
+{
+ "result": {
+  "allMatch": [
+   {
+    "keyword": "周杰伦",
+    "type": 1,
+    "alg": "alg_suggest_other_Consume;Album;Artist;Song___{}",
+    "lastKeyword": "",
+    "feature": ""
+   },
+   {
+    "keyword": "周杰伦歌单",
+    "type": 1,
+    "alg": "alg_suggest_other_Consume___{}",
+    "lastKeyword": "",
+    "feature": ""
+   },
+   {
+    "keyword": "周杰伦晴天",
+    "type": 1,
+    "alg": "alg_suggest_other_Consume___{}",
+    "lastKeyword": "",
+    "feature": ""
+   },
+   {
+    "keyword": "周杰伦搁浅",
+    "type": 1,
+    "alg": "alg_suggest_other_Consume___{}",
+    "lastKeyword": "",
+    "feature": ""
+   },
+   {
+    "keyword": "周杰伦枫",
+    "type": 1,
+    "alg": "alg_suggest_other_Consume___{}",
+    "lastKeyword": "",
+    "feature": ""
+   },
+   {
+    "keyword": "周杰伦告白气球",
+    "type": 1,
+    "alg": "alg_suggest_other_Consume___{}",
+    "lastKeyword": "",
+    "feature": ""
+   }
+  ]
+ },
+ "code": 200
+}
