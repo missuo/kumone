@@ -270,9 +270,25 @@ private final class PlaylistPickRow: NSTableCellView {
 }
 
 /// `interactiveRow`: an 8pt rounded hover fill.
-private final class HoverRowView: NSTableRowView {
+private final class HoverRowView: NSTableRowView, HoverSyncing {
     private var area: NSTrackingArea?
-    private var hovering = false { didSet { needsDisplay = true } }
+    private var hovering = false {
+        didSet {
+            guard hovering != oldValue else { return }
+            HoverSync.track(self, hovering: hovering)
+            needsDisplay = true
+        }
+    }
+
+    func syncHover(chain: Set<ObjectIdentifier>, point: NSPoint?) {
+        hovering = chain.contains(ObjectIdentifier(self))
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        hovering = false
+        HoverSync.schedule(window)
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

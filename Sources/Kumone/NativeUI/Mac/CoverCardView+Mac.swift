@@ -359,6 +359,11 @@ final class CoverCardItem: NSCollectionViewItem {
     func configure(with model: CoverCardModel, size: CGFloat) {
         card.configure(with: model, size: size)
     }
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        card.setHovering(false)
+        HoverSync.schedule(view.window)
+    }
 }
 
 /// Centres a fixed-size card in a wider grid column.
@@ -372,6 +377,12 @@ final class CenteredCoverCardItem: NSCollectionViewItem {
         let container = FlippedView()
         container.addSubview(card)
         view = container
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        card.setHovering(false)
+        HoverSync.schedule(view.window)
     }
 
     func configure(with model: CoverCardModel, size: CGFloat) {

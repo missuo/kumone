@@ -459,6 +459,7 @@ final class TrackListController: NSViewController {
             (table.rowView(atRow: hoveredRow, makeIfNecessary: false) as? TrackTableRowView)?.isHovering = false
         }
         hoveredRow = row
+        HoverSync.track(table, hovering: row >= 0)
         guard row >= 0, row < table.numberOfRows, track(atRow: row) != nil, isInteractionEnabled else { return }
         (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? TrackRowView)?.isHovering = true
         (table.rowView(atRow: row, makeIfNecessary: false) as? TrackTableRowView)?.isHovering = true
@@ -714,7 +715,7 @@ private final class ChromeCell: NSView {
 
 /// Hover tracking for the whole table (one tracking area, refreshed on
 /// scroll), Return to play, and the selection mode's click-to-toggle.
-private final class TrackTableView: NSTableView {
+private final class TrackTableView: NSTableView, HoverSyncing {
     weak var owner: TrackListController?
     var isInteractionEnabled = true
     private var hoverArea: NSTrackingArea?
@@ -741,6 +742,11 @@ private final class TrackTableView: NSTableView {
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         owner?.setHoveredRow(-1)
+    }
+
+    func syncHover(chain: Set<ObjectIdentifier>, point: NSPoint?) {
+        guard let point, chain.contains(ObjectIdentifier(self)) else { return owner?.setHoveredRow(-1) ?? () }
+        updateHover(at: convert(point, from: nil))
     }
 
     /// Rows move under a still pointer while scrolling.

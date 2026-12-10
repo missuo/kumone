@@ -300,7 +300,7 @@ final class DownloadTasksViewController: NSViewController, NSTableViewDataSource
 }
 
 /// One download job: artwork, title, artists, controls, progress and status.
-private final class DownloadTaskRowView: NSTableCellView {
+private final class DownloadTaskRowView: NSTableCellView, HoverSyncing {
     static let identifier = NSUserInterfaceItemIdentifier("DownloadTaskRow")
     private let artwork = ArtworkImageView(cornerRadius: Theme.Radius.small)
     private let nameLabel = NSTextField.label(font: .systemFont(ofSize: 13, weight: .medium))
@@ -405,7 +405,26 @@ private final class DownloadTaskRowView: NSTableCellView {
         hoverArea = area
     }
 
-    override func mouseEntered(with event: NSEvent) { layer?.backgroundColor = resolvedCGColor(.primary(0.06)) }
-    override func mouseExited(with event: NSEvent) { layer?.backgroundColor = nil }
+    override func mouseEntered(with event: NSEvent) { setHovering(true) }
+    override func mouseExited(with event: NSEvent) { setHovering(false) }
+
+    func syncHover(chain: Set<ObjectIdentifier>, point: NSPoint?) {
+        setHovering(chain.contains(ObjectIdentifier(self)))
+    }
+
+    private var isHovering = false
+
+    private func setHovering(_ hovering: Bool) {
+        guard hovering != isHovering else { return }
+        isHovering = hovering
+        HoverSync.track(self, hovering: hovering)
+        layer?.backgroundColor = hovering ? resolvedCGColor(.primary(0.06)) : nil
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        setHovering(false)
+        HoverSync.schedule(window)
+    }
 }
 #endif

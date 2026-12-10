@@ -497,7 +497,7 @@ private final class EmptyQueueCellView: NSTableCellView {
 /// button on hover; the spectrum bars (current), a remove ✕ (hover) or the
 /// duration at the trailing edge. Clicking jumps to it.
 @MainActor
-private final class QueueTrackCellView: NSTableCellView {
+private final class QueueTrackCellView: NSTableCellView, HoverSyncing {
     static let identifier = NSUserInterfaceItemIdentifier("queueTrack")
 
     var isPlaying = false { didSet { bars.animating = isPlaying && isCurrent } }
@@ -596,17 +596,23 @@ private final class QueueTrackCellView: NSTableCellView {
     override func mouseEntered(with event: NSEvent) { setHovering(true) }
     override func mouseExited(with event: NSEvent) { setHovering(false) }
 
+    func syncHover(chain: Set<ObjectIdentifier>, point: NSPoint?) {
+        setHovering(chain.contains(ObjectIdentifier(self)))
+    }
+
     private func setHovering(_ hovering: Bool) {
         guard hovering != isHovering else { return }
         isHovering = hovering
+        HoverSync.track(self, hovering: hovering)
         updateDownload()
         updateTrailing()
     }
 
     override func prepareForReuse() {
         super.prepareForReuse()
-        if isHovering { isHovering = false }
+        setHovering(false)
         bars.animating = false
+        HoverSync.schedule(window)
     }
 
     override func viewDidChangeEffectiveAppearance() {

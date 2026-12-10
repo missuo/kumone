@@ -87,5 +87,10 @@ final class ArtistCardItem: NSCollectionViewItem {
     func configure(with model: ArtistCardModel, metrics: ArtistCardView.Metrics) {
         card.configure(with: model, metrics: metrics)
     }
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        card.setHovering(false)
+        HoverSync.schedule(view.window)
+    }
 }
 #endif

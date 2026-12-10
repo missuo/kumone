@@ -8,7 +8,7 @@
 // On macOS 15 it is the standard `NSSegmentedControl`.
 import AppKit
 
-final class GlassSegmentedControl: NSView {
+final class GlassSegmentedControl: NSView, HoverSyncing {
     struct Segment: Equatable {
         var title: String
         var symbol: String?
@@ -46,7 +46,13 @@ final class GlassSegmentedControl: NSView {
     private let selectionLayer = CALayer()
     private let hoverLayer = CALayer()
     private var segmentViews: [SegmentView] = []
-    private var hovered: Int? { didSet { if hovered != oldValue { updateHover() } } }
+    private var hovered: Int? {
+        didSet {
+            guard hovered != oldValue else { return }
+            HoverSync.track(self, hovering: hovered != nil)
+            updateHover()
+        }
+    }
     private var pressed: Int?
 
     /// Height and font follow the system segmented control's macOS 26
@@ -288,8 +294,15 @@ final class GlassSegmentedControl: NSView {
                                                               .inVisibleRect], owner: self))
     }
 
-    private func index(at event: NSEvent) -> Int? {
-        let point = convert(event.locationInWindow, from: nil)
+    func syncHover(chain: Set<ObjectIdentifier>, point: NSPoint?) {
+        guard isEnabled, track != nil, let point, chain.contains(ObjectIdentifier(self)) else { return hovered = nil }
+        hovered = index(atWindowPoint: point)
+    }
+
+    private func index(at event: NSEvent) -> Int? { index(atWindowPoint: event.locationInWindow) }
+
+    private func index(atWindowPoint windowPoint: NSPoint) -> Int? {
+        let point = convert(windowPoint, from: nil)
         return segmentFrames().firstIndex { $0.insetBy(dx: 0, dy: -Self.inset).contains(point) }
     }
 

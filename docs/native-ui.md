@@ -210,6 +210,14 @@ for any page showing playlists, albums or artists (e.g. search results):
   section scroll views as UIKit adds them). The `scrollers` debug hook
   lists anything in the window that still has a horizontal scroller.
 
+- Hover follows the pointer through scrolling: hoverable views
+  (`PressableControl` and every card built on it, track rows, queue and
+  download rows, the add-to-playlist rows, segment hover) adopt
+  `HoverSyncing` and report state to `HoverSync`, which re-checks the view
+  under the pointer after each live scroll, on cell reuse and on key-window
+  changes, so only the view under the pointer (or none) shows hover, and a
+  window that is not key shows none. New hover views should do the same.
+
 ## Segment switchers
 
 - macOS: every top tab / segment switcher (search tabs, 我的收藏, comment

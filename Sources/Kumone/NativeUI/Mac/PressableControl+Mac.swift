@@ -11,7 +11,7 @@
 //   (0.05), 0.35 opacity when disabled.
 import AppKit
 
-class PressableControl: NSControl {
+class PressableControl: NSControl, HoverSyncing {
     var onPress: (() -> Void)?
     var onHoverChange: ((Bool) -> Void)?
     var pressScale: CGFloat = 0.9
@@ -73,8 +73,13 @@ class PressableControl: NSControl {
     func setHovering(_ hovering: Bool) {
         guard hovering != isHovering else { return }
         isHovering = hovering
+        HoverSync.track(self, hovering: hovering)
         hoverDidChange()
         onHoverChange?(hovering)
+    }
+
+    func syncHover(chain: Set<ObjectIdentifier>, point: NSPoint?) {
+        setHovering(isEnabled && chain.contains(ObjectIdentifier(self)))
     }
 
     /// Override to restyle for hover.
