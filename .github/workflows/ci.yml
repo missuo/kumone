@@ -12,23 +12,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Tests and the app bundle run as separate jobs so their ~6 and ~9 minute
+  # builds overlap instead of adding up.
   build-and-test:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
+      # One build for the library and the test targets; `swift test` then
+      # runs without compiling anything again.
       - name: Build
-        run: swift build
+        run: swift build --build-tests
 
       - name: Test
-        run: swift test
+        run: swift test --skip-build
 
-      # Same invocation as release.yml, minus signing / notarization: the
-      # script's own ad-hoc signature is all an unsigned build gets.
-      - name: Build app (universal, unsigned)
+  app:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      # release.yml's invocation minus signing, for the arm64 slice only:
+      # the x86_64 slice nearly doubles the time and release.yml still
+      # builds and checks the universal app before anything ships.
+      - name: Build app (arm64, unsigned)
         run: |
-          ARCHES="arm64 x86_64" FETCH_MLX_METALLIB=1 \
+          ARCHES="arm64" FETCH_MLX_METALLIB=1 \
             Scripts/build-app.sh release
 
   # The macOS job never compiles the iOS-only code paths (PlayerServiceIOS,
@@ -38,7 +49,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Build iOS app (simulator, unsigned)
         run: |

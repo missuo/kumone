@@ -21,7 +21,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # full history: build number = commit count
 
@@ -78,7 +78,7 @@ jobs:
             Scripts/build-app.sh release
 
       - name: Preserve crash symbols
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Kumone-${{ env.VERSION }}-dSYM
           path: .build/app/Kumone.app.dSYM
@@ -138,7 +138,7 @@ jobs:
           cat dist/appcast.xml
 
       - name: Hand the macOS build to the publish job
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: macos-dist
           path: |
@@ -152,7 +152,7 @@ jobs:
     # GitHub's xcode-27 image defaults to Xcode 27.1.
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # full history: build number = commit count
 
@@ -176,7 +176,7 @@ jobs:
           (cd "$RUNNER_TEMP/payload" && zip -qry "$GITHUB_WORKSPACE/dist/$APP_NAME-iOS-$VERSION.ipa" Payload)
           ls -la dist/
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ios-dist
           path: dist/${{ env.APP_NAME }}-iOS-${{ env.VERSION }}.ipa
@@ -186,7 +186,7 @@ jobs:
     needs: [macos, ios]
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # full history: build number = commit count
 
@@ -198,7 +198,7 @@ jobs:
           echo "BUILD_NUMBER=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
           Scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
