@@ -34,7 +34,7 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Xcode 27's default build system compiles mlx's Metal kernels itself,
       # and the runner image does not always ship the Metal toolchain.
@@ -55,7 +55,7 @@ jobs:
 
       - name: Restore build cache
         id: restore
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .build
           key: ${{ steps.cachekey.outputs.key }}
@@ -71,7 +71,7 @@ jobs:
 
       - name: Save build cache
         if: steps.restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .build
           key: ${{ steps.cachekey.outputs.key }}
