@@ -7,7 +7,7 @@ import Foundation
 @MainActor
 final class SearchViewModel: ObservableObject {
     enum Tab: Int, CaseIterable, Hashable {
-        case all, songs, artists, albums, playlists
+        case all, songs, artists, albums, playlists, radios
 
         var title: String {
             switch self {
@@ -16,6 +16,7 @@ final class SearchViewModel: ObservableObject {
             case .artists: return String(localized: "歌手")
             case .albums: return String(localized: "专辑")
             case .playlists: return String(localized: "歌单")
+            case .radios: return String(localized: "播客")
             }
         }
     }
@@ -26,6 +27,8 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var artists: [ArtistSummary] = []
     @Published private(set) var albums: [AlbumSummary] = []
     @Published private(set) var playlists: [PlaylistSummary] = []
+    /// Podcasts (#133).
+    @Published private(set) var radios: [PodcastRadio] = []
     @Published private(set) var loadedTabs: Set<Tab> = []
     @Published private(set) var loadingTabs: Set<Tab> = []
     /// Bumped on every query change so responses to an older query are dropped.
@@ -50,16 +53,18 @@ final class SearchViewModel: ObservableObject {
         artists = []
         albums = []
         playlists = []
+        radios = []
     }
 
     /// Whether the tab shows nothing yet (what a spinner or the empty state replaces).
     func isEmpty(_ tab: Tab) -> Bool {
         switch tab {
-        case .all: return songs.isEmpty && artists.isEmpty && albums.isEmpty && playlists.isEmpty
+        case .all: return songs.isEmpty && artists.isEmpty && albums.isEmpty && playlists.isEmpty && radios.isEmpty
         case .songs: return songs.isEmpty
         case .artists: return artists.isEmpty
         case .albums: return albums.isEmpty
         case .playlists: return playlists.isEmpty
+        case .radios: return radios.isEmpty
         }
     }
 
@@ -82,14 +87,16 @@ final class SearchViewModel: ObservableObject {
             async let artistsTask = try? MusicAPI.search(trimmed, type: .artists, limit: 10, using: client)
             async let albumsTask = try? MusicAPI.search(trimmed, type: .albums, limit: 10, using: client)
             async let playlistsTask = try? MusicAPI.search(trimmed, type: .playlists, limit: 10, using: client)
-            let (songResult, artistResult, albumResult, playlistResult) =
-                await (songsTask, artistsTask, albumsTask, playlistsTask)
+            async let radiosTask = try? MusicAPI.search(trimmed, type: .radios, limit: 10, using: client)
+            let (songResult, artistResult, albumResult, playlistResult, radioResult) =
+                await (songsTask, artistsTask, albumsTask, playlistsTask, radiosTask)
             guard generation == requestGeneration else { return }
             // The 综合 tab must not shorten a full tab already loaded.
             if !loadedTabs.contains(.songs) || songs.isEmpty { songs = songResult?.songs ?? [] }
             if !loadedTabs.contains(.artists) || artists.isEmpty { artists = artistResult?.artists ?? [] }
             if !loadedTabs.contains(.albums) || albums.isEmpty { albums = albumResult?.albums ?? [] }
             if !loadedTabs.contains(.playlists) || playlists.isEmpty { playlists = playlistResult?.playlists ?? [] }
+            if !loadedTabs.contains(.radios) || radios.isEmpty { radios = radioResult?.djRadios ?? [] }
             if songResult == nil || artistResult == nil || albumResult == nil || playlistResult == nil {
                 loadedTabs.remove(tab)
             }
@@ -109,6 +116,10 @@ final class SearchViewModel: ObservableObject {
             let result = try? await MusicAPI.search(trimmed, type: .playlists, limit: 50, using: client)
             guard generation == requestGeneration else { return }
             if let result { playlists = result.playlists ?? playlists } else { loadedTabs.remove(tab) }
+        case .radios:
+            let result = try? await MusicAPI.search(trimmed, type: .radios, limit: 50, using: client)
+            guard generation == requestGeneration else { return }
+            if let result { radios = result.djRadios ?? radios } else { loadedTabs.remove(tab) }
         }
     }
 

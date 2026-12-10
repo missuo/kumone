@@ -12,6 +12,8 @@ struct TrackRowContent {
     let index: Int
     let playability: TrackPlayability
     let trailingText: String?
+    /// Shown instead of the artists (`.episode`: date and plays).
+    var detailText: String? = nil
     let isCurrent: Bool
     let isAnimating: Bool
     let isLiked: Bool
@@ -74,6 +76,7 @@ final class TrackRowView: NSTableCellView {
         vipBadge.translatesAutoresizingMaskIntoConstraints = true
         artwork.isHidden = style == .albumTrack
         albumLabel.isHidden = style != .full
+        heartButton.isHidden = style == .episode
         playButton.tint = .labelColor
         playButton.onPress = { [weak self] in
             guard let self else { return }
@@ -104,7 +107,7 @@ final class TrackRowView: NSTableCellView {
 
     func configure(_ content: TrackRowContent) {
         let track = content.track
-        let rebinding = trackID != track.id
+        let rebinding = trackID != track.id || content.detailText != self.content?.detailText
         self.content = content
         trackID = track.id
 
@@ -124,7 +127,9 @@ final class TrackRowView: NSTableCellView {
             artwork.isEnabled = track.album.id > 0 && !track.album.name.isEmpty
             artwork.setAccessibilityLabel(String(localized: "打开专辑：\(track.album.name)"))
             let artists = track.artists.filter { $0.id > 0 && !$0.name.isEmpty }
-            if artists.isEmpty {
+            if let detail = content.detailText {
+                artistsLabel.segments = [.init(text: detail)]
+            } else if artists.isEmpty {
                 artistsLabel.segments = [.init(text: track.artistNames)]
             } else {
                 artistsLabel.segments = artists.map { artist in
@@ -140,7 +145,7 @@ final class TrackRowView: NSTableCellView {
             durationLabel.stringValue = Formatters.duration(track.duration)
             downloadControl.track = track
             bindDownloadState(track.id)
-            setAccessibilityLabel("\(track.name), \(track.artistNames)")
+            setAccessibilityLabel("\(track.name), \(content.detailText ?? track.artistNames)")
         }
 
         if let reason = content.playability.reason {
@@ -173,7 +178,8 @@ final class TrackRowView: NSTableCellView {
         heartButton.tint = liked ? NativeTheme.accent : .secondaryLabelColor
         heartButton.setAccessibilityLabel(liked ? String(localized: "取消喜欢") : String(localized: "喜欢"))
         self.content = TrackRowContent(track: content.track, index: content.index, playability: content.playability,
-                                       trailingText: content.trailingText, isCurrent: content.isCurrent,
+                                       trailingText: content.trailingText, detailText: content.detailText,
+                                       isCurrent: content.isCurrent,
                                        isAnimating: content.isAnimating, isLiked: liked, selection: content.selection,
                                        inset: content.inset)
         updateHover()
@@ -248,8 +254,10 @@ final class TrackRowView: NSTableCellView {
         // Trailing group, laid out from the right edge.
         durationLabel.frame = NSRect(x: right - 36 - 4, y: midY - 8, width: 40, height: 16)
         right -= 36 + 8
-        heartButton.frame = NSRect(x: right - 16, y: midY - 10, width: 16, height: 20)
-        right -= 16 + 8
+        if style != .episode {
+            heartButton.frame = NSRect(x: right - 16, y: midY - 10, width: 16, height: 20)
+            right -= 16 + 8
+        }
         downloadControl.frame = NSRect(x: right - 24, y: midY - 12, width: 24, height: 24)
         right -= 24 + 12
         if !trailingLabel.isHidden {

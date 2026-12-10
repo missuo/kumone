@@ -283,6 +283,7 @@ final class MainShellViewController: NSViewController {
         case .daily: return SwiftUIBridge.page(DailySongsView())
         case .recents: return SwiftUIBridge.page(RecentsView())
         case .collections: return CollectionsViewController()
+        case .podcasts: return PodcastsViewController()
         case .cloud: return SwiftUIBridge.page(CloudView())
         case .playlist(let id): return SwiftUIBridge.page(PlaylistDetailView(playlistID: id))
         }

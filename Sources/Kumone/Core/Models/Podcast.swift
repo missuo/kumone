@@ -113,7 +113,8 @@ struct PodcastProgram: Decodable, Hashable, Identifiable {
     /// has no main song. The id is the main song's, which is what the song
     /// URL endpoint plays; the name, cover and length are the episode's own.
     /// The artist is the host and the album the podcast, both with id 0:
-    /// they are no artist or album page. `programID` marks it as an episode.
+    /// they are no artist or album page. `programID` marks it as an episode
+    /// and `radioID` names its podcast, the page those links open instead.
     var track: Track? {
         guard let song = mainSong, song.id > 0 else { return nil }
         let host = (dj ?? radio?.dj)?.nickname
@@ -136,7 +137,8 @@ struct PodcastProgram: Decodable, Hashable, Identifiable {
             fee: song.fee,
             trackNo: serialNum,
             embeddedPrivilege: song.embeddedPrivilege,
-            programID: id
+            programID: id,
+            radioID: radio.map(\.id)
         )
     }
 }

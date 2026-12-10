@@ -16,7 +16,8 @@
 //
 // Rows (`TrackRowCell`): tap plays (a toast when the song needs the
 // network), long-press opens the song menu (`TrackMenuBuilder`), the
-// download button and heart follow the song's state. `isSelecting` turns on
+// download button and heart follow the song's state. `.episode` rows
+// (podcast episodes, #133) show `detailTexts` instead of the artists. `isSelecting` turns on
 // the 选择 mode (check circles, taps toggle; `selectedTrackIDs`,
 // `onSelectionChange`). `onPullDownAtTop` / `onScrollUpWhileSearching` +
 // `isSearchActive` port `PlaylistSearchScrollGesture` (pull down at the top to
@@ -48,6 +49,9 @@ final class TrackListController: UIViewController, UICollectionViewDelegate {
     var onRemoved: (([Track]) -> Void)?
     var onRecommendationReplaced: ((Track, Track) -> Void)?
     var trailingTexts: [Int: String] = [:]
+    /// Text per song id shown under the title instead of the artists (an
+    /// episode's date and plays, `.episode`).
+    var detailTexts: [Int: String] = [:]
     var isInteractionEnabled = true { didSet { collectionView?.isUserInteractionEnabled = isInteractionEnabled } }
 
     /// Pull-to-search (`PlaylistSearchScrollGesture`).
@@ -283,12 +287,13 @@ final class TrackListController: UIViewController, UICollectionViewDelegate {
 
     private func configure(_ cell: TrackRowCell, item: TrackListRowID) {
         guard let (index, track) = track(for: item) else { return }
-        let displayIndex = style == .albumTrack ? (track.trackNo > 0 ? track.trackNo : index + 1) : index + 1
+        let numbered = style == .albumTrack || style == .episode
+        let displayIndex = numbered ? (track.trackNo > 0 ? track.trackNo : index + 1) : index + 1
         let isCurrent = currentTrackID == track.id
         cell.configure(TrackRowContent(
             track: track, index: displayIndex,
             playability: TrackPlayabilityResolver.playability(of: track, privileges: privileges),
-            trailingText: trailingTexts[track.id], isCurrent: isCurrent,
+            trailingText: trailingTexts[track.id], detailText: detailTexts[track.id], isCurrent: isCurrent,
             isAnimating: player.isPlaying && !player.showNowPlaying,
             isLiked: account.isLiked(track.id),
             selection: isSelecting ? selectedIDs.contains(track.id) : nil,

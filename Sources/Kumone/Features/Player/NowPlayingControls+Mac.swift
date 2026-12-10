@@ -350,6 +350,25 @@ final class TrackLinksView: FlippedView {
         pieces.forEach { $0.removeFromSuperview() }
         pieces = []
         guard let track else { return }
+        if track.isProgram {
+            // A podcast episode (#133): the host, then its podcast, which opens.
+            if !track.artistNames.isEmpty, track.artistNames != track.album.name {
+                pieces.append(text(track.artistNames))
+            }
+            if !track.album.name.isEmpty {
+                if !pieces.isEmpty { pieces.append(text(" — ")) }
+                if let radioID = track.podcastRadioID {
+                    pieces.append(link(track.album.name, label: String(localized: "打开播客：\(track.album.name)")) {
+                        [weak self] in self?.onOpenDestination?(.radio(radioID))
+                    })
+                } else {
+                    pieces.append(text(track.album.name))
+                }
+            }
+            pieces.forEach(addSubview)
+            needsLayout = true
+            return
+        }
         let artists = track.artists.filter { $0.id > 0 && !$0.name.isEmpty }
         if artists.isEmpty {
             if !track.artistNames.isEmpty { pieces.append(text(track.artistNames)) }

@@ -13,7 +13,7 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
     UISearchBarDelegate, UISearchControllerDelegate {
     private enum Section: Hashable {
         case clipboard, history, hot, prompt
-        case picker, status, songs, artists, albums, playlists
+        case picker, status, songs, artists, albums, playlists, radios
     }
 
     private enum Item: Hashable {
@@ -27,6 +27,7 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
         case artist(Int)
         case album(Int)
         case playlist(Int)
+        case radio(Int)
     }
 
     private static let headerKind = UICollectionView.elementKindSectionHeader
@@ -328,6 +329,11 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
                 snapshot.appendSections([.playlists])
                 snapshot.appendItems(playlists.map(Item.playlist))
             }
+            let radios = unique(Array(model.radios.prefix(8)), id: \.id)
+            if !radios.isEmpty {
+                snapshot.appendSections([.radios])
+                snapshot.appendItems(radios.map(Item.radio))
+            }
         case .songs:
             appendSection(.songs, unique(model.songs, id: \.id).map(Item.song), to: &snapshot)
         case .artists:
@@ -336,6 +342,8 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
             appendSection(.albums, unique(model.albums, id: \.id).map(Item.album), to: &snapshot)
         case .playlists:
             appendSection(.playlists, unique(model.playlists, id: \.id).map(Item.playlist), to: &snapshot)
+        case .radios:
+            appendSection(.radios, unique(model.radios, id: \.id).map(Item.radio), to: &snapshot)
         }
         if model.isEmpty(tab), !model.isLoading, model.loadedTabs.contains(tab) {
             snapshot.appendSections([.status])
@@ -417,7 +425,7 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
                 layout.boundarySupplementaryItems = [header]
             }
             return layout
-        case .artists, .albums, .playlists:
+        case .artists, .albums, .playlists, .radios:
             let isArtist = section == .artists
             if model.tab == .all {
                 // A shelf: cards scroll sideways, edge to edge.
@@ -492,6 +500,10 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
                 guard let playlist = self.model.playlists.first(where: { $0.id == id }) else { return }
                 cell.configure(coverURL: playlist.coverURL?.resizedImageURL(384), title: playlist.name,
                                subtitle: nil, playCount: playlist.playCount)
+            case .radio(let id):
+                guard let radio = self.model.radios.first(where: { $0.id == id }) else { return }
+                cell.configure(coverURL: radio.picUrl?.resizedImageURL(384), title: radio.name,
+                               subtitle: radio.dj?.nickname)
             default: break
             }
         }
@@ -521,7 +533,7 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, item in
             switch item {
             case .song(let id): return view.dequeueConfiguredReusableCell(using: songCell, for: indexPath, item: id)
-            case .album, .playlist: return view.dequeueConfiguredReusableCell(using: coverCell, for: indexPath, item: item)
+            case .album, .playlist, .radio: return view.dequeueConfiguredReusableCell(using: coverCell, for: indexPath, item: item)
             case .artist(let id): return view.dequeueConfiguredReusableCell(using: artistCell, for: indexPath, item: id)
             case .picker: return view.dequeueConfiguredReusableCell(using: pickerCell, for: indexPath, item: item)
             case .loading, .empty: return view.dequeueConfiguredReusableCell(using: statusCell, for: indexPath, item: item)
@@ -548,6 +560,10 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
                 header.configure(title: String(localized: "歌单"), style: .shelf) { [weak self] in
                     self?.model.tab = .playlists
                 }
+            case .radios:
+                header.configure(title: String(localized: "播客"), style: .shelf) { [weak self] in
+                    self?.model.tab = .radios
+                }
             case .history:
                 header.configure(title: String(localized: "搜索历史"), style: .list,
                                  trailing: (String(localized: "清空"), { [weak self] in self?.history.clear() }))
@@ -568,7 +584,7 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
 
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
         switch dataSource.itemIdentifier(for: indexPath) {
-        case .song, .artist, .album, .playlist, .history, .hot: return true
+        case .song, .artist, .album, .playlist, .radio, .history, .hot: return true
         default: return false
         }
     }
@@ -582,6 +598,7 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
         case .artist(let id): AppRouter.shared.open(.artist(id))
         case .album(let id): AppRouter.shared.open(.album(id))
         case .playlist(let id): AppRouter.shared.open(.playlist(id))
+        case .radio(let id): AppRouter.shared.open(.radio(id))
         case .history(let query), .hot(let query): submit(query)
         default: break
         }
@@ -642,6 +659,8 @@ private final class SearchTabPickerCell: UICollectionViewCell {
     override init(frame: CGRect) {
         super.init(frame: frame)
         control.accessibilityIdentifier = "searchTabPicker"
+        // Six tabs (播客, #133): longer English titles keep their width.
+        control.apportionsSegmentWidthsByContent = true
         control.addTarget(self, action: #selector(changed), for: .valueChanged)
         contentView.addPinnedSubview(control)
     }

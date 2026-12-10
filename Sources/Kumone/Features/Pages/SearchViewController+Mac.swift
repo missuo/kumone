@@ -10,7 +10,7 @@ import Combine
 @MainActor
 final class SearchViewController: NSViewController, NSCollectionViewDelegate {
     private enum Section: Hashable {
-        case tabs, songs, artists, albums, playlists, state, history, hot, prompt
+        case tabs, songs, artists, albums, playlists, radios, state, history, hot, prompt
     }
 
     private enum Item: Hashable {
@@ -19,6 +19,7 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
         case artist(Int)
         case album(Int)
         case playlist(Int)
+        case radio(Int)
         case loading, empty, prompt, history
         case hot(Int)
     }
@@ -46,6 +47,7 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
     private var artistsByID: [Int: ArtistSummary] = [:]
     private var albumsByID: [Int: AlbumSummary] = [:]
     private var playlistsByID: [Int: PlaylistSummary] = [:]
+    private var radiosByID: [Int: PodcastRadio] = [:]
     private var lastLayoutWidth: CGFloat = 0
     /// The 单曲 tab: the shared track list, with the picker as its header.
     private var songList: TrackListController?
@@ -218,6 +220,15 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
                 cell?.onOpen = { AppRouter.shared.open(.playlist(id)) }
             }
             return cell
+        case .radio(let id):
+            let cell = collectionView.makeItem(withIdentifier: SearchCoverCardItem.identifier,
+                                               for: indexPath) as? SearchCoverCardItem
+            if let radio = radiosByID[id] {
+                cell?.configure(coverURL: radio.picUrl?.resizedImageURL(384), title: radio.name,
+                                subtitle: radio.dj?.nickname, playCount: 0)
+                cell?.onOpen = { AppRouter.shared.open(.radio(id)) }
+            }
+            return cell
         case .loading, .empty, .prompt:
             let cell = collectionView.makeItem(withIdentifier: SearchStateItem.identifier, for: indexPath) as? SearchStateItem
             cell?.configure(item == .loading ? .loading : item == .empty ? .empty : .prompt)
@@ -252,6 +263,8 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
             header.configure(title: String(localized: "专辑")) { [weak self] in self?.model.tab = .albums }
         case .playlists:
             header.configure(title: String(localized: "歌单")) { [weak self] in self?.model.tab = .playlists }
+        case .radios:
+            header.configure(title: String(localized: "播客")) { [weak self] in self?.model.tab = .radios }
         case .history:
             let clear = NSButton(title: String(localized: "清空"), target: nil, action: nil)
             clear.bezelStyle = .inline
@@ -309,6 +322,7 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
         artistsByID = Dictionary(model.artists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         albumsByID = Dictionary(model.albums.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         playlistsByID = Dictionary(model.playlists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        radiosByID = Dictionary(model.radios.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         func unique<T>(_ items: [T], id: (T) -> Int) -> [Int] {
             var seen: Set<Int> = []
@@ -344,6 +358,11 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
                         snapshot.appendSections([.playlists])
                         snapshot.appendItems(playlists, toSection: .playlists)
                     }
+                    let radios = unique(Array(model.radios.prefix(8)), id: \.id).map(Item.radio)
+                    if !radios.isEmpty {
+                        snapshot.appendSections([.radios])
+                        snapshot.appendItems(radios, toSection: .radios)
+                    }
                     // The SwiftUI page called 综合 empty without songs or artists.
                     if model.songs.isEmpty && model.artists.isEmpty && !model.isLoading {
                         snapshot.appendSections([.state])
@@ -361,6 +380,13 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
                 case .playlists:
                     snapshot.appendSections([.playlists])
                     snapshot.appendItems(unique(model.playlists, id: \.id).map(Item.playlist), toSection: .playlists)
+                case .radios:
+                    snapshot.appendSections([.radios])
+                    snapshot.appendItems(unique(model.radios, id: \.id).map(Item.radio), toSection: .radios)
+                    if model.radios.isEmpty && !model.isLoading {
+                        snapshot.appendSections([.state])
+                        snapshot.appendItems([.empty], toSection: .state)
+                    }
                 }
             }
         } else {
@@ -445,7 +471,7 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
             return tab == .all
                 ? shelf(itemWidth: 140, height: Layout.artistCardHeight)
                 : grid(minWidth: 140, width: width, height: { _ in Layout.artistCardHeight })
-        case .albums, .playlists:
+        case .albums, .playlists, .radios:
             return tab == .all
                 ? shelf(itemWidth: Theme.Layout.cardSize, height: Layout.coverCardHeight)
                 : grid(minWidth: Theme.Layout.cardSize, width: width,

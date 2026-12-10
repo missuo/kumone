@@ -389,6 +389,15 @@ enum MusicAPI {
     /// The comment thread of a song.
     static func songCommentThread(songID: Int) -> String { "R_SO_4_\(songID)" }
 
+    /// The comment thread of a podcast episode (#133).
+    static func programCommentThread(programID: Int) -> String { "A_DJ_1_\(programID)" }
+
+    /// The thread a track's comments live in: an episode's own, else its song's.
+    static func commentThread(for track: Track) -> String {
+        if let programID = track.programID, programID > 0 { return programCommentThread(programID: programID) }
+        return songCommentThread(songID: track.id)
+    }
+
     /// A page of a song's latest comments from `offset`, and on the first
     /// page its hot comments too.
     static func songComments(songID: Int, limit: Int = 20, offset: Int = 0,
@@ -396,8 +405,18 @@ enum MusicAPI {
         guard songID > 0 else {
             throw MusicAPIError.business(code: 400, message: String(localized: "无法识别这首歌曲"))
         }
-        let data = try await client.eapi("/v1/resource/comments/\(songCommentThread(songID: songID))",
-                                         ["limit": limit, "offset": offset])
+        return try await comments(threadID: songCommentThread(songID: songID), limit: limit, offset: offset,
+                                  using: client)
+    }
+
+    /// A page of any thread's latest comments from `offset` (a song's, an
+    /// episode's), and on the first page its hot comments too.
+    static func comments(threadID: String, limit: Int = 20, offset: Int = 0,
+                         using client: MusicClient = .shared) async throws -> SongCommentsPage {
+        guard let id = threadID.split(separator: "_").last.flatMap({ Int($0) }), id > 0 else {
+            throw MusicAPIError.business(code: 400, message: String(localized: "无法识别这首歌曲"))
+        }
+        let data = try await client.eapi("/v1/resource/comments/\(threadID)", ["limit": limit, "offset": offset])
         return try client.decoded(SongCommentsPage.self, from: data)
     }
 

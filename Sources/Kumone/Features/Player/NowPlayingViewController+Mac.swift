@@ -225,13 +225,28 @@ final class NowPlayingViewController: NSViewController {
         return album
     }
 
+    /// An episode's cover opens its podcast (#133), as an album cover opens the album.
+    private var artworkRadioID: Int? {
+        guard settings.openAlbumOnArtworkClick else { return nil }
+        return track?.podcastRadioID
+    }
+
     private func updateArtworkAction() {
         let album = artworkAlbum
-        artwork.isClickable = album != nil
-        artwork.setAccessibilityLabel(album.map { String(localized: "打开专辑：\($0.name)") })
+        let radioID = artworkRadioID
+        artwork.isClickable = album != nil || radioID != nil
+        if radioID != nil, let name = track?.album.name {
+            artwork.setAccessibilityLabel(String(localized: "打开播客：\(name)"))
+        } else {
+            artwork.setAccessibilityLabel(album.map { String(localized: "打开专辑：\($0.name)") })
+        }
     }
 
     private func artworkPressed() {
+        if let radioID = artworkRadioID {
+            onOpenDestination?(.radio(radioID))
+            return
+        }
         guard let album = artworkAlbum else { return }
         onOpenDestination?(.album(album.id))
     }

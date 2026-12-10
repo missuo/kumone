@@ -97,7 +97,7 @@ final class SidebarViewController: UIViewController, UICollectionViewDelegate {
         var lookup: [Int: PlaylistSummary] = [:]
         if account.hasAuthCookie {
             snapshot.appendItems([.entry(.likedSongs), .entry(.downloaded), .entry(.daily), .entry(.recents),
-                                  .entry(.collections), .entry(.cloud)], toSection: .mine)
+                                  .entry(.collections), .entry(.podcasts), .entry(.cloud)], toSection: .mine)
             let created = account.createdPlaylists
             if !created.isEmpty {
                 snapshot.appendSections([.created])
@@ -110,7 +110,7 @@ final class SidebarViewController: UIViewController, UICollectionViewDelegate {
             }
             for playlist in created + subscribed { lookup[playlist.id] = playlist }
         } else {
-            snapshot.appendItems([.entry(.downloaded)], toSection: .mine)
+            snapshot.appendItems([.entry(.downloaded), .entry(.podcasts)], toSection: .mine)
         }
         let previous = dataSource.snapshot()
         let changed = lookup.filter { playlists[$0.key] != nil && playlists[$0.key] != $0.value }.keys
@@ -200,6 +200,7 @@ final class SidebarViewController: UIViewController, UICollectionViewDelegate {
         case .daily: return (String(localized: "每日推荐"), "calendar")
         case .recents: return (String(localized: "最近播放"), "clock.fill")
         case .collections: return (String(localized: "我的收藏"), "star.fill")
+        case .podcasts: return (String(localized: "播客"), "mic.fill")
         case .cloud: return (String(localized: "音乐云盘"), "icloud.fill")
         case .search: return (String(localized: "搜索"), "magnifyingglass")
         case .playlist: return ("", "music.note.list")

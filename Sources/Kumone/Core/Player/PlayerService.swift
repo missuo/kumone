@@ -611,6 +611,24 @@ final class PlayerService: ObservableObject {
         }
     }
 
+    /// Appends a track to the end of the queue (添加到播放队列). With nothing
+    /// queued, or in 私人漫游, it plays next instead.
+    func addToQueue(_ track: Track) {
+        guard currentTrack != nil, !isFMMode, !activeQueue.isEmpty else {
+            addToPlayNext(track)
+            return
+        }
+        queue.append(track)
+        switch queueOrder {
+        case .listed: break
+        case .shuffled: shuffledQueue.append(track)
+        case .autoMix: autoMixQueue.append(track)
+        }
+        ToastCenter.shared.show(String(localized: "已添加到播放队列"))
+        schedulePrefetch()
+        persistState()
+    }
+
     func togglePlayPause() {
         guard let track = currentTrack else { return }
         if isPlaying {

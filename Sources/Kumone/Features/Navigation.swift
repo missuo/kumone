@@ -88,6 +88,8 @@ enum SidebarItem: Hashable {
     case daily
     case recents
     case collections
+    /// 播客 (#133).
+    case podcasts
     case cloud
     case playlist(Int)
 }
@@ -106,6 +108,10 @@ enum Destination: Hashable {
     case collections
     case cloud
     case search(String)
+    /// 播客: subscribed, recommended and popular podcasts (#133).
+    case podcasts
+    /// A podcast (电台) and its episodes (#133).
+    case radio(Int)
 }
 
 /// A link to a navigation destination that works in any host: it routes

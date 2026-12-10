@@ -788,3 +788,32 @@
 "全部歌曲" = "All Songs";
 "共 %lld 首" = "%lld songs";
 "这位歌手还没有歌曲" = "No songs from this artist yet";
+
+/* Podcasts (#133) */
+"播客" = "Podcasts";
+"podcast.kind" = "Podcast";
+"我的播客" = "My Podcasts";
+"精选播客" = "Featured Podcasts";
+"热门播客" = "Popular Podcasts";
+"节目" = "Episodes";
+"共 %lld 期" = "%lld episodes";
+"%lld 期" = "%lld episodes";
+"%@ 人订阅" = "%@ subscribers";
+"%@ 次播放" = "%@ plays";
+"正序" = "Oldest First";
+"倒序" = "Newest First";
+"订阅" = "Subscribe";
+"已订阅" = "Subscribed";
+"已订阅播客" = "Subscribed to podcast";
+"已取消订阅" = "Unsubscribed";
+"播客简介" = "About This Podcast";
+"登录后查看订阅的播客" = "Sign in to see the podcasts you subscribe to";
+"还没有订阅播客" = "No subscribed podcasts yet";
+"订阅的播客会出现在这里" = "Podcasts you subscribe to appear here";
+"这个播客还没有节目" = "This podcast has no episodes yet";
+"这期节目暂时无法播放" = "This episode can't be played right now";
+"查看播客" = "Go to Podcast";
+"打开播客：%@" = "Open Podcast: %@";
+"添加到播放队列" = "Add to Queue";
+"已添加到播放队列" = "Added to Queue";
+"播放最新节目" = "Play Latest Episodes";

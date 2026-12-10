@@ -136,7 +136,7 @@ final class IOSMiniPlayerView: UIView {
     private func show(_ track: Track?) {
         summary.show(track)
         let title = track?.name ?? String(localized: "正在播放")
-        if let artist = track?.artistNames, !artist.isEmpty {
+        if let artist = track?.playerSubtitle, !artist.isEmpty {
             summary.accessibilityLabel = "\(title)，\(artist)"
         } else {
             summary.accessibilityLabel = title
@@ -231,7 +231,7 @@ private final class SummaryControl: UIControl {
 
     func show(_ track: Track?) {
         titleLabel.text = track?.name ?? ""
-        artistLabel.text = track?.artistNames ?? ""
+        artistLabel.text = track?.playerSubtitle ?? ""
         artwork.setURL(track?.album.picUrl?.resizedImageURL(128))
     }
 

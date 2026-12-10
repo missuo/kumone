@@ -20,6 +20,8 @@
 // artist links, album column (`.full`), playability badge, optional trailing
 // text (`trailingTexts`, e.g. play counts), download button (hover), like
 // heart, duration; greyed at 45% when unplayable or needing the network.
+// `.episode` rows (podcast episodes, #133) number by episode, show
+// `detailTexts` (date, plays) instead of the artists and have no heart.
 //
 // Interaction: click selects (⇧/⌘ extend), double-click or Return plays,
 // right-click opens the song menu (`TrackMenuBuilder`; several selected songs
@@ -55,6 +57,9 @@ final class TrackListController: NSViewController {
     var onRecommendationReplaced: ((Track, Track) -> Void)?
     /// Extra trailing text per song id (e.g. 最近播放's time or play count).
     var trailingTexts: [Int: String] = [:]
+    /// Text per song id shown under the title instead of the artists (an
+    /// episode's date and plays, `.episode`).
+    var detailTexts: [Int: String] = [:]
     /// From the table's edge to a row's hover fill (`contentInset - 10`).
     var rowInset: CGFloat = Theme.Layout.contentInset - 10 { didSet { reconfigureVisibleRows() } }
     /// Space after the footer so the last row clears the floating player bar.
@@ -286,13 +291,15 @@ final class TrackListController: NSViewController {
 
     private func configure(_ cell: TrackRowView, item: TrackListRowID) {
         guard let (index, track) = track(for: item) else { return }
-        let displayIndex = style == .albumTrack ? (track.trackNo > 0 ? track.trackNo : index + 1) : index + 1
+        let numbered = style == .albumTrack || style == .episode
+        let displayIndex = numbered ? (track.trackNo > 0 ? track.trackNo : index + 1) : index + 1
         let isCurrent = currentTrackID == track.id
         cell.configure(TrackRowContent(
             track: track,
             index: displayIndex,
             playability: TrackPlayabilityResolver.playability(of: track, privileges: privileges),
             trailingText: trailingTexts[track.id],
+            detailText: detailTexts[track.id],
             isCurrent: isCurrent,
             isAnimating: isCurrent && player.isPlaying && !player.showNowPlaying,
             isLiked: account.isLiked(track.id),

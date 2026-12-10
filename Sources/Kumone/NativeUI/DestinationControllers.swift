@@ -33,6 +33,10 @@ enum DestinationControllers {
             return SwiftUIBridge.page(CloudView())
         case .search(let query):
             return SearchViewController(query: query)
+        case .podcasts:
+            return PodcastsViewController()
+        case .radio(let id):
+            return PodcastRadioViewController(radioID: id)
         }
     }
 }

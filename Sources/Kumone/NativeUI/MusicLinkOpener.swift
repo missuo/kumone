@@ -1,8 +1,9 @@
 import Foundation
 
-/// Opens what a pasted, typed or opened link names (#160): playlists, albums
-/// and artists as pages, songs and podcast episodes by playing them. Share
-/// text and short links are resolved first (`MusicLinkResolver`).
+/// Opens what a pasted, typed or opened link names (#160): playlists, albums,
+/// artists and podcasts as pages, songs by playing them, and podcast episodes
+/// by opening their podcast and playing them (#133). Share text and short
+/// links are resolved first (`MusicLinkResolver`).
 @MainActor
 enum MusicLinkOpener {
     /// Whether `text` holds something that may be a link to open, read
@@ -84,10 +85,12 @@ enum MusicLinkOpener {
         PlayerService.shared.addToPlayNext(track, playNow: true)
     }
 
+    /// An episode: opens its podcast's page and plays the episode (#133).
     private static func playProgram(id: Int) {
         Task { @MainActor in
             do {
                 let program = try await MusicAPI.programDetail(id: id)
+                if let radioID = program.radio?.id, radioID > 0 { AppRouter.shared.open(.radio(radioID)) }
                 guard let track = program.track else {
                     ToastCenter.shared.show(String(localized: "这期节目暂时无法播放"))
                     return
@@ -99,19 +102,8 @@ enum MusicLinkOpener {
         }
     }
 
-    /// No podcast page yet: play its latest episode.
+    /// A podcast: its page (#133).
     private static func openRadio(id: Int) {
-        Task { @MainActor in
-            do {
-                let tracks = try await MusicAPI.radioPrograms(radioID: id, limit: 30).programs.compactMap(\.track)
-                guard let first = tracks.first else {
-                    ToastCenter.shared.show(String(localized: "这个播客还没有节目"))
-                    return
-                }
-                PlayerService.shared.play(tracks: tracks, source: .none, startAt: first)
-            } catch {
-                ToastCenter.shared.show(error.localizedDescription)
-            }
-        }
+        AppRouter.shared.open(.radio(id))
     }
 }

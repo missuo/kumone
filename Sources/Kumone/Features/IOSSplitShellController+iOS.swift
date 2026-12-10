@@ -77,6 +77,7 @@ final class IOSSplitShellController: UIViewController, UISplitViewControllerDele
         case .daily: controller = SwiftUIBridge.controller(DailySongsView())
         case .recents: controller = SwiftUIBridge.controller(RecentsView())
         case .collections: controller = CollectionsViewController()
+        case .podcasts: controller = PodcastsViewController()
         case .cloud: controller = SwiftUIBridge.controller(CloudView())
         case .playlist(let id): controller = SwiftUIBridge.controller(PlaylistDetailView(playlistID: id))
         }
