@@ -1,6 +1,5 @@
 #if os(iOS)
 import Combine
-import SwiftUI
 import UIKit
 
 /// Presents Now Playing as a full-screen card over the app (#215, #163).
@@ -16,9 +15,10 @@ import UIKit
 ///   nothing changes shape near the Dynamic Island when a drag begins.
 /// - A light tap marks opening and crossing the dismiss threshold.
 ///
-/// `NowPlayingView` stays SwiftUI for now; its own collapse chevron and drag
-/// gestures reach this controller through `\.dismissNowPlayingAction` and
-/// `\.dismissNowPlayingDragAction`.
+/// The page itself is the native `NowPlayingViewController`; its collapse
+/// chevron reaches this controller through `onClose`. While the card is up
+/// it also presents the offline-playback and metered-download alerts (the
+/// root defers them to the page).
 final class NowPlayingCardController: UIViewController, UIGestureRecognizerDelegate {
     /// Called once the card has left the screen and been dismissed.
     var onDismissed: (() -> Void)?
@@ -31,8 +31,9 @@ final class NowPlayingCardController: UIViewController, UIGestureRecognizerDeleg
     private let cardView = UIView()
     private let indicator = NowPlayingDragIndicator()
     private let toastOverlay = ToastOverlayView()
-    private var host: UIViewController?
-    private let frozenSafeArea = NowPlayingFrozenSafeArea()
+    private let page = NowPlayingViewController()
+    private weak var offlineAlert: UIAlertController?
+    private weak var meteredAlert: UIAlertController?
     private lazy var indicatorTop = indicator.topAnchor.constraint(equalTo: cardView.topAnchor)
 
     private var verticalPan: UIPanGestureRecognizer!
@@ -45,8 +46,6 @@ final class NowPlayingCardController: UIViewController, UIGestureRecognizerDeleg
     private var dragAxis: Axis?
     private var dragOrigin: CGPoint = .zero
     private var pastThreshold = false
-    /// The SwiftUI page's own drag (minimal layout) drives the card.
-    private var pageDragActive = false
 
     private static let maxDimming: CGFloat = 0.4
 
@@ -81,31 +80,13 @@ final class NowPlayingCardController: UIViewController, UIGestureRecognizerDeleg
         cardView.layer.cornerCurve = .continuous
         view.addSubview(cardView)
 
-        let page = NowPlayingView(onOpenDestination: { AppRouter.shared.open($0) })
-            .environment(\.dismissNowPlayingAction, { [weak self] in self?.dismissCard() })
-            .environment(\.dismissNowPlayingDragAction, NowPlayingDismissDragAction(
-                onChanged: { [weak self] translation in self?.pageDragChanged(translation) },
-                onEnded: { [weak self] translation, predicted in self?.pageDragEnded(translation, predicted) }
-            ))
         // The card moves by transform, and a moved view's safe area shrinks
         // as it leaves the status bar — the page would jump while dragged.
-        // Feed it this controller's (unmoving) safe area instead.
-        let host: UIViewController
-        if #available(iOS 16.4, *) {
-            let hosting = UIHostingController(rootView: SwiftUIBridge.environment(
-                FrozenSafeAreaPage(safeArea: frozenSafeArea, content: page)
-            ))
-            hosting.view.backgroundColor = .clear
-            hosting.safeAreaRegions = []
-            host = hosting
-        } else {
-            host = SwiftUIBridge.controller(page)
-        }
-        host.overrideUserInterfaceStyle = .dark
-        addChild(host)
-        cardView.addPinnedSubview(host.view)
-        host.didMove(toParent: self)
-        self.host = host
+        // It lays out in this controller's (unmoving) safe area instead.
+        page.onClose = { [weak self] in self?.dismissCard() }
+        addChild(page)
+        cardView.addPinnedSubview(page.view)
+        page.didMove(toParent: self)
 
         indicator.translatesAutoresizingMaskIntoConstraints = false
         indicator.onDismiss = { [weak self] in self?.dismissCard() }
@@ -134,6 +115,13 @@ final class NowPlayingCardController: UIViewController, UIGestureRecognizerDeleg
             .store(in: &bag)
 
         view.accessibilityViewIsModal = true
+
+        player.$offlineIssue
+            .sinkOnMain { [weak self] issue in DispatchQueue.main.async { self?.showOfflineIssue(issue) } }
+            .store(in: &bag)
+        MeteredDownloadCenter.shared.$prompt
+            .sinkOnMain { [weak self] prompt in DispatchQueue.main.async { self?.showMeteredPrompt(prompt) } }
+            .store(in: &bag)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -146,14 +134,15 @@ final class NowPlayingCardController: UIViewController, UIGestureRecognizerDeleg
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if phase == .presenting { animateIn() }
+        showOfflineIssue(player.offlineIssue)
+        showMeteredPrompt(MeteredDownloadCenter.shared.prompt)
     }
 
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         let insets = view.safeAreaInsets
         indicatorTop.constant = insets.top
-        let edges = EdgeInsets(top: insets.top, leading: insets.left, bottom: insets.bottom, trailing: insets.right)
-        if frozenSafeArea.insets != edges { frozenSafeArea.insets = edges }
+        page.layoutInsets = insets
     }
 
     override func viewDidLayoutSubviews() {
@@ -357,27 +346,37 @@ final class NowPlayingCardController: UIViewController, UIGestureRecognizerDeleg
         }
     }
 
-    private func pageDragChanged(_ translation: CGFloat) {
-        guard dragAxis == nil || pageDragActive else { return }
-        if !pageDragActive {
-            pageDragActive = true
-            beginDrag(.vertical)
+    // MARK: Alerts
+
+    /// Offline playback issues and metered-download prompts, over the page.
+    private func showOfflineIssue(_ issue: OfflinePlaybackIssue?) {
+        guard let issue, phase != .dismissing, phase != .dismissed else {
+            if issue == nil, let alert = offlineAlert, !alert.isBeingDismissed { alert.dismiss(animated: true) }
+            return
         }
-        updateDrag(CGPoint(x: 0, y: translation))
+        guard offlineAlert == nil, view.window != nil else { return }
+        let alert = OfflinePlaybackAlertController.make(issue: issue) {
+            AppRouter.shared.open(.downloaded)
+        }
+        offlineAlert = alert
+        topmostPresented.present(alert, animated: true)
     }
 
-    private func pageDragEnded(_ translation: CGFloat, _ predicted: CGFloat) {
-        guard pageDragActive else { return }
-        pageDragActive = false
-        // The page reports a prediction, not a velocity; turn it back into one.
-        let velocity = max(0, predicted - translation) / 0.5
-        endDrag(velocity: CGPoint(x: 0, y: velocity))
+    private func showMeteredPrompt(_ prompt: MeteredDownloadPrompt?) {
+        guard let prompt, phase != .dismissing, phase != .dismissed else {
+            if prompt == nil, let alert = meteredAlert, !alert.isBeingDismissed { alert.dismiss(animated: true) }
+            return
+        }
+        guard meteredAlert == nil, view.window != nil else { return }
+        let alert = MeteredDownloadAlertController.make(prompt: prompt)
+        meteredAlert = alert
+        topmostPresented.present(alert, animated: true)
     }
 
     // MARK: Gesture coordination
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard phase != .dismissed, !pageDragActive else { return false }
+        guard phase != .dismissed else { return false }
         guard gestureRecognizer === verticalPan else { return true }
         let velocity = verticalPan.velocity(in: cardView)
         guard velocity.y > 0, velocity.y > abs(velocity.x) else { return false }
@@ -391,6 +390,7 @@ final class NowPlayingCardController: UIViewController, UIGestureRecognizerDeleg
                (current as? UITextView)?.isEditable ?? true {
                 return false
             }
+            if current is NowPlayingDragExclusive { return false }
             if let scrollView = current as? UIScrollView, Self.scrollsVertically(scrollView),
                !Self.isAtTop(scrollView) {
                 return false
@@ -445,25 +445,6 @@ final class NowPlayingCardController: UIViewController, UIGestureRecognizerDeleg
             }
             view = current.superview
         }
-    }
-}
-
-/// The safe area the page lays out in, taken from the unmoving presentation.
-private final class NowPlayingFrozenSafeArea: ObservableObject {
-    @Published var insets = EdgeInsets()
-}
-
-/// Applies `NowPlayingFrozenSafeArea` to a page hosted without system safe areas.
-private struct FrozenSafeAreaPage<Content: View>: View {
-    @ObservedObject var safeArea: NowPlayingFrozenSafeArea
-    let content: Content
-
-    var body: some View {
-        content
-            .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: safeArea.insets.top) }
-            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: safeArea.insets.bottom) }
-            .safeAreaInset(edge: .leading, spacing: 0) { Color.clear.frame(width: safeArea.insets.leading) }
-            .safeAreaInset(edge: .trailing, spacing: 0) { Color.clear.frame(width: safeArea.insets.trailing) }
     }
 }
 

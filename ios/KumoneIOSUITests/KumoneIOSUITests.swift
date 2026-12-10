@@ -31,9 +31,13 @@ private struct ShellTour {
     let directory: String
 
     func run(steps: String) throws {
+        let steps = Set(steps.split(separator: ",").map(String.init))
+        if steps.contains("np") {
+            try nowPlayingTour()
+            return
+        }
         app.launch()
         sleep(6)
-        let steps = Set(steps.split(separator: ",").map(String.init))
         shot("00-launch")
 
         if steps.contains("tabs") {
@@ -179,6 +183,95 @@ private struct ShellTour {
             sleep(2)
             shot("11-short-pull-snapped-back")
         }
+    }
+
+    /// The native Now Playing page, opened by the DEBUG launch hooks so it
+    /// needs no taps to get a song going (`NowPlayingDebugHooks`). Mode from
+    /// `TEST_RUNNER_KUMONE_NP_MODE` (immersive by default). Mid-drag frames
+    /// are for the host to capture (`xcrun simctl io … screenshot`) during
+    /// the holds.
+    func nowPlayingTour() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let mode = environment["KUMONE_NP_MODE"] ?? "immersive"
+        app.launchEnvironment["KUMONE_DEBUG_PLAY"] = environment["KUMONE_NP_PLAY"] ?? "album:32311"
+        app.launchEnvironment["KUMONE_DEBUG_NOWPLAYING"] = "1"
+        app.launchEnvironment["KUMONE_DEBUG_SEEK"] = environment["KUMONE_NP_SEEK"] ?? "95"
+        app.launchArguments += ["-settings.nowPlayingMode", mode, "-settings.autoCheckUpdates", "<false/>",
+                                "-settings.landscapeNowPlayingStyle", environment["KUMONE_NP_LANDSCAPE"] ?? "immersive"]
+        app.launch()
+        let page = app.descendants(matching: .any)["nowPlayingPage"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 30), "Now Playing did not open")
+        sleep(6)
+        shot("30-np-\(mode)")
+
+        // Lyrics (immersive opens on them; the others have a toggle).
+        let lyricsToggle = app.buttons.matching(NSPredicate(format: "label IN %@", ["显示歌词", "Show Lyrics"])).firstMatch
+        if mode != "immersive", lyricsToggle.exists, lyricsToggle.isHittable {
+            lyricsToggle.tap()
+        } else if mode == "minimal" {
+            app.descendants(matching: .any)["immersiveArtwork"].firstMatch.tap()
+        }
+        sleep(2)
+        shot("31-np-\(mode)-lyrics")
+        let lyrics = app.scrollViews["syncedLyricsScroll"].firstMatch
+        XCTAssertTrue(lyrics.waitForExistence(timeout: 5), "No lyrics list")
+
+        // A scroll by hand holds the follow for three seconds.
+        lyrics.swipeUp(velocity: .slow)
+        sleep(1)
+        shot("32-np-\(mode)-scrolled")
+        sleep(4)
+        shot("33-np-\(mode)-resumed")
+
+        // The queue from the lyrics page (#187).
+        let queue = app.buttons.matching(NSPredicate(format: "identifier IN %@",
+                                                     ["nowPlayingQueueButton", "immersivePlaylistButton"]))
+            .allElementsBoundByIndex.first { $0.isHittable }
+        if let queue {
+            queue.tap()
+            sleep(2)
+            shot("34-np-\(mode)-queue")
+            if mode == "minimal" {
+                // A tap on the page behind the half sheet closes it.
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+            } else {
+                queue.tap()
+            }
+            sleep(2)
+        }
+
+        // Landscape: the karaoke page (or the classic two columns).
+        if environment["KUMONE_NP_ROTATE"] == "1" {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(3)
+            shot("37-np-landscape")
+            XCUIDevice.shared.orientation = .portrait
+            sleep(3)
+        }
+
+        // A drag over lyrics that are not at their top scrolls them; the
+        // card stays put (the host captures the frames during the hold).
+        let middle = lyrics.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 120)),
+                     withVelocity: .slow, thenHoldForDuration: 4)
+        sleep(2)
+        shot("35-np-\(mode)-lyrics-dragged")
+
+        // Back to the cover, then pull down over it: the card follows the
+        // finger (#215 — the cover area used to refuse the pull).
+        let cover = app.buttons.matching(NSPredicate(format: "label IN %@", ["显示封面", "Show Cover", "Show Artwork"])).firstMatch
+        if cover.exists, cover.isHittable {
+            cover.tap()
+        } else if mode == "minimal" {
+            lyrics.tap()
+        }
+        sleep(2)
+        shot("36-np-\(mode)-cover")
+        let artwork = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        artwork.press(forDuration: 0.05, thenDragTo: artwork.withOffset(CGVector(dx: 0, dy: 300)),
+                      withVelocity: .slow, thenHoldForDuration: 6)
+        sleep(2)
+        shot("38-np-\(mode)-dismissed")
     }
 
     private func tapTab(_ labels: [String]) {

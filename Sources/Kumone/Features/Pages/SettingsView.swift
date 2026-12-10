@@ -179,6 +179,7 @@ struct SettingsView: View {
                 Text("关闭后仍可在播放页菜单中「查看评论」")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Toggle("触感反馈", isOn: $settings.hapticsEnabled)
                 #endif
                 Toggle("显示歌词翻译", isOn: $settings.showLyricsTranslation)
                 Toggle("逐字歌词（卡拉OK）", isOn: $settings.verbatimLyrics)

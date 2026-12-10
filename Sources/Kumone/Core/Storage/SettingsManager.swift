@@ -123,6 +123,7 @@ final class SettingsManager: ObservableObject {
         static let landscapeNowPlayingStyle = "settings.landscapeNowPlayingStyle"
         static let openAlbumOnArtworkClick = "settings.openAlbumOnArtworkClick"
         static let swipeToComments = "settings.swipeToComments"
+        static let hapticsEnabled = "settings.hapticsEnabled"
         static let showTranslation = "settings.showLyricsTranslation"
         static let showRomaji = "settings.showLyricsRomaji"  // migrated to `annotation`
         static let annotation = "settings.lyricsAnnotation"
@@ -232,6 +233,12 @@ final class SettingsManager: ObservableObject {
     /// opens them (#225).
     @Published var swipeToComments: Bool {
         didSet { UserDefaults.standard.set(swipeToComments, forKey: Keys.swipeToComments) }
+    }
+
+    /// Light taps on iPhone: opening now playing, the dismiss threshold,
+    /// play / pause, skip and like (#215). On by default.
+    @Published var hapticsEnabled: Bool {
+        didSet { UserDefaults.standard.set(hapticsEnabled, forKey: Keys.hapticsEnabled) }
     }
 
     @Published var showLyricsTranslation: Bool {
@@ -514,6 +521,7 @@ final class SettingsManager: ObservableObject {
             .flatMap(LandscapeNowPlayingStyle.init) ?? .classic
         openAlbumOnArtworkClick = defaults.object(forKey: Keys.openAlbumOnArtworkClick) as? Bool ?? true
         swipeToComments = defaults.object(forKey: Keys.swipeToComments) as? Bool ?? true
+        hapticsEnabled = defaults.object(forKey: Keys.hapticsEnabled) as? Bool ?? true
         showLyricsTranslation = defaults.object(forKey: Keys.showTranslation) as? Bool ?? true
         // Carry over the old on/off romaji toggle for anyone who had it on.
         lyricsAnnotation = defaults.string(forKey: Keys.annotation).flatMap(LyricsAnnotation.init)

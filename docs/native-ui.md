@@ -191,8 +191,24 @@ in-app snapshots show content.
   everything, pulled down from anywhere (scroll views only when at their top)
   or swiped in from the left edge.
 - Shared UIKit pieces in `NativeUI/iOS/`: `ArtworkImageView`,
-  `GlassSurfaceView`, `IconButton`, `Haptics`, `ToastOverlayView` /
-  `PassthroughView`, and `UIView+Layout` helpers.
+  `GlassSurfaceView`, `IconButton`, `Haptics` (silent when
+  `SettingsManager.hapticsEnabled` is off), `ToastOverlayView` /
+  `PassthroughView`, `NativeKaraokeLineView`, and `UIView+Layout` helpers.
 - Screenshot tour: `TEST_RUNNER_KUMONE_SHOT_DIR=<dir>
   [TEST_RUNNER_KUMONE_TOUR=tabs,library,settings,push,play,nowplaying,scroll,edge,ipad]
   xcodebuild test … -only-testing:KumoneIOSUITests/KumoneIOSUITests/testShellTour`.
+  `TEST_RUNNER_KUMONE_TOUR=np` tours the native Now Playing instead
+  (`TEST_RUNNER_KUMONE_NP_MODE=immersive|classic|vinyl|minimal`,
+  `…_NP_ROTATE=1` for landscape, `…_NP_LANDSCAPE=classic|immersive`); it opens
+  the page through the DEBUG launch hooks in `NowPlayingDebugHooks`
+  (`KUMONE_DEBUG_PLAY=album:<id>`, `KUMONE_DEBUG_NOWPLAYING=1`,
+  `KUMONE_DEBUG_NP_PAGE=lyrics|queue|cover`, `KUMONE_DEBUG_SEEK=<s>`,
+  `KUMONE_DEBUG_PANEL=lyrics|queue`), which also work with
+  `SIMCTL_CHILD_…` and `xcrun simctl launch`.
+- Native Now Playing (iOS): `NowPlayingViewController` picks a layout
+  (`NowPlayingLayouts+iOS.swift`: immersive / vinyl / classic / minimal,
+  regular classic, landscape karaoke); lyrics are `NowPlayingLyricsView`
+  (hand-laid, recycled `NativeKaraokeLineView`s — the UIKit twin of the Mac
+  view in `NativeUI/iOS/KaraokeLineView+iOS.swift`, wipe on a 120 Hz
+  `CADisplayLink`). The iPad bar and side panels are `IPadPlayerBarView` /
+  `IPadPlayerPanelView`.

@@ -299,12 +299,8 @@ struct MainWindow: View {
                 }
             }
             .ignoresSafeArea()
-            #else
-            if player.showNowPlaying, windowVisibility.isOnScreen {
-                NowPlayingView(onOpenDestination: openDestination)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
             #endif
+            // iOS: Now Playing is the native card (`NowPlayingCardController`).
         }
         .overlay(alignment: .top) {
             if let toast = toasts.current {

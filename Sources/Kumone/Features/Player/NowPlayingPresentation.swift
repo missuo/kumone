@@ -1,6 +1,6 @@
-import SwiftUI
-
 #if os(iOS)
+import CoreGraphics
+
 /// Shared geometry and interaction constants for the iPhone Now Playing
 /// presentation. Keeping these values together makes the relationship between
 /// the drag indicator and the track header explicit and regression-testable.
@@ -15,46 +15,11 @@ enum NowPlayingPresentationMetrics {
     static let indicatorHeight: CGFloat = 5
     static let indicatorHitWidth: CGFloat = 180
     static let indicatorHitHeight: CGFloat = 82
-    static let controlsRevealHitHeight: CGFloat = 132
-    static let controlsTransitionOffset: CGFloat = 30
-    static let controlsTransitionScale: CGFloat = 0.97
-
-    /// A strong ease-out lets the lyrics reclaim space immediately, then
-    /// settles gently instead of moving at a constant speed.
-    static let controlsLayoutAnimation = Animation.timingCurve(
-        0.16, 1, 0.3, 1,
-        duration: 0.38
-    )
-    /// Motion and opacity deliberately use separate tracks. The spring gives
-    /// the controls a restrained pop while the alpha curve fades them in
-    /// quickly and eases through the final few percent.
-    static let controlsRevealMotionAnimation = Animation.spring(
-        response: 0.44,
-        dampingFraction: 0.82,
-        blendDuration: 0.08
-    )
-    static let controlsDismissMotionAnimation = Animation.timingCurve(
-        0.16, 1, 0.3, 1,
-        duration: 0.28
-    )
-    static let controlsFadeInAnimation = Animation.timingCurve(
-        0.16, 1, 0.3, 1,
-        duration: 0.24
-    )
-    static let controlsFadeOutAnimation = Animation.timingCurve(
-        0.16, 1, 0.3, 1,
-        duration: 0.18
-    )
 
     static let dismissDistance: CGFloat = 110
     static let dismissPrediction: CGFloat = 190
     static let miniPlayerExpandDistance: CGFloat = 28
     static let miniPlayerExpandPrediction: CGFloat = 72
-    static let presentationAnimation = Animation.spring(
-        response: 0.52,
-        dampingFraction: 0.9,
-        blendDuration: 0.1
-    )
 
     static var immersiveHeaderTopInset: CGFloat {
         indicatorTopSpacing + indicatorHeight + indicatorToHeaderSpacing
@@ -91,31 +56,6 @@ enum NowPlayingPresentationMetrics {
         lastKnownPlacementIsInline: Bool?
     ) -> Bool {
         placementIsInline ?? lastKnownPlacementIsInline ?? true
-    }
-}
-
-private struct DismissNowPlayingActionKey: EnvironmentKey {
-    static let defaultValue: (() -> Void)? = nil
-}
-
-struct NowPlayingDismissDragAction {
-    let onChanged: (CGFloat) -> Void
-    let onEnded: (CGFloat, CGFloat) -> Void
-}
-
-private struct DismissNowPlayingDragActionKey: EnvironmentKey {
-    static let defaultValue: NowPlayingDismissDragAction? = nil
-}
-
-extension EnvironmentValues {
-    var dismissNowPlayingAction: (() -> Void)? {
-        get { self[DismissNowPlayingActionKey.self] }
-        set { self[DismissNowPlayingActionKey.self] = newValue }
-    }
-
-    var dismissNowPlayingDragAction: NowPlayingDismissDragAction? {
-        get { self[DismissNowPlayingDragActionKey.self] }
-        set { self[DismissNowPlayingDragActionKey.self] = newValue }
     }
 }
 
