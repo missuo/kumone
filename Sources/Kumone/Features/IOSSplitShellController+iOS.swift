@@ -14,8 +14,8 @@ final class IOSSplitShellController: UIViewController, UISplitViewControllerDele
     private var bag = CancellableBag()
 
     private let ambientView = AmbientTintView()
-    private var playerBarHost: UIViewController?
-    private var panelHost: UIViewController?
+    private let playerBar = IPadPlayerBarView()
+    private let panelView = IPadPlayerPanelView()
     private var detailLeadingConstraints: [NSLayoutConstraint] = []
 
     init() {
@@ -111,26 +111,22 @@ final class IOSSplitShellController: UIViewController, UISplitViewControllerDele
         ambientView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(ambientView)
 
-        let bar = SwiftUIBridge.controller(PlayerBar())
-        addChild(bar)
-        bar.view.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(bar.view)
-        bar.didMove(toParent: self)
-        playerBarHost = bar
+        // Native bar and panels; only the bar's capsule takes touches, so its
+        // transparent margins and fade no longer swallow taps on the page.
+        let bar = playerBar
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(bar)
 
-        let panel = SwiftUIBridge.controller(IPadPlayerPanel())
-        addChild(panel)
-        panel.view.translatesAutoresizingMaskIntoConstraints = false
-        panel.view.isHidden = true
-        view.addSubview(panel.view)
-        panel.didMove(toParent: self)
-        panelHost = panel
+        let panel = panelView
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        panel.isHidden = true
+        view.addSubview(panel)
 
         // The detail column's leading edge (the split view lays its columns
         // out by frame, so follow it with constants rather than constraints
         // into its private hierarchy).
         let ambientLeading = ambientView.leadingAnchor.constraint(equalTo: view.leadingAnchor)
-        let barLeading = bar.view.leadingAnchor.constraint(equalTo: view.leadingAnchor)
+        let barLeading = bar.leadingAnchor.constraint(equalTo: view.leadingAnchor)
         detailLeadingConstraints = [ambientLeading, barLeading]
         NSLayoutConstraint.activate([
             ambientLeading,
@@ -139,15 +135,15 @@ final class IOSSplitShellController: UIViewController, UISplitViewControllerDele
             ambientView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             barLeading,
-            bar.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            bar.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-            bar.view.heightAnchor.constraint(equalToConstant: Theme.Layout.playerChromeClearance),
+            bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            bar.heightAnchor.constraint(equalToConstant: Theme.Layout.playerChromeClearance),
 
-            panel.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            panel.view.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            panel.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor,
-                                               constant: -(Theme.Layout.playerChromeClearance + 10)),
-            panel.view.widthAnchor.constraint(equalToConstant: 340),
+            panel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            panel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            panel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor,
+                                          constant: -(Theme.Layout.playerChromeClearance + 10)),
+            panel.widthAnchor.constraint(equalToConstant: 340),
         ])
         // Pages clear the floating bar through their safe area.
         detail.additionalSafeAreaInsets.bottom = Theme.Layout.playerChromeClearance
@@ -159,7 +155,7 @@ final class IOSSplitShellController: UIViewController, UISplitViewControllerDele
     }
 
     private func setPanelVisible(_ visible: Bool) {
-        guard let panel = panelHost?.view else { return }
+        let panel = panelView
         let offscreen = CGAffineTransform(translationX: 356, y: 0)
         if visible {
             panel.isHidden = false
@@ -219,22 +215,6 @@ final class IOSSplitShellController: UIViewController, UISplitViewControllerDele
                              topColumnForCollapsingToProposedTopColumn proposedTopColumn: UISplitViewController.Column)
         -> UISplitViewController.Column {
         .secondary
-    }
-}
-
-/// The lyrics / queue side panel (`PlayerChromeModifier.rightPanel`).
-private struct IPadPlayerPanel: View {
-    @EnvironmentObject private var player: PlayerService
-
-    var body: some View {
-        Group {
-            switch player.activePanel {
-            case .lyrics: LyricsPanel()
-            case .queue: QueuePanel()
-            case nil: Color.clear
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
     }
 }
 

@@ -241,6 +241,7 @@
 "点击封面打开专辑" = "Click Artwork to Open Album";
 "左滑歌词查看评论" = "Swipe Left from Lyrics for Comments";
 "关闭后仍可在播放页菜单中「查看评论」" = "When off, View Comments is still in the now-playing menu";
+"触感反馈" = "Haptic Feedback";
 "逐字歌词（卡拉OK）" = "Word-by-Word Lyrics (Karaoke)";
 "日文歌词读音" = "Japanese Lyrics Reading";
 "关闭" = "Off";
@@ -788,3 +789,6 @@
 "全部歌曲" = "All Songs";
 "共 %lld 首" = "%lld songs";
 "这位歌手还没有歌曲" = "No songs from this artist yet";
+// Artist songs (#208)
+"热门" = "Popular";
+"最新" = "Latest";

@@ -1,11 +1,10 @@
-import AVKit
+#if os(macOS)
+import AppKit
 import Combine
 import SwiftUI
 
-/// System AirPlay / output-route picker (`AVRoutePickerView`), styled to sit
-/// among the transport controls. Because playback is audio-only (AVPlayer with
-/// no video track), selecting a route sends audio to the device — it does not
-/// mirror the screen.
+/// The output-route button among the SwiftUI now-playing controls. iOS has
+/// the native `NowPlayingRoutePickerButton` (`AVRoutePickerView`).
 struct RoutePickerButton: View {
     var diameter: CGFloat = 40
     var glyphSize: CGFloat = 15
@@ -15,7 +14,6 @@ struct RoutePickerButton: View {
     var background: Color = .white.opacity(0.1)
 
     var body: some View {
-        #if os(macOS)
         // macOS shows an in-app output-device picker instead of the system
         // one: `AVRoutePickerView` on the Mac routes an `AVPlayer` /
         // `AVSampleBufferAudioRenderer`, and macOS playback is an
@@ -26,51 +24,8 @@ struct RoutePickerButton: View {
         // is iOS-only (it opens the system route sheet programmatically).
         OutputDevicePicker(
             diameter: diameter, glyphSize: glyphSize, tint: tint, background: background)
-        #else
-        RoutePickerRepresentable(
-            tint: PlatformColor(tint), glyphSize: glyphSize, request: request
-        )
-            .frame(width: diameter, height: diameter)
-            .background(background, in: Circle())
-            .help("AirPlay")
-        #endif
     }
 }
-
-#if os(iOS)
-private struct RoutePickerRepresentable: UIViewRepresentable {
-    let tint: UIColor
-    let glyphSize: CGFloat
-    let request: Int
-
-    final class Coordinator {
-        var request: Int
-        init(request: Int) { self.request = request }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(request: request) }
-
-    func makeUIView(context: Context) -> AVRoutePickerView {
-        let view = AVRoutePickerView()
-        view.backgroundColor = .clear
-        view.tintColor = tint
-        view.activeTintColor = UIColor(Theme.accent)
-        view.prioritizesVideoDevices = false // audio routing, not screen mirroring
-        return view
-    }
-
-    func updateUIView(_ view: AVRoutePickerView, context: Context) {
-        view.tintColor = tint
-        guard request != context.coordinator.request else { return }
-        context.coordinator.request = request
-        DispatchQueue.main.async {
-            view.subviews.compactMap { $0 as? UIButton }.first?
-                .sendActions(for: .touchUpInside)
-        }
-    }
-}
-#elseif os(macOS)
-import AppKit
 
 /// The output-device button for the SwiftUI now-playing page; the popover it
 /// opens is the native `OutputDevicePanelController` (see there for the layout).
