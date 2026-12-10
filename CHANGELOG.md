@@ -7,6 +7,54 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 0.4.0 - 2026-12-10
+
+### Added
+
+- **App**: the whole interface is rebuilt in native AppKit on macOS and UIKit on iOS/iPadOS, with Liquid Glass on macOS 26 / iOS 26 and the previous look on earlier systems; scrolling, page transitions and Now Playing are smoother (#248).
+- **Podcasts**: a Podcasts page with your subscribed shows plus featured and popular ones, podcast pages with subscribe, play all, oldest/newest order and paged episodes, and a Podcasts tab in search (#133).
+- **Custom sources**: import LX Music–style custom source scripts from a file, link or pasted text; they join the built-in sources in one ordered list and are only asked when NetEase refuses a song or offers a trial (#82).
+- **Siri and Shortcuts**: play daily recommendations, liked songs, Personal FM, a playlist by name or a song, and pause, resume, skip or like, by voice or from the Shortcuts app (#194).
+- **iOS**: AutoMix smart transitions, with gapless and beat-matched crossfades and loudness matching, using the same engine as macOS (#222).
+- **macOS**: an opt-in Spatial Audio switch plays through the system player so AirPods Spatial Audio works while AutoMix is off (#179, thanks @Ouyang-Yu).
+- **macOS**: the Song Cache switch is back; with it off, played songs are not kept and temporary files are cleaned up (#158).
+- **Search**: suggestions while you type, and pasting a NetEase share link or share text opens the playlist, album, artist or song directly (#238, #160).
+- **Sharing**: share or copy links for playlists, albums and songs, and kumone:// links open Kumone (#160).
+- **Artist**: an All Songs page next to Popular Songs, sorted by popular or latest (#208).
+- **Settings**: Show Hot Searches (#101), a lyrics font size slider (#187), and on iOS which tabs to show and whether Search is its own tab (#110).
+- **Cloud drive**: songs you uploaded show the lyrics embedded in the file when NetEase has none (#209).
+- **Comments**: open sorted by Hot; in Now Playing a single sort button replaces the segment bar.
+
+### Fixed
+
+- **Playback**: songs no longer fail with “Your network environment is at risk” (-460) (#221, #224, #220, #245, thanks @hoshino-rn).
+- **iOS**: Now Playing can be pulled down from anywhere, including over the lyrics and the large artwork, and a swipe in from the left edge closes it (#215).
+- **macOS**: a stalled audio device no longer freezes the app when playback starts or changes track (#246).
+
+---
+
+### 新增
+
+- **应用**：界面整体用原生 AppKit（macOS）和 UIKit（iOS/iPadOS）重写，macOS 26 / iOS 26 上使用液态玻璃，旧系统保持原来的样式；滚动、页面切换和播放页更流畅（#248）。
+- **播客**：新增「播客」页面，包含订阅的播客、精选和热门播客；播客详情页支持订阅、播放全部、正序/倒序和分页加载节目，搜索也新增「播客」分类（#133）。
+- **自定义音源**：可以从文件、链接或粘贴文本导入洛雪音乐格式的自定义音源脚本，和内置音源在同一个列表里排序；只在网易云拒绝播放或只给试听时才会使用（#82）。
+- **Siri 和快捷指令**：可以用语音或「快捷指令」播放每日推荐、我喜欢的音乐、私人漫游、指定歌单或歌曲，以及暂停、继续、切歌和收藏（#194）。
+- **iOS**：支持 AutoMix 智能过渡，和 macOS 使用同一套引擎，提供无缝衔接、卡拍交叉淡化和响度均衡（#222）。
+- **macOS**：新增「空间音频」开关（默认关闭），AutoMix 关闭时改用系统播放器，AirPods 空间音频可以生效（#179，感谢 @Ouyang-Yu）。
+- **macOS**：恢复「歌曲缓存」开关；关闭后不再保留播放过的歌曲，临时文件会自动清理（#158）。
+- **搜索**：输入时显示联想；粘贴网易云分享链接或分享文字会直接打开对应的歌单、专辑、歌手或歌曲（#238、#160）。
+- **分享**：歌单、专辑和歌曲可以分享或复制链接，kumone:// 链接可以直接打开 Kumone（#160）。
+- **歌手**：「热门单曲」旁新增「全部歌曲」，可按热门或最新排序（#208）。
+- **设置**：新增「显示热搜」（#101）、歌词字号调节（#187），iOS 可以设置显示哪些标签、搜索是否单独占一个标签（#110）。
+- **云盘**：自己上传的歌如果网易云没有歌词，会显示文件里内嵌的歌词（#209）。
+- **评论**：默认按「最热」排序；播放页里改为一个排序按钮，代替原来的切换条。
+
+### 修复
+
+- **播放**：不会再因为「检测到您的网络环境存在风险」(-460) 而无法播放（#221、#224、#220、#245，感谢 @hoshino-rn）。
+- **iOS**：播放页可以从任意位置下拉关闭，包括歌词和大封面区域，也可以从左边缘右滑关闭（#215）。
+- **macOS**：音频设备卡住时，开始播放或切歌不会再让应用卡死（#246）。
+
 ## 0.3.38 - 2026-11-22
 
 ### Added
