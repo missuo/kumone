@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// A page of the service that a link names: what a share link points at and
 /// what a pasted or opened link opens (#160).
@@ -226,21 +227,15 @@ struct MusicLinkResolver {
 /// Stops at the first redirect that names a page, so the page itself is
 /// never downloaded.
 private final class RedirectTracker: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private let lock = NSLock()
-    private var found: MusicLink?
+    private let found = OSAllocatedUnfairLock<MusicLink?>(initialState: nil)
 
-    var link: MusicLink? {
-        lock.lock(); defer { lock.unlock() }
-        return found
-    }
+    var link: MusicLink? { found.withLock { $0 } }
 
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest) async -> URLRequest? {
         guard let url = request.url, let link = MusicLink(url: url) else { return request }
-        lock.lock()
-        found = link
-        lock.unlock()
+        found.withLock { $0 = link }
         return nil
     }
 }
