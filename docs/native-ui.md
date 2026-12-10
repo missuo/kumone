@@ -115,3 +115,30 @@ into `.build/debug/`), then run it as a second instance with
 the account and playback state restore) plus
 `-sync.enabled NO -settings.autoCheckUpdates NO -settings.showDesktopLyrics NO`.
 `screencapture -l <windowid>` or `-R x,y,w,h` grabs it.
+
+## iOS shell (UIKit)
+
+- Entry: `ios/KumoneIOS/KumoneIOSApp.swift` (`AppDelegate` + `SceneDelegate`,
+  declared in `ios/Config/Info.plist`'s scene manifest) creates
+  `KumoneRootViewController` (`Features/KumoneRootViewController+iOS.swift`).
+  The root owns the upstream gate, sheets (Settings, login, updater — always
+  presented from the top of the presentation chain), toasts and the handoff
+  banner, the offline/metered alerts, the appearance override, the scene
+  lifecycle work and the `AppRouter` handlers.
+- iPhone: `IOSPhoneShellController` (system tab bar + bottom accessory on iOS
+  26, floating `GlassTabBarView` + mini player before, with
+  `additionalSafeAreaInsets` so pages clear it). iPad:
+  `IOSSplitShellController` (native `SidebarViewController`, the SwiftUI
+  `PlayerBar`/panels hosted over the detail column for now).
+- Pages push with `UINavigationController.pushDestination(_:)`; inside hosted
+  SwiftUI pages use `DestinationLink(value:)` (not `NavigationLink(value:)`,
+  which needs a SwiftUI `NavigationStack`).
+- Now Playing: `NowPlayingCardController` — a full-screen card presented over
+  everything, pulled down from anywhere (scroll views only when at their top)
+  or swiped in from the left edge.
+- Shared UIKit pieces in `NativeUI/iOS/`: `ArtworkImageView`,
+  `GlassSurfaceView`, `IconButton`, `Haptics`, `ToastOverlayView` /
+  `PassthroughView`, and `UIView+Layout` helpers.
+- Screenshot tour: `TEST_RUNNER_KUMONE_SHOT_DIR=<dir>
+  [TEST_RUNNER_KUMONE_TOUR=tabs,library,settings,push,play,nowplaying,scroll,edge,ipad]
+  xcodebuild test … -only-testing:KumoneIOSUITests/KumoneIOSUITests/testShellTour`.

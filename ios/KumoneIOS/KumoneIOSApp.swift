@@ -1,27 +1,89 @@
-import SwiftUI
 import KumoneIOSFeature
+import UIKit
 
 @main
-struct KumoneIOSApp: App {
-    @UIApplicationDelegateAdaptor(DownloadAppDelegate.self) private var downloadDelegate
-    var body: some Scene {
-        WindowGroup {
-            IOSMainWindow()
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        adoptStaleWindowScenes()
+        return true
+    }
+
+    /// Scene sessions persist across launches with the configuration they
+    /// were created with. A window restored from the earlier SwiftUI app
+    /// reconnects to SwiftUI's own scene delegate, which — with no SwiftUI
+    /// `App` left — shows a black window. Hand such scenes to our delegate.
+    private func adoptStaleWindowScenes() {
+        NotificationCenter.default.addObserver(forName: UIScene.willConnectNotification, object: nil,
+                                               queue: nil) { notification in
+            MainActor.assumeIsolated {
+                guard let scene = notification.object as? UIWindowScene,
+                      scene.session.role == .windowApplication,
+                      !(scene.delegate is SceneDelegate) else { return }
+                let delegate = SceneDelegate()
+                scene.delegate = delegate
+                delegate.connect(scene)
+            }
         }
     }
-}
 
-final class DownloadAppDelegate: NSObject, UIApplicationDelegate {
+    /// New sessions: the app window gets `SceneDelegate`; CarPlay (when the
+    /// CarPlay build declares it) resolves from the manifest by name.
+    func application(_ application: UIApplication,
+                     configurationForConnecting connectingSceneSession: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if connectingSceneSession.role == .windowApplication {
+            let configuration = UISceneConfiguration(name: "Default", sessionRole: connectingSceneSession.role)
+            configuration.delegateClass = SceneDelegate.self
+            return configuration
+        }
+        return UISceneConfiguration(name: "CarPlay", sessionRole: connectingSceneSession.role)
+    }
+
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
         OfflineDownloadEvents.handleBackgroundSession(identifier: identifier, completion: completionHandler)
     }
 }
 
+/// The app window. Declared in Info.plist's `UIApplicationSceneManifest`
+/// (`UIWindowSceneSessionRoleApplication`); all UI lives in KumoneCore.
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    private var root: KumoneRootViewController?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
+               options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        connect(windowScene)
+    }
+
+    func connect(_ windowScene: UIWindowScene) {
+        guard window == nil else { return }
+        let window = UIWindow(windowScene: windowScene)
+        let root = KumoneRootViewController()
+        window.rootViewController = root
+        self.window = window
+        self.root = root
+        window.makeKeyAndVisible()
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        root?.sceneDidBecomeActive()
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        root?.sceneWillResignActive()
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        root?.sceneDidEnterBackground()
+    }
+}
+
 // MARK: - CarPlay
 
 import CarPlay
-import UIKit
 
 /// CarPlay template scene delegate — instantiated automatically by UIApplicationSceneManifest in Info.plist.
 /// It just forwards the connect/disconnect callbacks into `CarPlayConnector` inside KumoneCore;

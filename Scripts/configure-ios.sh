@@ -56,14 +56,17 @@ generate_carplay_overlay() {
   # --- Info.plist: base + UISupportsCarPlay + the CarPlay template scene ---
   cp "$BASE_INFOPLIST" "$CARPLAY_INFOPLIST"
 
-  # CarPlaySceneDelegate lives in the app target, so the delegate class name must be
-  # module-qualified; $(PRODUCT_MODULE_NAME) is expanded by the Info.plist preprocessor
-  # at build time.
+  # The base plist already declares the scene manifest with the app's window scene;
+  # CarPlay adds its template scene next to it. CarPlaySceneDelegate lives in the app
+  # target, so the delegate class name must be module-qualified; $(PRODUCT_MODULE_NAME)
+  # is expanded by the Info.plist preprocessor at build time.
+  if ! "$PLISTBUDDY" -c "Print :UIApplicationSceneManifest:UISceneConfigurations" "$CARPLAY_INFOPLIST" >/dev/null 2>&1; then
+    echo "error: $BASE_INFOPLIST has no UIApplicationSceneManifest to add the CarPlay scene to" >&2
+    exit 1
+  fi
   "$PLISTBUDDY" \
     -c "Add :UISupportsCarPlay bool true" \
-    -c "Add :UIApplicationSceneManifest dict" \
-    -c "Add :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes bool true" \
-    -c "Add :UIApplicationSceneManifest:UISceneConfigurations dict" \
+    -c "Set :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes true" \
     -c "Add :UIApplicationSceneManifest:UISceneConfigurations:CPTemplateApplicationSceneSessionRoleApplication array" \
     -c "Add :UIApplicationSceneManifest:UISceneConfigurations:CPTemplateApplicationSceneSessionRoleApplication:0 dict" \
     -c "Add :UIApplicationSceneManifest:UISceneConfigurations:CPTemplateApplicationSceneSessionRoleApplication:0:UISceneConfigurationName string CarPlay" \
