@@ -28,7 +28,7 @@
 // check circle, clicks toggle, ⌘A selects all; read `selectedTrackIDs` /
 // `onSelectionChange`. Options: `removableFromPlaylistID` + `onRemoved`
 // (从歌单中删除), `onRecommendationReplaced` (不感兴趣), `rowInset`,
-// `bottomClearance`. Call `headerDidChange()` / `footerDidChange()` after the
+// `bottomClearance`, `onNearEnd` (paging). Call `headerDidChange()` / `footerDidChange()` after the
 // chrome's content changes height. Playback, likes and download state are
 // observed here and only touch the affected visible rows.
 import AppKit
@@ -61,6 +61,10 @@ final class TrackListController: NSViewController {
     var bottomClearance: CGFloat = Theme.Layout.playerChromeClearance + Theme.Layout.scrollBreathingMargin {
         didSet { footerDidChange() }
     }
+    /// Called once when the user scrolls within ~10 rows of the end (paged
+    /// lists: search results, artist songs); re-armed by the next `setTracks`.
+    var onNearEnd: (() -> Void)?
+    private var nearEndFired = false
     /// Rows ignore clicks (e.g. while a removal runs).
     var isInteractionEnabled = true { didSet { table.isInteractionEnabled = isInteractionEnabled } }
 
@@ -161,7 +165,10 @@ final class TrackListController: NSViewController {
 
         configureDataSource()
         NotificationCenter.default.publisher(for: NSView.boundsDidChangeNotification, object: scrollView.contentView)
-            .sinkOnMain { [weak self] _ in self?.table.refreshHoverFromMouse() }
+            .sinkOnMain { [weak self] _ in
+                self?.table.refreshHoverFromMouse()
+                self?.checkNearEnd()
+            }
             .store(in: &bag)
         observe()
         apply(animated: false)
@@ -174,6 +181,7 @@ final class TrackListController: NSViewController {
     func setTracks(_ tracks: [Track], queue: [Track]? = nil, animated: Bool = false) {
         self.tracks = tracks
         self.queue = queue
+        nearEndFired = false
         if isSelecting {
             let ids = Set(tracks.map(\.id))
             let kept = selectedIDs.intersection(ids)
@@ -210,6 +218,14 @@ final class TrackListController: NSViewController {
         noteHeight(of: .footer)
     }
 
+    private func checkNearEnd() {
+        guard let onNearEnd, !nearEndFired, !tracks.isEmpty else { return }
+        let remaining = table.bounds.height - scrollView.contentView.bounds.maxY
+        guard remaining < footerHeight + 10 * (style.desktopRowHeight + 1) else { return }
+        nearEndFired = true
+        onNearEnd()
+    }
+
     func scrollToTop() {
         scrollView.contentView.scroll(to: .zero)
         scrollView.reflectScrolledClipView(scrollView.contentView)
@@ -240,7 +256,10 @@ final class TrackListController: NSViewController {
             }
         }
         dataSource.rowViewProvider = { [weak self] table, row, _ in
-            let rowView = table.rowView(atRow: row, makeIfNecessary: false) as? TrackTableRowView ?? TrackTableRowView()
+            let rowView = table.makeView(withIdentifier: TrackTableRowView.reuseIdentifier, owner: nil) as? TrackTableRowView
+                ?? TrackTableRowView()
+            rowView.identifier = TrackTableRowView.reuseIdentifier
+            rowView.isHovering = false
             rowView.inset = self?.rowInset ?? 14
             rowView.isSelectingMode = self?.isSelecting ?? false
             return rowView
@@ -498,6 +517,34 @@ final class TrackListController: NSViewController {
     fileprivate func isTrackRow(_ row: Int) -> Bool { track(atRow: row) != nil }
 }
 
+#if DEBUG
+extension TrackListController {
+    /// `MacShellDebugHooks`: drive the list without clicks.
+    func debugRun(_ args: [String]) {
+        let row = args.count > 1 ? Int(args[1]) ?? 1 : 1
+        switch args.first {
+        case "select":
+            isSelecting.toggle()
+            if isSelecting { setSelectedTrackIDs(Set(tracks.prefix(3).map(\.id))) }
+        case "menu":
+            let tracks = menuTracks(forClickedRow: row)
+            let menu = NSMenu(trackEntries: TrackMenuBuilder.entries(for: tracks, context: menuContext(anchorRow: row)))
+            print("MENU row \(row): " + menu.items.map { $0.isSeparatorItem ? "—" : $0.title }.joined(separator: " | "))
+            fflush(stdout)
+        case "play":
+            if let track = track(atRow: row) { play(track) }
+        case "hover":
+            setHoveredRow(row)
+        case "add":
+            if let track = track(atRow: row) { presentAddToPlaylist([track]) }
+        case "rows":
+            table.selectRowIndexes(IndexSet(integersIn: row..<(row + 3)), byExtendingSelection: false)
+        default: break
+        }
+    }
+}
+#endif
+
 // MARK: - Delegates
 
 extension TrackListController: NSTableViewDelegate, NSMenuDelegate, TrackRowViewDelegate {
@@ -681,6 +728,7 @@ private final class TrackTableView: NSTableView {
 /// continuous 8pt rounded rect `rowInset` in from the table's edges, the
 /// row's 1pt gap left clear.
 final class TrackTableRowView: NSTableRowView {
+    static let reuseIdentifier = NSUserInterfaceItemIdentifier("TrackTableRowView")
     var inset: CGFloat = 14 { didSet { if inset != oldValue { needsDisplay = true } } }
     var isHovering = false { didSet { if isHovering != oldValue { needsDisplay = true } } }
     var isSelectingMode = false { didSet { if isSelectingMode != oldValue { needsDisplay = true } } }

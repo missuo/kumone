@@ -64,6 +64,7 @@ final class TrackRowView: NSTableCellView {
             label.translatesAutoresizingMaskIntoConstraints = true
         }
         indexLabel.alignment = .center
+        indexLabel.lineBreakMode = .byClipping
         durationLabel.alignment = .right
         checkView.imageScaling = .scaleNone
         albumLabel.font = NativeTheme.font(12)
@@ -235,7 +236,9 @@ final class TrackRowView: NSTableCellView {
         }
         // Leading 28pt slot: number, bars or the hover play button.
         let slot = NSRect(x: x, y: 0, width: 28, height: height)
-        indexLabel.frame = centered(indexLabel, in: slot)
+        // Four-digit numbers (long lists) overflow the 28pt slot symmetrically
+        // into the gaps around it rather than truncating.
+        indexLabel.frame = centered(indexLabel, in: slot.insetBy(dx: -8, dy: 0))
         bars.frame = NSRect(x: slot.midX - SpectrumBarsView.width / 2, y: midY - SpectrumBarsView.maxHeight / 2,
                             width: SpectrumBarsView.width, height: SpectrumBarsView.maxHeight)
         playButton.frame = NSRect(x: slot.midX - 11, y: midY - 11, width: 22, height: 22)
@@ -253,7 +256,7 @@ final class TrackRowView: NSTableCellView {
         downloadControl.frame = NSRect(x: right - 24, y: midY - 12, width: 24, height: 24)
         right -= 24 + 12
         if !trailingLabel.isHidden {
-            let width = ceil(trailingLabel.intrinsicContentSize.width)
+            let width = textWidth(trailingLabel)
             trailingLabel.frame = NSRect(x: right - width, y: midY - 7, width: width, height: 15)
             right -= width + 12
         }
@@ -279,12 +282,12 @@ final class TrackRowView: NSTableCellView {
         var badgeWidth: CGFloat = 0
         if !vipBadge.isHidden { badgeWidth = vipBadge.intrinsicContentSize.width + 6 }
         let textSpace = max(0, stackWidth - badgeWidth)
-        let titleWidth = min(ceil(titleLabel.intrinsicContentSize.width), textSpace)
+        let titleWidth = min(textWidth(titleLabel), textSpace)
         titleLabel.frame = NSRect(x: x, y: top, width: titleWidth, height: titleHeight)
         var cursor = x + titleWidth
         if !subtitleLabel.isHidden {
             let remaining = textSpace - titleWidth - 6
-            let width = min(ceil(subtitleLabel.intrinsicContentSize.width), max(0, remaining))
+            let width = min(textWidth(subtitleLabel), max(0, remaining))
             subtitleLabel.frame = NSRect(x: cursor + 6, y: top + 1, width: width, height: titleHeight - 1)
             subtitleLabel.alphaValue = width < 16 ? 0 : 1
             if width >= 16 { cursor += 6 + width }
@@ -295,6 +298,13 @@ final class TrackRowView: NSTableCellView {
                                     height: size.height)
         }
         artistsLabel.frame = NSRect(x: x, y: top + titleHeight + 2, width: stackWidth, height: artistHeight)
+    }
+
+    /// The single-line width a label's text needs (NSTextField's intrinsic
+    /// width follows its current frame for truncating labels).
+    private func textWidth(_ label: NSTextField) -> CGFloat {
+        let font = label.font ?? .systemFont(ofSize: 13)
+        return ceil((label.stringValue as NSString).size(withAttributes: [.font: font]).width) + 4
     }
 
     private func centered(_ label: NSTextField, in rect: NSRect) -> NSRect {
