@@ -6,8 +6,8 @@ import Combine
 /// macOS window never gets narrower than its 720pt compact breakpoint):
 /// an artwork-tinted backdrop; on the left the cover (or the vinyl stage),
 /// title and artist / album links, the scrubber and the transport; on the
-/// right the synced lyrics or the song's comments (歌词 | 评论), with the
-/// queue and lyrics-size buttons (#187). The collapse chevron sits level with
+/// right the synced lyrics or the song's comments (歌词 | 评论) — nothing
+/// else, so the lyrics stay immersive. The collapse chevron sits level with
 /// the window buttons (#128); Esc closes.
 ///
 /// Everything that moves per frame (lyrics wipe, scrubber, vinyl) lives on
@@ -32,8 +32,6 @@ final class NowPlayingViewController: NSViewController {
     private let rightColumn = FlippedView()
     private let lyrics = LyricsListView(metrics: .nowPlaying)
     private let columnSwitch = RegularColumnSwitchView()
-    private let queueButton = NowPlayingCircleButton(symbol: "list.bullet", size: 13, diameter: 32)
-    private let sizeButton = NowPlayingCircleButton(symbol: "textformat.size", size: 13, diameter: 32)
     private let loadingIndicator = NSProgressIndicator()
     private let instrumentalView = InstrumentalView()
     private let noLyricsLabel = NSTextField.label(String(localized: "暂无歌词"), font: .systemFont(ofSize: 15),
@@ -47,7 +45,6 @@ final class NowPlayingViewController: NSViewController {
     private var columnPage: RegularColumnPage = .lyrics
     private var track: Track?
     private var feedLyrics: ParsedLyrics?
-    private var queuePopover: NSPopover?
     private var bag = CancellableBag()
 
     private var player: PlayerService { .shared }
@@ -68,7 +65,7 @@ final class NowPlayingViewController: NSViewController {
             root.addSubview(subview)
         }
         titleLabel.alignment = .center
-        for subview in [lyrics, instrumentalView, noLyricsLabel, loadingIndicator, columnSwitch, queueButton, sizeButton]
+        for subview in [lyrics, instrumentalView, noLyricsLabel, loadingIndicator, columnSwitch]
             as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = true
             rightColumn.addSubview(subview)
@@ -89,14 +86,6 @@ final class NowPlayingViewController: NSViewController {
         links.onOpenDestination = { [weak self] destination in self?.onOpenDestination?(destination) }
         columnSwitch.onChange = { [weak self] page in self?.setColumnPage(page) }
 
-        queueButton.toolTip = String(localized: "播放队列")
-        queueButton.setAccessibilityLabel(String(localized: "播放队列"))
-        queueButton.hoverHighlight = 1
-        queueButton.onPress = { [weak self] in self?.toggleQueue() }
-        sizeButton.toolTip = String(localized: "歌词字号")
-        sizeButton.setAccessibilityLabel(String(localized: "歌词字号"))
-        sizeButton.hoverHighlight = 1
-        sizeButton.onPress = { [weak self] in self?.showSizeMenu() }
 
         transport.configure()
         observe()
@@ -105,10 +94,6 @@ final class NowPlayingViewController: NSViewController {
         #endif
     }
 
-    override func viewWillDisappear() {
-        super.viewWillDisappear()
-        queuePopover?.performClose(nil)
-    }
 
     private func close() {
         player.showNowPlaying = false
@@ -144,10 +129,7 @@ final class NowPlayingViewController: NSViewController {
             .sinkOnMain { [weak self] ids in self?.transport.applyLiked(ids) }
             .store(in: &bag)
         player.$isFMMode
-            .sinkDistinctOnMain { [weak self] fm in
-                self?.transport.isFM = fm
-                self?.queueButton.isEnabled = !fm
-            }
+            .sinkDistinctOnMain { [weak self] fm in self?.transport.isFM = fm }
             .store(in: &bag)
         player.$queueOrder
             .sinkDistinctOnMain { [weak self] order in self?.transport.apply(order: order) }
@@ -292,7 +274,6 @@ final class NowPlayingViewController: NSViewController {
         let showsSwitch = commentsTrack != nil
         columnSwitch.isHidden = !showsSwitch
         columnSwitch.selection = columnPage
-        sizeButton.isHidden = content != .lyrics
 
         if content == .comments, let track = commentsTrack {
             if commentsHost == nil || commentsTrackID != track.id {
@@ -343,43 +324,6 @@ final class NowPlayingViewController: NSViewController {
         fade.duration = 0.2
         fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         view.layer?.add(fade, forKey: "fadeIn")
-    }
-
-    // MARK: Queue and lyrics size (#187)
-
-    private func toggleQueue() {
-        if let queuePopover, queuePopover.isShown {
-            queuePopover.performClose(nil)
-            return
-        }
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.appearance = NSAppearance(named: .darkAqua)
-        popover.contentViewController = QueuePanelViewController(style: .popover)
-        popover.show(relativeTo: queueButton.bounds, of: queueButton, preferredEdge: .maxY)
-        queuePopover = popover
-    }
-
-    private func showSizeMenu() {
-        let menu = NSMenu()
-        let scale = settings.lyricsFontScale
-        let range = SettingsManager.lyricsFontScaleRange
-        let larger = ClosureMenuItem(title: String(localized: "放大歌词")) { [weak self] in self?.stepFontScale(1) }
-        larger.isEnabled = scale < range.upperBound - 0.001
-        let smaller = ClosureMenuItem(title: String(localized: "缩小歌词")) { [weak self] in self?.stepFontScale(-1) }
-        smaller.isEnabled = scale > range.lowerBound + 0.001
-        let reset = ClosureMenuItem(title: String(localized: "恢复默认字号")) {
-            SettingsManager.shared.lyricsFontScale = 1
-        }
-        reset.isEnabled = abs(scale - 1) > 0.001
-        menu.autoenablesItems = false
-        [larger, smaller, .separator(), reset].forEach(menu.addItem)
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sizeButton.bounds.height + 4), in: sizeButton)
-    }
-
-    private func stepFontScale(_ direction: Double) {
-        let next = (settings.lyricsFontScale + 0.1 * direction) * 10
-        settings.lyricsFontScale = SettingsManager.normalizedLyricsFontScale(next.rounded() / 10)
     }
 
     // MARK: Layout
@@ -456,8 +400,7 @@ final class NowPlayingViewController: NSViewController {
         let bounds = rightColumn.bounds
         // The lyrics start under the 歌词 | 评论 bar, so no line ever runs
         // beneath the switch or the buttons beside it.
-        let barBottom = columnSwitch.isHidden && sizeButton.isHidden && queueButton.isHidden
-            ? 0 : columnSwitch.intrinsicContentSize.height + 12
+        let barBottom = columnSwitch.isHidden ? 0 : columnSwitch.intrinsicContentSize.height + 12
         lyrics.frame = NSRect(x: 0, y: barBottom, width: bounds.width, height: max(0, bounds.height - barBottom))
         instrumentalView.frame = bounds
         let labelHeight = noLyricsLabel.textSize.height
@@ -467,12 +410,6 @@ final class NowPlayingViewController: NSViewController {
         commentsHost?.view.frame = NSRect(x: 8, y: 52, width: max(0, bounds.width - 16), height: max(0, bounds.height - 52))
         let switchSize = columnSwitch.intrinsicContentSize
         columnSwitch.frame = NSRect(x: 24, y: 0, width: switchSize.width, height: switchSize.height)
-        let barHeight = switchSize.height
-        var x = bounds.width - 24 - 32
-        for button in [queueButton, sizeButton] where !button.isHidden {
-            button.frame = NSRect(x: x, y: ((barHeight - 32) / 2).rounded(), width: 32, height: 32)
-            x -= 32 + 8
-        }
     }
 
     // MARK: Debug
@@ -482,7 +419,6 @@ final class NowPlayingViewController: NSViewController {
         "content=\(rightContent) lyrics[\(lyrics.debugState)] vinyl=\(turntable != nil) title='\(titleLabel.stringValue)' \(titleLabel.frame) text=\(titleLabel.textSize)"
     }
 
-    func debugShowQueue() { toggleQueue() }
     func debugSelectColumn(_ page: RegularColumnPage) {
         columnSwitch.selection = page
         setColumnPage(page)
@@ -849,8 +785,6 @@ enum NowPlayingDebugHooks {
             settings.nowPlayingMode = arguments.last == "vinyl" ? .vinyl : .classic
         case "column":
             page?.debugSelectColumn(arguments.last == "comments" ? .comments : .lyrics)
-        case "queue":
-            page?.debugShowQueue()
         case "scale":
             if let value = arguments.dropFirst().first.flatMap(Double.init) { settings.lyricsFontScale = value }
         case "play":

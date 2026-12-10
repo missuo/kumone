@@ -31,7 +31,11 @@ final class GlassBackgroundView: NSView {
         if #available(macOS 26.0, *), !Self.forcesMaterialFallback {
             let glass = NSGlassEffectView()
             glass.contentView = contentView
+            // `effectIsInteractive` is new in the macOS 27 SDK (Swift 6.4);
+            // CI's Xcode 26 doesn't know it.
+            #if compiler(>=6.4)
             if #available(macOS 27.0, *) { glass.effectIsInteractive = interactive }
+            #endif
             effectView = glass
         } else {
             let visual = NSVisualEffectView()
