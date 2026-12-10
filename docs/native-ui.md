@@ -140,3 +140,19 @@ into `.build/debug/`), then run it as a second instance with
 the account and playback state restore) plus
 `-sync.enabled NO -settings.autoCheckUpdates NO -settings.showDesktopLyrics NO`.
 `screencapture -l <windowid>` or `-R x,y,w,h` grabs it.
+
+### Worktrees and the iOS build
+
+`ios/KumoneIOSPackage` refers to the root package by its folder name
+(`kumone`), so an iOS build only resolves from a checkout whose directory is
+literally named `kumone`. Put extra worktrees at `…/<name>/kumone`
+(e.g. `/Users/vincent/Projects/wt/home/kumone`).
+
+### Screen-locked verification (macOS)
+
+DEBUG builds launched with `KUMONE_DEBUG_HOOKS=1` accept distributed
+notifications (`MacShellDebugHooks`) to switch pages, open Now Playing and
+panels, change appearance, snapshot windows to PNG and hit-test points —
+usable when the screen is locked and `screencapture` returns nothing.
+`KUMONE_DEBUG_MATERIALS=1` swaps Liquid Glass for the older material so
+in-app snapshots show content.
