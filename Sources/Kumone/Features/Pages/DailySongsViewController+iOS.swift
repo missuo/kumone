@@ -25,12 +25,20 @@ final class DailySongsViewController: UIViewController {
         embed(list)
         list.setHeader(headerSlot)
         model.onChange = { [weak self] in self?.render() }
+        AccountStore.shared.$profile.map { $0 != nil }.removeDuplicates().dropFirst()
+            .sinkOnMain { [weak self] signedIn in
+                guard signedIn else { return }
+                DispatchQueue.main.async { self?.model.load() }
+            }
+            .store(in: &accountBag)
         render()
         model.loadIfNeeded()
     }
 
+    private var accountBag = CancellableBag()
+
     private enum State: Hashable {
-        case loading, error(String), empty, list(playable: Bool)
+        case loading, signIn, error(String), empty, list(playable: Bool)
     }
 
     private func render() {
@@ -41,6 +49,7 @@ final class DailySongsViewController: UIViewController {
         }
         let state: State
         if model.isLoading { state = .loading }
+        else if model.errorMessage != nil, !AccountStore.shared.isLoggedIn { state = .signIn }
         else if let message = model.errorMessage { state = .error(message) }
         else if model.tracks.isEmpty { state = .empty }
         else { state = .list(playable: !model.tracks.isEmpty) }
@@ -57,6 +66,15 @@ final class DailySongsViewController: UIViewController {
             spinner.startAnimating()
             spinner.heightAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
             stack.addArrangedSubview(spinner)
+        case .signIn:
+            // A sign-in requirement, not a failure: the FM page's login prompt.
+            let prompt = StateMessageView(.prompt(
+                symbol: "calendar.circle", symbolSize: 52, title: String(localized: "登录后才能查看每日推荐"),
+                subtitle: String(localized: "根据你的口味生成"), button: String(localized: "登录")) {
+                AppRouter.shared.openLogin()
+            })
+            prompt.heightAnchor.constraint(equalToConstant: 300).isActive = true
+            stack.addArrangedSubview(prompt)
         case .error(let message):
             stack.addArrangedSubview(PageStateView.error(message) { [weak self] in self?.model.load() })
         case .empty:

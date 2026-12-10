@@ -281,7 +281,9 @@ final class MainShellViewController: NSViewController {
                 likedSongsRootID = playlist.id
                 return PlaylistDetailViewController(playlistID: playlist.id, isLikedList: true)
             }
-            return LoginPromptViewController()
+            let prompt = LoginPromptViewController()
+            prompt.title = String(localized: "我喜欢的音乐")
+            return prompt
         case .daily: return DailySongsViewController()
         case .recents: return RecentsViewController()
         case .collections: return CollectionsViewController()

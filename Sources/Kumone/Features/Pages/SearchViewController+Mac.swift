@@ -15,7 +15,7 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate, St
 
     private enum Item: Hashable {
         case tabs
-        case song(Int)
+        case songs
         case artist(Int)
         case album(Int)
         case playlist(Int)
@@ -42,7 +42,8 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate, St
     private let collectionView = NSCollectionView()
     private var dataSource: NSCollectionViewDiffableDataSource<Section, Item>!
     private var sections: [Section] = []
-    private var songsByID: [Int: Track] = [:]
+    /// The songs the 综合 tab shows (its first six results).
+    private var shownSongs: [Track] = []
     private var artistsByID: [Int: ArtistSummary] = [:]
     private var albumsByID: [Int: AlbumSummary] = [:]
     private var playlistsByID: [Int: PlaylistSummary] = [:]
@@ -72,7 +73,7 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate, St
         collectionView.backgroundColors = [.clear]
         collectionView.isSelectable = false
         collectionView.delegate = self
-        collectionView.register(SearchTrackRowItem.self, forItemWithIdentifier: SearchTrackRowItem.identifier)
+        collectionView.register(SearchSongsItem.self, forItemWithIdentifier: SearchSongsItem.identifier)
         collectionView.register(CoverCardItem.self, forItemWithIdentifier: CoverCardItem.identifier)
         collectionView.register(CenteredCoverCardItem.self, forItemWithIdentifier: CenteredCoverCardItem.identifier)
         collectionView.register(ArtistCardItem.self, forItemWithIdentifier: ArtistCardItem.identifier)
@@ -119,9 +120,6 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate, St
                     if show { Task { await HotSearchStore.shared.loadIfNeeded() } }
                 }
             }
-            .store(in: &bag)
-        AccountStore.shared.$profile.map { $0 != nil }.removeDuplicates().dropFirst()
-            .sinkOnMain { [weak self] _ in DispatchQueue.main.async { self?.reconfigureSongs() } }
             .store(in: &bag)
         applySnapshot()
         if hasQuery {
@@ -190,16 +188,9 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate, St
             let cell = collectionView.makeItem(withIdentifier: SearchTabsItem.identifier, for: indexPath) as? SearchTabsItem
             cell?.configure(selected: model.tab) { [weak self] tab in self?.model.tab = tab }
             return cell
-        case .song(let id):
-            let cell = collectionView.makeItem(withIdentifier: SearchTrackRowItem.identifier,
-                                               for: indexPath) as? SearchTrackRowItem
-            if let track = songsByID[id], let cell {
-                let index = (model.songs.firstIndex(where: { $0.id == id }) ?? indexPath.item) + 1
-                let playability = model.playability(of: track)
-                cell.configure(track: track, index: index, playable: playability == .playable)
-                (cell.view as? SearchTrackRowView)?.setReason(playability.reason)
-                cell.onPlay = { [weak self] track in self?.model.play(track) }
-            }
+        case .songs:
+            let cell = collectionView.makeItem(withIdentifier: SearchSongsItem.identifier, for: indexPath) as? SearchSongsItem
+            cell?.configure(songs: shownSongs, queue: model.songs)
             return cell
         case .artist(let id):
             let cell = collectionView.makeItem(withIdentifier: ArtistCardItem.identifier, for: indexPath) as? ArtistCardItem
@@ -334,7 +325,6 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate, St
         }
         var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
         let tab = model.tab
-        songsByID = Dictionary(model.songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         artistsByID = Dictionary(model.artists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         albumsByID = Dictionary(model.albums.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         playlistsByID = Dictionary(model.playlists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -354,10 +344,10 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate, St
             } else {
                 switch tab {
                 case .all:
-                    let songs = unique(Array(model.songs.prefix(6)), id: \.id).map(Item.song)
-                    if !songs.isEmpty {
+                    shownSongs = Array(model.songs.prefix(6))
+                    if !shownSongs.isEmpty {
                         snapshot.appendSections([.songs])
-                        snapshot.appendItems(songs, toSection: .songs)
+                        snapshot.appendItems([.songs], toSection: .songs)
                     }
                     let artists = unique(Array(model.artists.prefix(8)), id: \.id).map(Item.artist)
                     if !artists.isEmpty {
@@ -425,18 +415,11 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate, St
             if case .history = $0 { return true }
             if case .tabs = $0 { return true }
             if case .hot = $0 { return true }
+            if case .songs = $0 { return true }
             return false
         })
         dataSource.apply(snapshot, animatingDifferences: false)
         if sectionsChanged { collectionView.collectionViewLayout?.invalidateLayout() }
-    }
-
-    private func reconfigureSongs() {
-        var snapshot = dataSource.snapshot()
-        let songs = snapshot.itemIdentifiers.filter { if case .song = $0 { return true } else { return false } }
-        guard !songs.isEmpty else { return }
-        snapshot.reloadItems(songs)
-        dataSource.apply(snapshot, animatingDifferences: false)
     }
 
     // MARK: Layout
@@ -472,16 +455,10 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate, St
         case .tabs:
             return fullWidth(height: 24, insets: .init(top: 12, leading: Layout.inset, bottom: 0, trailing: Layout.inset))
         case .songs:
-            let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(1),
-                                                                heightDimension: .absolute(SearchTrackRowItem.height)))
-            let group = NSCollectionLayoutGroup.vertical(layoutSize: .init(
-                widthDimension: .fractionalWidth(1), heightDimension: .absolute(SearchTrackRowItem.height)),
-                subitems: [item])
-            let section = NSCollectionLayoutSection(group: group)
-            section.interGroupSpacing = 1
-            section.contentInsets = .init(top: tab == .all ? 10 : 0, leading: Layout.rowInset, bottom: 0,
-                                          trailing: Layout.rowInset)
-            if tab == .all { section.boundarySupplementaryItems = [header(extraInset: 10)] }
+            // One embedded song list; its rows keep the list's own inset.
+            let section = fullWidth(height: SearchSongsItem.height(rows: shownSongs.count),
+                                    insets: .init(top: 10, leading: 0, bottom: 0, trailing: 0))
+            section.boundarySupplementaryItems = [header(extraInset: Layout.inset)]
             return section
         case .artists:
             return tab == .all

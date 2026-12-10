@@ -40,9 +40,17 @@ final class DailySongsViewController: NSViewController {
         banner.playAll.onPress = { [weak self] in self?.model.playAll() }
         list.setHeader(headerStack, insets: NSEdgeInsets(top: 16, left: 0, bottom: 20, right: 0))
         model.onChange = { [weak self] in PageTransition.whenIdle(self) { self?.refresh() } }
+        // Signing in (from the prompt below) loads the songs.
+        AccountStore.shared.$profile.map { $0 != nil }.removeDuplicates().dropFirst()
+            .sinkOnMain { [weak self] signedIn in
+                guard signedIn else { return }
+                DispatchQueue.main.async { self?.model.load() }
+            }
+            .store(in: &bag)
         refresh()
         model.loadIfNeeded()
     }
+    private var bag = CancellableBag()
 
     private func refresh() {
         banner.coverURL = model.tracks.first?.album.picUrl?.resizedImageURL(1024)
@@ -53,7 +61,9 @@ final class DailySongsViewController: NSViewController {
             list.setTracks(displayed)
         }
         let key: String
+        let signedOut = !AccountStore.shared.isLoggedIn
         if model.isLoading { key = "loading" }
+        else if model.errorMessage != nil, signedOut { key = "signin" }
         else if let error = model.errorMessage { key = "error:\(error)" }
         else if model.tracks.isEmpty { key = "empty" }
         else { key = "list" }
@@ -65,6 +75,16 @@ final class DailySongsViewController: NSViewController {
         var views: [NSView] = [bannerBox]
         if model.isLoading {
             views.append(SpinnerRow(verticalPadding: 140, large: true))
+        } else if model.errorMessage != nil, signedOut {
+            // A sign-in requirement, not a failure: the login prompt the FM
+            // and liked pages show.
+            let prompt = StateMessageView(.prompt(
+                symbol: "calendar.circle", symbolSize: 52, title: String(localized: "登录后才能查看每日推荐"),
+                subtitle: String(localized: "根据你的口味生成"), button: String(localized: "登录")) {
+                AppRouter.shared.openLogin()
+            })
+            prompt.heightAnchor.constraint(equalToConstant: 300).isActive = true
+            views.append(prompt)
         } else if let error = model.errorMessage {
             views.append(PageStateView.error(error, minHeight: 300) { [weak self] in self?.model.load() })
         } else if model.tracks.isEmpty {

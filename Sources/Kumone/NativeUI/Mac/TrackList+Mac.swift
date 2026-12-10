@@ -103,7 +103,17 @@ final class TrackListController: NSViewController {
     private(set) var tracks: [Track] = []
     private var queue: [Track]?
     private var rowTrackIndex: [TrackListRowID: Int] = [:]
-    let scrollView = NSScrollView()
+    let scrollView = TrackListScrollView()
+    /// The list sits inside another scroll view (search 综合's few songs):
+    /// it never scrolls itself and passes the wheel on, and adds no
+    /// player-chrome clearance.
+    var isEmbedded = false {
+        didSet {
+            scrollView.forwardsScrollWheel = isEmbedded
+            scrollView.hasVerticalScroller = !isEmbedded
+            if isEmbedded { bottomClearance = 0 }
+        }
+    }
     private let table = TrackTableView()
     private var dataSource: TrackTableDataSource!
     private let headerCell = ChromeCell()
@@ -642,6 +652,15 @@ private final class TrackListRootView: NSView {
     override func layout() {
         super.layout()
         onLayout?()
+    }
+}
+
+/// The list's scroll view; an embedded list hands the wheel to the page.
+final class TrackListScrollView: NSScrollView {
+    var forwardsScrollWheel = false
+
+    override func scrollWheel(with event: NSEvent) {
+        if forwardsScrollWheel { nextResponder?.scrollWheel(with: event) } else { super.scrollWheel(with: event) }
     }
 }
 
