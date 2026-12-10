@@ -38,9 +38,13 @@ actor CustomSourceRuntime {
     private var entries: [String: Entry] = [:]
     private var cooldowns: [String: Cooldown] = [:]
     private var unresponsive: [String: String] = [:]
-    /// The log of a script that was stopped because it failed to start or
-    /// stopped responding, so the diagnostics still explain why (#82).
-    private var lastLogs: [String: [CustomSourceScript.LogEntry]] = [:]
+    /// The console and error log of a script that was dropped — failed to
+    /// start or was abandoned — kept so the settings page's 诊断日志 can still
+    /// say *why*. The host (and its log with it) is let go of the moment it
+    /// fails, which is exactly when somebody opens the page to find out.
+    /// Replaced by the next failure, shadowed by a script that runs again,
+    /// cleared by `evict`.
+    private var retainedLogs: [String: [CustomSourceScript.LogEntry]] = [:]
 
     init(
         configuration: CustomSourceScript.Configuration = .standard,
@@ -74,7 +78,7 @@ actor CustomSourceRuntime {
         } catch {
             if entries[record.id]?.host === host {
                 entries[record.id] = nil
-                lastLogs[record.id] = host.diagnostics
+                retainLog(of: host, id: record.id, failure: error)
                 host.shutdown()
                 if case CustomSourceError.scriptUnresponsive = error {
                     unresponsive[record.id] = record.contentHash
@@ -106,13 +110,13 @@ actor CustomSourceRuntime {
         } catch is CancellationError {
             throw CancellationError()
         } catch CustomSourceError.scriptUnresponsive {
+            let error = CustomSourceError.scriptUnresponsive
             if entries[record.id]?.host === host {
                 entries[record.id] = nil
                 unresponsive[record.id] = record.contentHash
-                lastLogs[record.id] = host.diagnostics
+                retainLog(of: host, id: record.id, failure: error)
                 host.shutdown()
             }
-            let error = CustomSourceError.scriptUnresponsive
             eventHandler?(.requestFailed(id: record.id, message: error.localizedDescription))
             throw error
         } catch {
@@ -121,10 +125,10 @@ actor CustomSourceRuntime {
         }
     }
 
-    /// Console and error output of the running script — or of the last run
-    /// that failed to start or stopped responding.
+    /// Console and error output of the running script — or, when it failed
+    /// to start or was abandoned, of the run that failed, ending with why.
     func diagnostics(for id: String) -> [CustomSourceScript.LogEntry] {
-        entries[id]?.host.diagnostics ?? lastLogs[id] ?? []
+        entries[id]?.host.diagnostics ?? retainedLogs[id] ?? []
     }
 
     /// Stops a script (removed, disabled or replaced) and forgets its
@@ -133,14 +137,32 @@ actor CustomSourceRuntime {
         entries.removeValue(forKey: id)?.host.shutdown()
         cooldowns[id] = nil
         unresponsive[id] = nil
-        lastLogs[id] = nil
+        retainedLogs[id] = nil
     }
 
     func evictAll() {
         for id in Array(entries.keys) { evict(id: id) }
         cooldowns.removeAll()
         unresponsive.removeAll()
-        lastLogs.removeAll()
+        retainedLogs.removeAll()
+    }
+
+    /// Keep a dropped host's log, making sure it ends by saying why it was
+    /// dropped. A start that failed inside the script has usually just logged
+    /// its error (`CustomSourceScript.finishInit`) and is not repeated; a
+    /// request that found the script unresponsive has not, and a script that
+    /// was given up on may still have printed something after the reason
+    /// (its loop ends, it logs on) — the reason goes last either way.
+    private func retainLog(of host: CustomSourceScript, id: String, failure: Error) {
+        var log = host.diagnostics
+        let message = failure.localizedDescription
+        if log.last.map({ $0.level != .error || $0.message != message }) ?? true {
+            log.append(.init(date: Date(), level: .error, message: message))
+        }
+        if log.count > configuration.maxLogEntries {
+            log.removeFirst(log.count - configuration.maxLogEntries)
+        }
+        retainedLogs[id] = log
     }
 
     private func host(for record: CustomSourceRecord) throws -> CustomSourceScript {
@@ -158,7 +180,16 @@ actor CustomSourceRuntime {
             entries[record.id] = nil
             entry.host.shutdown()
         }
-        let script = try loader(record)
+        let script: String
+        do {
+            script = try loader(record)
+        } catch {
+            // The script never ran, so there is no console to keep — only the
+            // reason, which is the one line the diagnostics page needs.
+            retainedLogs[record.id] = [.init(date: Date(), level: .error,
+                                             message: error.localizedDescription)]
+            throw error
+        }
         let id = record.id
         let host = CustomSourceScript(
             id: id,
@@ -171,7 +202,6 @@ actor CustomSourceRuntime {
             }
         )
         entries[id] = Entry(contentHash: record.contentHash, host: host)
-        lastLogs[id] = nil
         return host
     }
 
