@@ -104,7 +104,7 @@ final class IOSUpdaterViewController: UIViewController {
             add(titles)
             add(label(String(localized: "已装 TrollStore（巨魔）将自动安装；否则用「下载 IPA」手动侧载"),
                       style: .caption1, color: .secondaryLabel))
-            let install = GradientCapsuleButton(title: String(localized: "自动安装（TrollStore）"), verticalPadding: 12)
+            let install = FormCapsuleButton(title: String(localized: "自动安装（TrollStore）"), verticalPadding: 12)
             install.addAction(UIAction { [weak self] _ in self?.updater.installViaTrollStore(release) }, for: .touchUpInside)
             add(install, fullWidth: true)
             let download = UIButton(type: .system)
@@ -140,7 +140,7 @@ final class IOSUpdaterViewController: UIViewController {
             add(label(String(localized: "下载完成"), style: .headline))
             add(label(String(localized: "已保存到「文件」App ▸ 我的 iPhone ▸ Kumone。用下方按钮直接导入签名工具（全能签 / ESign 等），或在「文件」里手动打开。"),
                       style: .caption1, color: .secondaryLabel))
-            let share = GradientCapsuleButton(title: String(localized: "导入到签名工具"), verticalPadding: 12)
+            let share = FormCapsuleButton(title: String(localized: "导入到签名工具"), verticalPadding: 12)
             share.addAction(UIAction { [weak self] _ in self?.updater.share(url) }, for: .touchUpInside)
             add(share, fullWidth: true)
             add(doneButton())

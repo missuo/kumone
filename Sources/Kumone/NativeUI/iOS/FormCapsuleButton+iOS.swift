@@ -4,7 +4,7 @@ import UIKit
 /// The accent-gradient capsule button (`Theme.accentGradient` in a
 /// `Capsule`) with the `.pressable` feedback: 0.9 scale and 0.7 opacity
 /// while pressed. Disabled it turns into a flat secondary capsule.
-final class GradientCapsuleButton: UIControl {
+final class FormCapsuleButton: UIControl {
     let titleLabel = UILabel()
     private let gradient = CAGradientLayer()
     private let spinner = UIActivityIndicatorView(style: .medium)

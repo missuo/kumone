@@ -30,7 +30,7 @@ final class LoginViewController: NSViewController {
     private let codeField = NSTextField()
     private let sendCodeButton = SendCodeButton()
     private let smsMessage = NSTextField.wrapping(font: .systemFont(ofSize: 12), color: NativeTheme.accent)
-    private let smsLogin = GradientCapsuleButton(title: String(localized: "登录"))
+    private let smsLogin = FormCapsuleButton(title: String(localized: "登录"))
 
     // `.frame(minHeight: 300)`: the form centred in at least 300pt.
     private lazy var smsContainer = MinHeightCenteringView(content: smsSection, minHeight: 300)
@@ -626,7 +626,7 @@ private final class SendCodeButton: PressableControl {
 /// The accent-gradient capsule button (`Theme.accentGradient` in a Capsule,
 /// 15pt semibold white, 13pt vertical padding); grey while disabled, a
 /// spinner while loading.
-final class GradientCapsuleButton: PressableControl {
+final class FormCapsuleButton: PressableControl {
     private let gradient = CAGradientLayer()
     private let label: NSTextField
     private let spinner = NSProgressIndicator()

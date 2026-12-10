@@ -40,7 +40,7 @@ final class LoginViewController: UIViewController, UITextFieldDelegate {
     private let sendCodeButton = UIButton(type: .system)
     private let sendSpinner = UIActivityIndicatorView(style: .medium)
     private let smsMessage = UILabel()
-    private let smsLoginButton = GradientCapsuleButton(title: String(localized: "登录"))
+    private let smsLoginButton = FormCapsuleButton(title: String(localized: "登录"))
 
     // Cookie
     private let cookieField = UITextField()
