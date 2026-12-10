@@ -30,3 +30,20 @@ jobs:
         run: |
           ARCHES="arm64 x86_64" FETCH_MLX_METALLIB=1 \
             Scripts/build-app.sh release
+
+  # The macOS job never compiles the iOS-only code paths (PlayerServiceIOS,
+  # the UIKit shell); build the app for the simulator so they can't rot.
+  # Same runner image as release.yml's iOS job.
+  ios-build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build iOS app (simulator, unsigned)
+        run: |
+          xcodebuild -workspace ios/KumoneIOS.xcworkspace -scheme KumoneIOS \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/ios-dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
