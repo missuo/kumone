@@ -88,6 +88,12 @@ final class TrackListController: UIViewController, UICollectionViewDelegate {
     private var headerInsets = UIEdgeInsets.zero
     private var footerView: UIView?
     private var footerInsets = UIEdgeInsets.zero
+    /// Measured chrome heights: absolute in the layout, so a header that
+    /// shrinks (search revealed, loading finished) never keeps a stale
+    /// self-sized height.
+    private var headerHeight: CGFloat = 1
+    private var footerHeight: CGFloat = 1
+    private var measuredWidth: CGFloat = 0
     private var currentTrackID: Int?
     private var bag = CancellableBag()
     private let panObserver = PullToSearchObserver()
@@ -161,8 +167,42 @@ final class TrackListController: UIViewController, UICollectionViewDelegate {
     }
 
     /// Re-sizes the header after its content changed.
-    func headerDidChange() { reconfigure(.header) }
-    func footerDidChange() { reconfigure(.footer) }
+    func headerDidChange() {
+        guard isViewLoaded else { return }
+        reconfigure(.header)
+        remeasure()
+    }
+
+    func footerDidChange() {
+        guard isViewLoaded else { return }
+        reconfigure(.footer)
+        remeasure()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if abs(collectionView.bounds.width - measuredWidth) > 0.5 { remeasure() }
+    }
+
+    private func remeasure() {
+        let width = collectionView.bounds.width
+        guard width > 0 else { return }
+        measuredWidth = width
+        let header = max(1, Self.measure(headerView, insets: headerInsets, width: width))
+        let footer = max(1, Self.measure(footerView, insets: footerInsets, width: width) + Self.bottomClearance)
+        guard header != headerHeight || footer != footerHeight else { return }
+        headerHeight = header
+        footerHeight = footer
+        collectionView.collectionViewLayout.invalidateLayout()
+    }
+
+    private static func measure(_ view: UIView?, insets: UIEdgeInsets, width: CGFloat) -> CGFloat {
+        guard let view else { return 0 }
+        let size = view.systemLayoutSizeFitting(
+            CGSize(width: max(1, width - insets.left - insets.right), height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+        return ceil(size.height + insets.top + insets.bottom)
+    }
 
     func scrollToTop(animated: Bool = true) {
         collectionView.setContentOffset(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: animated)
@@ -186,7 +226,12 @@ final class TrackListController: UIViewController, UICollectionViewDelegate {
         return UIFontMetrics(forTextStyle: .body).scaledValue(for: base)
     }
 
-    private var rowInset: CGFloat { isCompact ? 6 : Theme.Layout.contentInset - 10 }
+    /// From the list's edges to a row (default: 6pt on phones, 14pt on iPad).
+    var rowInsetOverride: CGFloat? {
+        didSet { if isViewLoaded { collectionView.setCollectionViewLayout(makeLayout(), animated: false) } }
+    }
+
+    private var rowInset: CGFloat { rowInsetOverride ?? (isCompact ? 6 : Theme.Layout.contentInset - 10) }
 
     private func makeLayout() -> UICollectionViewLayout {
         UICollectionViewCompositionalLayout { [weak self] index, _ in
@@ -204,7 +249,8 @@ final class TrackListController: UIViewController, UICollectionViewDelegate {
                                                                 bottom: 0, trailing: self.rowInset)
                 return section
             default:
-                let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(120))
+                let height = index == Section.header.rawValue ? self.headerHeight : self.footerHeight
+                let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .absolute(height))
                 let item = NSCollectionLayoutItem(layoutSize: size)
                 let group = NSCollectionLayoutGroup.vertical(layoutSize: size, subitems: [item])
                 return NSCollectionLayoutSection(group: group)
@@ -492,10 +538,10 @@ private final class ChromeCell: UICollectionViewCell {
                 spacer.topAnchor.constraint(equalTo: contentView.topAnchor),
                 spacer.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
                 spacer.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-                spacer.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-                spacer.heightAnchor.constraint(equalToConstant: max(1, bottomExtra)),
+                spacer.heightAnchor.constraint(equalToConstant: 1),
             ]
             NSLayoutConstraint.activate(constraintsInUse)
+            invalidateIntrinsicContentSize()
             return
         }
         view.translatesAutoresizingMaskIntoConstraints = false
@@ -507,9 +553,16 @@ private final class ChromeCell: UICollectionViewCell {
             view.topAnchor.constraint(equalTo: contentView.topAnchor, constant: insets.top),
             view.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: insets.left),
             contentView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: insets.right),
-            contentView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: insets.bottom + bottomExtra),
+            {
+                // The list sizes the cell; content that measures a point
+                // off must not fight it.
+                let bottom = contentView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: insets.bottom + bottomExtra)
+                bottom.priority = .defaultHigh
+                return bottom
+            }(),
         ]
         NSLayoutConstraint.activate(constraintsInUse)
+        invalidateIntrinsicContentSize()
     }
 }
 #endif

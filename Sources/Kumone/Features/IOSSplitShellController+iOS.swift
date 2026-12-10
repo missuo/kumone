@@ -61,7 +61,7 @@ final class IOSSplitShellController: UIViewController, UISplitViewControllerDele
     private static func rootController(for item: SidebarItem) -> UIViewController {
         let controller: UIViewController
         switch item {
-        case .downloaded: controller = SwiftUIBridge.controller(DownloadedMusicView())
+        case .downloaded: controller = DownloadedMusicViewController()
         case .home: controller = SwiftUIBridge.controller(HomeView())
         case .explore: controller = SwiftUIBridge.controller(ExploreView())
         case .fm: controller = SwiftUIBridge.controller(FMView())
@@ -70,15 +70,15 @@ final class IOSSplitShellController: UIViewController, UISplitViewControllerDele
         case .search: controller = SwiftUIBridge.controller(SearchView(query: ""))
         case .likedSongs:
             if let playlist = AccountStore.shared.likedSongsPlaylist {
-                controller = SwiftUIBridge.controller(PlaylistDetailView(playlistID: playlist.id, isLikedList: true))
+                controller = PlaylistDetailViewController(playlistID: playlist.id, isLikedList: true)
             } else {
                 controller = LikedSongsLoginPromptController()
             }
-        case .daily: controller = SwiftUIBridge.controller(DailySongsView())
-        case .recents: controller = SwiftUIBridge.controller(RecentsView())
+        case .daily: controller = DailySongsViewController()
+        case .recents: controller = RecentsViewController()
         case .collections: controller = SwiftUIBridge.controller(CollectionsView())
-        case .cloud: controller = SwiftUIBridge.controller(CloudView())
-        case .playlist(let id): controller = SwiftUIBridge.controller(PlaylistDetailView(playlistID: id))
+        case .cloud: controller = CloudViewController()
+        case .playlist(let id): controller = PlaylistDetailViewController(playlistID: id)
         }
         controller.sidebarItem = item
         return controller

@@ -85,6 +85,9 @@ public final class KumoneRootViewController: UIViewController {
         // A request made before the window was up (CarPlay, an intent).
         if player.showNowPlaying { setNowPlayingVisible(true) }
         if IOSUpdater.shared.showSheet { presentUpdater() }
+        #if DEBUG
+        IOSDebugLaunch.openIfRequested()
+        #endif
     }
 
     public override var childForStatusBarStyle: UIViewController? { content }

@@ -47,6 +47,8 @@ final class TrackRowCell: UICollectionViewCell {
     private let durationLabel = UILabel()
     private var downloadState: TrackDownloadState?
     private var downloadObservation: AnyCancellable?
+    /// `VIPBadgeView` is Auto Layout-based (no intrinsic size): measure once.
+    private lazy var vipSize = vipBadge.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -271,7 +273,7 @@ final class TrackRowCell: UICollectionViewCell {
         let titleHeight = ceil(titleLabel.font.lineHeight)
         let artistHeight = ceil(artistsLabel.font.lineHeight)
         let top = (midY - (titleHeight + 2 + artistHeight) / 2).rounded()
-        let badgeWidth = vipBadge.isHidden ? 0 : vipBadge.intrinsicContentSize.width + 6
+        let badgeWidth = vipBadge.isHidden ? 0 : vipSize.width + 6
         let textSpace = max(0, stackWidth - badgeWidth)
         let titleWidth = min(ceil(titleLabel.intrinsicContentSize.width), textSpace)
         titleLabel.frame = CGRect(x: x, y: top, width: titleWidth, height: titleHeight)
@@ -283,7 +285,7 @@ final class TrackRowCell: UICollectionViewCell {
             if width >= 16 { cursor += 6 + width }
         }
         if !vipBadge.isHidden {
-            let size = vipBadge.intrinsicContentSize
+            let size = vipSize
             vipBadge.frame = CGRect(x: cursor + 6, y: top + (titleHeight - size.height) / 2,
                                     width: size.width, height: size.height)
         }

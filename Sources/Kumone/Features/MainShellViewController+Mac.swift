@@ -224,6 +224,7 @@ final class MainShellViewController: NSViewController {
 
     #if DEBUG
     func debugSelect(_ item: SidebarItem) { select(item) }
+    var debugTopPage: NSViewController? { stack.topController }
     #endif
 
     func goBack() {
@@ -253,7 +254,7 @@ final class MainShellViewController: NSViewController {
     private func rootController(for item: SidebarItem) -> NSViewController {
         likedSongsRootID = nil
         switch item {
-        case .downloaded: return SwiftUIBridge.page(DownloadedMusicView())
+        case .downloaded: return DownloadedMusicViewController()
         case .home: return SwiftUIBridge.page(HomeView())
         case .explore: return SwiftUIBridge.page(ExploreView())
         case .fm: return SwiftUIBridge.page(FMView())
@@ -261,14 +262,14 @@ final class MainShellViewController: NSViewController {
         case .likedSongs:
             if let playlist = account.likedSongsPlaylist {
                 likedSongsRootID = playlist.id
-                return SwiftUIBridge.page(PlaylistDetailView(playlistID: playlist.id, isLikedList: true))
+                return PlaylistDetailViewController(playlistID: playlist.id, isLikedList: true)
             }
             return LoginPromptViewController()
-        case .daily: return SwiftUIBridge.page(DailySongsView())
-        case .recents: return SwiftUIBridge.page(RecentsView())
+        case .daily: return DailySongsViewController()
+        case .recents: return RecentsViewController()
         case .collections: return SwiftUIBridge.page(CollectionsView())
-        case .cloud: return SwiftUIBridge.page(CloudView())
-        case .playlist(let id): return SwiftUIBridge.page(PlaylistDetailView(playlistID: id))
+        case .cloud: return CloudViewController()
+        case .playlist(let id): return PlaylistDetailViewController(playlistID: id)
         }
     }
 

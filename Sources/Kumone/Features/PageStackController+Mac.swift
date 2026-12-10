@@ -30,7 +30,7 @@ final class PageStackController: NSViewController {
     var topController: NSViewController? { entries.last?.controller }
 
     override func loadView() {
-        let view = FlippedView()
+        let view = PageStackView()
         view.wantsLayer = true
         view.layer?.masksToBounds = true
         self.view = view
@@ -254,6 +254,9 @@ final class PageStackController: NSViewController {
         return true
     }
 }
+
+/// The stack's container (named so debug hooks can find the top page).
+final class PageStackView: FlippedView {}
 
 /// The toolbar band over the page column: the back chevron (when the stack
 /// can go back) and the page title, at the page's leading edge or after the

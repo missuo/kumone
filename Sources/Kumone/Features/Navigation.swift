@@ -133,62 +133,9 @@ extension Array where Element == Destination {
     }
 }
 
-/// Registers all shared navigation destinations on a stack.
-struct DestinationsModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        content.navigationDestination(for: Destination.self) { destination in
-            Group {
-                switch destination {
-                case .downloaded:
-                    DownloadedMusicView()
-                case .downloadTasks:
-                    DownloadTasksView()
-                case .playlist(let id):
-                    PlaylistDetailView(playlistID: id)
-                case .radarPlaylist(let id):
-                    PlaylistDetailView(playlistID: id, recommendationContext: .radar)
-                case .album(let id):
-                    AlbumDetailView(albumID: id)
-                case .artist(let id):
-                    ArtistDetailView(artistID: id)
-                case .daily:
-                    DailySongsView()
-                case .toplists:
-                    ToplistsView()
-                case .recents:
-                    RecentsView()
-                case .collections:
-                    CollectionsView()
-                case .cloud:
-                    CloudView()
-                case .search(let query):
-                    SearchView(query: query)
-                }
-            }
-            .playerContentInset()
-            #if os(macOS)
-            // The main window draws navigation beside the detail title
-            // (`PageNavigationBand`), keeping the sidebar toggle fixed.
-            .navigationBarBackButtonHidden(true)
-            #endif
-        }
-    }
-}
-
 extension View {
     func playerChrome(geometry: MainColumnGeometry) -> some View {
         modifier(PlayerChromeModifier(geometry: geometry))
-    }
-
-    /// Pages clear the floating player bar with an explicit trailing
-    /// `PlayerClearanceSpacer` in their scroll content; safeAreaPadding
-    /// proved unreliable inside navigation stacks (#12).
-    func playerContentInset() -> some View {
-        self
-    }
-
-    func appDestinations() -> some View {
-        modifier(DestinationsModifier())
     }
 }
 

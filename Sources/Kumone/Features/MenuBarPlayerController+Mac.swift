@@ -145,8 +145,11 @@ enum MacShellDebugHooks {
 
     static func install() {
         guard ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS"] == "1", observer == nil else { return }
+        // `KUMONE_DEBUG_CHANNEL=x` listens on `app.kumone.debug.x` instead, so
+        // several dev instances can be driven side by side.
+        let channel = ProcessInfo.processInfo.environment["KUMONE_DEBUG_CHANNEL"].map { "app.kumone.debug.\($0)" }
         observer = DistributedNotificationCenter.default().addObserver(
-            forName: .init("app.kumone.debug"), object: nil, queue: .main) { note in
+            forName: .init(channel ?? "app.kumone.debug"), object: nil, queue: .main) { note in
             guard let command = note.object as? String else { return }
             MainActor.assumeIsolated { run(command) }
         }
@@ -184,6 +187,11 @@ enum MacShellDebugHooks {
             case "album": Int(value).map { AppRouter.shared.open(.album($0)) }
             case "artist": Int(value).map { AppRouter.shared.open(.artist($0)) }
             case "search": AppRouter.shared.open(.search(value))
+            case "radar": Int(value).map { AppRouter.shared.open(.radarPlaylist($0)) }
+            case "page":
+                let pages: [String: Destination] = ["daily": .daily, "recents": .recents, "cloud": .cloud,
+                                                    "downloaded": .downloaded, "tasks": .downloadTasks]
+                pages[value].map { AppRouter.shared.open($0) }
             default: break
             }
         case "snapshot-front":
@@ -246,12 +254,32 @@ enum MacShellDebugHooks {
                   let window = NSApp.orderedWindows.first(where: { $0.isVisible }) else { return }
             window.setContentSize(NSSize(width: width, height: height))
         case "gate": AppDelegate.shared?.mainWindowController?.debugRoot.debugAnswerGate()
+        case "scroll":
+            // scroll:<y> — scrolls the first scroll view of the top page.
+            guard let y = Double(parts.last ?? ""), let content = AppDelegate.shared?.mainWindow?.contentView,
+                  let page = firstSubview(of: PageStackView.self, in: content)?.subviews.last,
+                  let scroll = firstSubview(of: NSScrollView.self, in: page) else { return }
+            let maxY = max(0, (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height)
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: min(y, maxY)))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        case "tracklist":
+            // tracklist:select | tracklist:menu:<row> | tracklist:play:<row> | tracklist:hover:<row>
+            guard let page = shell?.debugTopPage, let list = trackList(in: page) else { return }
+            list.debugRun(Array(parts.dropFirst()))
         case "back": shell?.goBack()
         case "settings": AppRouter.shared.presentSettings()
         case "login": AppRouter.shared.openLogin()
         case "toast": ToastCenter.shared.show(parts.dropFirst().joined(separator: ":"))
         default: break
         }
+    }
+
+    private static func trackList(in controller: NSViewController) -> TrackListController? {
+        if let list = controller as? TrackListController { return list }
+        for child in controller.children {
+            if let list = trackList(in: child) { return list }
+        }
+        return nil
     }
 
     private static func firstSubview<T: NSView>(of type: T.Type, in view: NSView) -> T? {
