@@ -897,8 +897,7 @@ final class NowPlayingMiniLyricsView: UIControl {
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 28),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -28),
         ])
-        // Three lines may be taller than the slot (vinyl's 70pt); they spill
-        // over its edges rather than squeeze, as the SwiftUI lines did.
+        // The slot is sized from `preferredHeight`, so the three lines fit.
         applyFonts()
         isAccessibilityElement = true
         accessibilityTraits = .button
@@ -911,12 +910,25 @@ final class NowPlayingMiniLyricsView: UIControl {
             .sinkOnMain { [weak self] _ in DispatchQueue.main.async { self?.refresh(animated: false) } }
             .store(in: &bag)
         SettingsManager.shared.$lyricsFontScale.dropFirst()
-            .sinkOnMain { [weak self] _ in DispatchQueue.main.async { self?.applyFonts() } }
+            .sinkOnMain { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.applyFonts()
+                    self?.onPreferredHeightChange?()
+                }
+            }
             .store(in: &bag)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Called when the lyric size changes, so the host re-measures the slot.
+    var onPreferredHeightChange: (() -> Void)?
+
+    /// The height the three lines need at the current lyric size.
+    var preferredHeight: CGFloat {
+        labels.reduce(0) { $0 + ceil($1.font.lineHeight) } + stack.spacing * CGFloat(labels.count - 1)
+    }
 
     private func applyFonts() {
         let scale = CGFloat(SettingsManager.shared.lyricsFontScale)
@@ -947,12 +959,19 @@ final class NowPlayingMiniLyricsView: UIControl {
         let changed = shownIndex != .some(index)
         shownIndex = .some(index)
         if changed, animated, window != nil, !UIAccessibility.isReduceMotionEnabled {
-            let push = CATransition()
-            push.type = .push
-            push.subtype = .fromTop
-            push.duration = 0.35
-            push.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
-            stack.layer.add(push, forKey: "advance")
+            // As the SwiftUI lines did: each line cross-fades and the three
+            // rise a little from below. (A push transition slid the old
+            // lines out past the view's edges, over the record and the
+            // scrubber.)
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = 0.3
+            labels.forEach { $0.layer.add(fade, forKey: "fade") }
+            stack.transform = CGAffineTransform(translationX: 0, y: 10)
+            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0,
+                           options: [.allowUserInteraction, .beginFromCurrentState]) {
+                self.stack.transform = .identity
+            }
         }
         for (label, line) in zip(labels, lines) {
             let text = line?.text ?? ""
