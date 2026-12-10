@@ -2969,16 +2969,23 @@ final class PlayerService: ObservableObject {
 
     private func loadLyrics(for track: Track, generation: Int) async {
         let scope = offlineAccountScope
-        if let scope, let saved = await OfflineMetadataStore.shared.lyrics(trackID: track.id, scope: scope) {
-            guard !Task.isCancelled, generation == resolveGeneration else { return }
-            applyLyrics(saved)
+        // The saved copy and the service race; the first to answer shows and
+        // the service's answer replaces a saved one (the offline store can be
+        // busy for seconds right after launch).
+        let serviceAnswered = LyricsRace()
+        let savedLookup = Task { @MainActor [weak self] in
+            guard let scope, let saved = await OfflineMetadataStore.shared.lyrics(trackID: track.id, scope: scope),
+                  let self, !Task.isCancelled, generation == self.resolveGeneration, !serviceAnswered.done else { return }
+            self.applyLyrics(saved)
         }
-        guard !Task.isCancelled, generation == resolveGeneration else { return }
         guard !usesOfflineQueue else {
+            await savedLookup.value
+            guard !Task.isCancelled, generation == resolveGeneration else { return }
             lookForEmbeddedLyricsIfNeeded(track)
             return
         }
         let response = try? await MusicAPI.lyric(id: track.id)
+        if response != nil { serviceAnswered.done = true } else { await savedLookup.value }
         guard !Task.isCancelled, generation == resolveGeneration else { return }
         guard let response else {
             lookForEmbeddedLyricsIfNeeded(track)
