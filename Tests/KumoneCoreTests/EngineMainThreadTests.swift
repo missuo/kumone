@@ -146,7 +146,12 @@ struct EngineQueueHandoffTests {
         let queue = DispatchQueue(label: "handoff-test")
         let handoff = EngineQueueHandoff(queue: queue, budget: .milliseconds(50))
         let gate = DispatchSemaphore(value: 0)
-        queue.async { _ = gate.wait(timeout: .now() + 5) }
+        // Held until the test signals. Under a loaded suite each hop to the
+        // main thread can take seconds (other @MainActor suites hold it), so
+        // a short timeout here let the queue come free between the asks and
+        // cleared the stall the test is about. The timeout is only a safety
+        // valve for a test that fails before signalling.
+        queue.async { _ = gate.wait(timeout: .now() + 120) }
         let decided = Counter()
         let acted = Counter()
 
@@ -175,16 +180,21 @@ struct EngineQueueHandoffTests {
         let gate = DispatchSemaphore(value: 0)
         let acted = Counter()
 
-        let clock = ContinuousClock()
-        let start = clock.now
-        let answer = await Self.onMain {
-            handoff.ask(fallback: false, { true }, then: { value in
-                // The part that stops a player node and waits for rendering.
-                _ = gate.wait(timeout: .now() + 3)
+        // Timed on the main thread around the call itself: the hop there and
+        // back can take seconds when the suite is busy, and is not the wait
+        // this test is about.
+        let (answer, waited) = await Self.onMain { () -> (Bool, Duration) in
+            let clock = ContinuousClock()
+            let start = clock.now
+            let answer = handoff.ask(fallback: false, { true }, then: { value in
+                // The part that stops a player node and waits for rendering;
+                // held until the test signals (timeout: a safety valve).
+                _ = gate.wait(timeout: .now() + 120)
                 if value { acted.bump() }
             })
+            return (answer, clock.now - start)
         }
-        #expect(clock.now - start < .milliseconds(1_500))
+        #expect(waited < .milliseconds(1_500))
         #expect(answer)
         #expect(!handoff.isStalled)
         gate.signal()
