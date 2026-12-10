@@ -1,0 +1,117 @@
+# Native UI (AppKit / UIKit) — conventions for the SwiftUI rewrite
+
+Goal: the app ships with **zero SwiftUI**. macOS UI is AppKit, iOS UI is UIKit.
+Look and behaviour stay as close as possible to the SwiftUI version they
+replace (same metrics, colors, fonts, corner radii, spacing, animations,
+copy, accessibility labels). No jank, no overlapping views, no layout loops.
+
+## Migration model
+
+The rewrite is incremental so the app builds and runs at every step:
+
+1. The native shells (macOS window controller, iOS scene/tab bar) replace the
+   SwiftUI `App`/`Scene` code first.
+2. Pages not yet ported are hosted through `NativeUI/SwiftUIBridge.swift`
+   (`SwiftUIBridge.controller(SomeView())`), which injects every environment
+   object and environment closure the SwiftUI views expect.
+3. Porting a page = write the native controller(s), switch its case in
+   `NativeUI/DestinationControllers.swift` (or wherever the shell hosts it),
+   delete the SwiftUI file(s) once nothing references them.
+4. When the last SwiftUI view is gone, `SwiftUIBridge.swift` is deleted and
+   `import SwiftUI` must not appear anywhere in `Sources/` or `ios/`
+   (Core files that only borrowed SwiftUI types such as `ColorScheme`,
+   `Color`, `KeyboardShortcut` switch to their own or platform types).
+
+## File layout
+
+- Keep each feature in its existing folder (`Features/Home`, `Features/Player`, …).
+- Platform UI lives in separate files wrapped entirely in one condition:
+  `HomeViewController+Mac.swift` → `#if os(macOS) … #endif`,
+  `HomeViewController+iOS.swift` → `#if os(iOS) … #endif`.
+- Platform-neutral logic a page needs (loading state, sorting, formatting)
+  goes in a plain `…Model.swift` (`@MainActor final class …: ObservableObject`)
+  shared by both platforms. Reuse existing models/services; don't fork logic.
+- Shared native building blocks go in `Sources/Kumone/NativeUI/`
+  (`NativeUI/Mac/…`, `NativeUI/iOS/…` for platform-only ones).
+
+## State and updates
+
+- Services stay as they are (`PlayerService.shared`, `AccountStore.shared`,
+  `SettingsManager.shared`, `ToastCenter.shared`, `DownloadManager.shared`,
+  `NowPlayingArtworkStore.shared`, …) — `ObservableObject`s with `@Published`.
+- Observe with Combine (`NativeUI/Observation.swift`):
+  `player.$isPlaying.sinkDistinctOnMain { [weak self] in self?.apply($0) }.store(in: &bag)`.
+  `@Published` fires in `willSet`: use the value passed in, don't read the
+  property back. For views depending on many properties use
+  `coalescedChanges(of: a, b) { … }` which runs once per main-queue turn.
+- Never rebuild a whole view hierarchy on every change; update only what
+  changed. Lists use diffable data sources (`NSTableViewDiffableDataSource` /
+  `NSCollectionViewDiffableDataSource` / `UICollectionViewDiffableDataSource`)
+  or `reloadData(forRowIndexes:)`; never reload a full list on a progress tick.
+- High-frequency updates (playback progress, lyrics highlight, spectrum,
+  vinyl rotation) use `CADisplayLink` / `CVDisplayLink`-free
+  `NSView.displayLink(target:selector:)` (macOS 14+) or a `CADisplayLink`
+  (iOS), and touch only layer properties or a single label.
+- Async loading: `Task { @MainActor in … }` owned by the controller, cancelled
+  in `viewDidDisappear`/`deinit` as appropriate, guarded against stale results.
+- Navigation from pages: `AppRouter.shared.open(.album(id))`,
+  `AppRouter.shared.openLogin()`, `AppRouter.shared.presentSettings()`.
+
+## Layout
+
+- Programmatic Auto Layout (anchors) and stack views; no storyboards/xibs.
+- Lists/grids: `NSTableView` (view-based, `usesAutomaticRowHeights` only when
+  needed) / `NSCollectionView` with compositional layout on macOS;
+  `UICollectionView` compositional layout (list configuration for track
+  lists) on iOS. Cells are reused; image loads are cancelled on reuse.
+- Images go through `ImageCache.shared` (decode off the main thread; cached
+  callback first). Use one reusable `ArtworkImageView` (NativeUI) everywhere.
+- Scrollable pages leave room for the floating player chrome exactly as the
+  SwiftUI `PlayerClearanceSpacer` did (`Theme.Layout.playerChromeClearance +
+  scrollBreathingMargin` on macOS; iOS uses the tab bar/accessory safe area).
+- Respect Dynamic Type on iOS where the SwiftUI version used text styles.
+- Dark/light: use dynamic system colors or resolve per appearance
+  (`viewDidChangeEffectiveAppearance` / `traitCollectionDidChange` or
+  `registerForTraitChanges`). `SettingsManager.appearance` drives
+  `NSApp.appearance` / `window.overrideUserInterfaceStyle`.
+
+## Materials and glass
+
+- macOS 26+: `NSGlassEffectView` where SwiftUI used `.glassEffect`; earlier:
+  `NSVisualEffectView` (`.hudWindow`/`.popover`/`.sidebar` material as the
+  SwiftUI `.ultraThinMaterial` looked). Sidebars use `.sidebar` material.
+- iOS 26+: `UIVisualEffectView(effect: UIGlassEffect())`; earlier:
+  `UIBlurEffect(style: .systemUltraThinMaterial)`.
+
+## Animation
+
+- macOS: `NSAnimationContext.runAnimationGroup` + `animator()`, or Core
+  Animation on layer-backed views. iOS: `UIView.animate(springDuration:…)`
+  / `UIViewPropertyAnimator`. Map `AppAnimation` tokens: quick 0.15 easeOut,
+  standard 0.25 easeInOut, smooth 0.35 easeInOut, spring(response 0.35,
+  damping 0.7), bouncy(0.4, 0.6), snappy(0.25, 0.8).
+- Honour Reduce Motion (`Platform.isReduceMotionEnabled`).
+
+## Verification (every change)
+
+- macOS: `swift build` (whole package) must succeed; `swift test` must not add
+  failures (three engine-smoke tests in `TransitionSegmentTests` /
+  `PlaybackEngineSmoke` are timing-sensitive and already fail on main).
+- iOS: `xcodebuild -workspace ios/KumoneIOS.xcworkspace -scheme KumoneIOS
+  -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+  -derivedDataPath <your scratch dir> CODE_SIGNING_ALLOWED=NO build`.
+- Look at what you built: run it and screenshot (macOS: isolated second
+  instance — see below; iOS: `xcrun simctl` install/launch + `xcrun simctl io
+  booted screenshot`). Compare against the SwiftUI original (build `main` if
+  you need a reference) for spacing, clipping, overlap and dark mode.
+
+### Running a macOS dev instance safely
+
+The user's own Kumone keeps playing. Never launch the dev build with the real
+HOME. Build the bundle with `Scripts/build-app.sh debug` (if it complains
+about a missing `mlx.metallib`, copy `/Applications/Kumone.app/Contents/MacOS/mlx.metallib`
+into `.build/debug/`), then run it as a second instance with
+`HOME=<scratch dir>` (copy `~/Library/Application Support/Kumone` into it so
+the account and playback state restore) plus
+`-sync.enabled NO -settings.autoCheckUpdates NO -settings.showDesktopLyrics NO`.
+`screencapture -l <windowid>` or `-R x,y,w,h` grabs it.

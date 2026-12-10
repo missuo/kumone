@@ -43,6 +43,9 @@ final class NowPlayingArtworkStore: ObservableObject {
         self.init(player: PlayerService.shared)
     }
 
+    /// The one store the native shells share (main window, now playing).
+    static let shared = NowPlayingArtworkStore()
+
     func update(trackID: Int?, artworkURL: String?) {
         guard self.trackID != trackID || self.artworkURL != artworkURL else { return }
 
