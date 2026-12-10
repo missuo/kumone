@@ -33,6 +33,7 @@ private struct ShellTour {
     func run(steps: String) throws {
         app.launch()
         sleep(6)
+        answerFirstLaunchGate()
         let steps = Set(steps.split(separator: ",").map(String.init))
         shot("00-launch")
 
@@ -119,6 +120,55 @@ private struct ShellTour {
         }
         if steps.contains("search") {
             searchTour(query: ProcessInfo.processInfo.environment["KUMONE_SEARCH_QUERY"] ?? "周杰伦")
+        }
+        if steps.contains("browse") {
+            // Home to its end, an artist from 推荐歌手, its 全部歌曲, 精选's 排行榜.
+            tapTab(["推荐", "Home"])
+            sleep(3)
+            shot("30-home-top")
+            app.swipeUp(velocity: .slow)
+            sleep(1)
+            shot("31-home-middle")
+            for _ in 0..<3 { app.swipeUp(velocity: .fast) }
+            sleep(2)
+            shot("32-home-bottom")
+            let artist = app.collectionViews.firstMatch.cells.allElementsBoundByIndex.last
+            if let artist, artist.exists, artist.isHittable {
+                artist.tap()
+                sleep(5)
+                shot("33-artist")
+                app.swipeUp(velocity: .slow)
+                sleep(1)
+                shot("34-artist-scrolled")
+                app.swipeDown(velocity: .fast)
+                sleep(1)
+                let allSongs = app.buttons["artistAllSongs"]
+                if allSongs.waitForExistence(timeout: 3) {
+                    allSongs.tap()
+                    sleep(5)
+                    shot("35-artist-songs")
+                    for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+                    sleep(4)
+                    shot("36-artist-songs-paged")
+                    app.navigationBars.buttons.element(boundBy: 0).tap()
+                    sleep(1)
+                }
+                app.navigationBars.buttons.element(boundBy: 0).tap()
+                sleep(1)
+            }
+            tapTab(["精选", "Explore"])
+            sleep(3)
+            let charts = app.cells.matching(NSPredicate(format: "label IN %@", ["排行榜", "Charts"])).firstMatch
+            if charts.waitForExistence(timeout: 3) {
+                charts.tap()
+                sleep(4)
+                shot("37-explore-charts")
+                let all = app.cells.matching(NSPredicate(format: "label IN %@", ["全部", "All"])).firstMatch
+                if all.exists { all.tap(); sleep(3) }
+            }
+            tapTab(["漫游", "Radio"])
+            sleep(2)
+            shot("38-fm")
         }
         if steps.contains("ipad") {
             let sidebarExplore = app.cells.matching(NSPredicate(format: "label IN %@", ["精选", "Explore"])).firstMatch
@@ -269,6 +319,32 @@ private struct ShellTour {
                 sleep(2)
             }
         }
+    /// A fresh simulator first asks two sums; answer them from the labels.
+    private func answerFirstLaunchGate() {
+        let fields = app.textFields.allElementsBoundByIndex
+        guard fields.count >= 2 else { return }
+        // Prompts read "a + b = ?", "a − b = ?", "a × b (+ c) = ?" or "a ÷ b = ?".
+        let sums = app.staticTexts.allElementsBoundByIndex.map(\.label).compactMap { label -> Int? in
+            let parts = label.split(separator: " ").map(String.init)
+            guard parts.count >= 3, let a = Int(parts[0]), let b = Int(parts[2]) else { return nil }
+            var value: Int
+            switch parts[1] {
+            case "+": value = a + b
+            case "-", "−", "–": value = a - b
+            case "×": value = a * b
+            case "÷": value = b == 0 ? 0 : a / b
+            default: return nil
+            }
+            if parts.count >= 5, parts[3] == "+", let c = Int(parts[4]) { value += c }
+            return value
+        }
+        for (field, answer) in zip(fields, sums) {
+            field.tap()
+            field.typeText(String(answer))
+        }
+        let start = app.buttons.matching(NSPredicate(format: "label IN %@", ["开始使用", "Get Started"])).firstMatch
+        if start.waitForExistence(timeout: 2) { start.tap() }
+        sleep(5)
     }
 
     private func tapTab(_ labels: [String]) {

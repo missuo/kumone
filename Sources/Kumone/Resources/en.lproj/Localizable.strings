@@ -785,3 +785,6 @@
 "放大歌词" = "Larger Lyrics";
 "缩小歌词" = "Smaller Lyrics";
 "恢复默认字号" = "Default Size";
+"全部歌曲" = "All Songs";
+"共 %lld 首" = "%lld songs";
+"这位歌手还没有歌曲" = "No songs from this artist yet";

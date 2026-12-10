@@ -69,8 +69,8 @@ final class AmbientTintView: UIView {
 
     private func apply(animated: Bool) {
         let isDark = traitCollection.userInterfaceStyle == .dark
-        let primary = UIColor(colors.primary)
-        let secondary = UIColor(colors.secondary)
+        let primary = colors.primaryColor
+        let secondary = colors.secondaryColor
         let gradientOpacity = MainWindowAmbientOpacity.gradient(isDark: isDark, intensity: intensity)
         let glowOpacity = MainWindowAmbientOpacity.glow(isDark: isDark, intensity: intensity)
 

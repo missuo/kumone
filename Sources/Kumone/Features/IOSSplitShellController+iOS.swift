@@ -62,11 +62,11 @@ final class IOSSplitShellController: UIViewController, UISplitViewControllerDele
         let controller: UIViewController
         switch item {
         case .downloaded: controller = SwiftUIBridge.controller(DownloadedMusicView())
-        case .home: controller = SwiftUIBridge.controller(HomeView())
-        case .explore: controller = SwiftUIBridge.controller(ExploreView())
-        case .fm: controller = SwiftUIBridge.controller(FMView())
-        // iPad search entry: the search page's search bar lives in the
-        // detail's navigation bar (#59).
+        case .home: controller = HomeViewController()
+        case .explore: controller = ExploreViewController()
+        case .fm: controller = FMViewController()
+        // iPad search entry: the search page's search bar lives in the detail's
+        // navigation bar (#59).
         case .search: controller = SearchViewController(query: "")
         case .likedSongs:
             if let playlist = AccountStore.shared.likedSongsPlaylist {
@@ -76,7 +76,7 @@ final class IOSSplitShellController: UIViewController, UISplitViewControllerDele
             }
         case .daily: controller = SwiftUIBridge.controller(DailySongsView())
         case .recents: controller = SwiftUIBridge.controller(RecentsView())
-        case .collections: controller = SwiftUIBridge.controller(CollectionsView())
+        case .collections: controller = CollectionsViewController()
         case .cloud: controller = SwiftUIBridge.controller(CloudView())
         case .playlist(let id): controller = SwiftUIBridge.controller(PlaylistDetailView(playlistID: id))
         }

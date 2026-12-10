@@ -156,7 +156,13 @@ enum MacShellDebugHooks {
         let channel = ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS_CHANNEL"].map { ".\($0)" } ?? ""
         observer = DistributedNotificationCenter.default().addObserver(
             forName: .init("app.kumone.debug" + channel), object: nil, queue: .main) { note in
-            guard let command = note.object as? String else { return }
+            guard var command = note.object as? String else { return }
+            // Several dev instances may listen at once: with
+            // KUMONE_DEBUG_HOOKS_ID set, only "<id>@command" reaches this one.
+            if let id = ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS_ID"], !id.isEmpty {
+                guard command.hasPrefix(id + "@") else { return }
+                command.removeFirst(id.count + 1)
+            }
             MainActor.assumeIsolated { run(command) }
         }
     }
@@ -194,6 +200,9 @@ enum MacShellDebugHooks {
             case "album": Int(value).map { AppRouter.shared.open(.album($0)) }
             case "artist": Int(value).map { AppRouter.shared.open(.artist($0)) }
             case "search": AppRouter.shared.open(.search(value))
+            case "artistsongs": Int(value).map { AppRouter.shared.open(.artistSongs(id: $0, name: "")) }
+            case "toplists": AppRouter.shared.open(.toplists)
+            case "collections": AppRouter.shared.open(.collections)
             default: break
             }
         case "snapshot-front":
@@ -259,6 +268,10 @@ enum MacShellDebugHooks {
             NowPlayingDebugHooks.run(command.split(separator: ":").dropFirst().map(String.init))
         case "gate": AppDelegate.shared?.mainWindowController?.debugRoot.debugAnswerGate()
         case "back": shell?.goBack()
+        case "scroll":
+            // scroll:<y> — scrolls the top page's main scroll view.
+            guard let y = Double(parts.last ?? "") else { return }
+            shell?.debugScrollTopPage(to: y)
         case "settings": AppRouter.shared.presentSettings()
         case "login": AppRouter.shared.openLogin()
         case "toast": ToastCenter.shared.show(parts.dropFirst().joined(separator: ":"))

@@ -1,16 +1,41 @@
 import CoreGraphics
-import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Dominant-color extraction for artwork-driven backgrounds
 /// (kaset's ColorExtractor approach: tiny bitmap, saturation-weighted averages).
+///
+/// Platform colors (sRGB), so native views use them directly; SwiftUI views
+/// still read `primary`/`secondary` through `ArtworkPalette+SwiftUI.swift`.
 struct ArtworkColors: Equatable {
-    var primary: Color
-    var secondary: Color
+    var primaryColor: PlatformColor
+    var secondaryColor: PlatformColor
 
     static let fallback = ArtworkColors(
-        primary: Color(red: 0.16, green: 0.16, blue: 0.20),
-        secondary: Color(red: 0.09, green: 0.09, blue: 0.12)
+        primaryColor: .sRGB(red: 0.16, green: 0.16, blue: 0.20),
+        secondaryColor: .sRGB(red: 0.09, green: 0.09, blue: 0.12)
     )
+}
+
+extension PlatformColor {
+    static func sRGB(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat = 1) -> PlatformColor {
+        #if os(macOS)
+        NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha)
+        #else
+        UIColor(red: red, green: green, blue: blue, alpha: alpha)
+        #endif
+    }
+
+    static func sRGB(hue: CGFloat, saturation: CGFloat, brightness: CGFloat, alpha: CGFloat = 1) -> PlatformColor {
+        #if os(macOS)
+        NSColor(colorSpace: .sRGB, hue: hue, saturation: saturation, brightness: brightness, alpha: alpha)
+        #else
+        UIColor(hue: hue, saturation: saturation, brightness: brightness, alpha: alpha)
+        #endif
+    }
 }
 
 enum ArtworkPalette {
@@ -103,12 +128,12 @@ enum ArtworkPalette {
         let saturation = min(satSum / weightSum * 1.15, 0.72)
         let brightness = brightSum / weightSum
 
-        let primary = Color(hue: hue, saturation: saturation,
-                            brightness: min(max(brightness, 0.32), 0.5))
-        let secondary = Color(hue: (hue + 0.06).truncatingRemainder(dividingBy: 1),
-                              saturation: min(saturation * 1.1, 0.8),
-                              brightness: min(max(brightness * 0.5, 0.12), 0.26))
-        return ArtworkColors(primary: primary, secondary: secondary)
+        let primary = PlatformColor.sRGB(hue: hue, saturation: saturation,
+                                         brightness: min(max(brightness, 0.32), 0.5))
+        let secondary = PlatformColor.sRGB(hue: (hue + 0.06).truncatingRemainder(dividingBy: 1),
+                                           saturation: min(saturation * 1.1, 0.8),
+                                           brightness: min(max(brightness * 0.5, 0.12), 0.26))
+        return ArtworkColors(primaryColor: primary, secondaryColor: secondary)
     }
 }
 

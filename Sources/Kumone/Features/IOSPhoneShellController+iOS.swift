@@ -125,13 +125,42 @@ final class IOSPhoneShellController: UIViewController, UITabBarControllerDelegat
                 DispatchQueue.main.async { self?.updateMiniPlayer(hasTrack: hasTrack) }
             }
             .store(in: &bag)
+        #if DEBUG
+        DispatchQueue.main.async { [weak self] in self?.debugStart() }
+        #endif
     }
+
+    #if DEBUG
+    /// `KUMONE_DEBUG_START=<tab>` or `<tab>/<destination>` (e.g.
+    /// `home/artist:6452`, `explore`, `library/collections`) opens a page at
+    /// launch, for screenshots without UI automation.
+    private func debugStart() {
+        guard let start = ProcessInfo.processInfo.environment["KUMONE_DEBUG_START"] else { return }
+        let parts = start.split(separator: "/").map(String.init)
+        guard let tab = IOSTab(rawValue: parts[0]) else { return }
+        select(tab)
+        guard parts.count > 1 else { return }
+        let target = parts[1].split(separator: ":").map(String.init)
+        let id = target.count > 1 ? Int(target[1]) : nil
+        let destination: Destination?
+        switch target[0] {
+        case "artist": destination = id.map { .artist($0) }
+        case "artistsongs": destination = id.map { .artistSongs(id: $0, name: "") }
+        case "playlist": destination = id.map { .playlist($0) }
+        case "album": destination = id.map { .album($0) }
+        case "toplists": destination = .toplists
+        case "collections": destination = .collections
+        default: destination = nil
+        }
+        if let destination { stacks[tab]?.pushDestination(destination, animated: false) }
+    }
+    #endif
 
     private static func rootController(for tab: IOSTab) -> UIViewController {
         switch tab {
-        case .home: return SwiftUIBridge.controller(HomeView())
-        case .explore: return SwiftUIBridge.controller(ExploreView())
-        case .fm: return SwiftUIBridge.controller(FMView())
+        case .home: return HomeViewController()
+        case .explore: return ExploreViewController()
+        case .fm: return FMViewController()
         case .search: return SearchViewController(query: "")
         case .library: return IOSLibraryViewController()
         }
