@@ -842,13 +842,45 @@ enum MusicAPI {
             let artists: [ArtistSummary]?
             let albums: [AlbumSummary]?
             let playlists: [PlaylistSummary]?
+            /// The categories in the order to show them: "songs", "artists",
+            /// "albums", "playlists".
+            let order: [String]?
         }
 
+        /// Empty (`{}`) when nothing matches.
         let result: Body?
     }
 
-    static func searchSuggest(_ keywords: String) async throws -> SearchSuggestResponse.Body? {
-        try await eapi(SearchSuggestResponse.self, "/search/suggest/web", ["s": keywords]).result
+    /// Songs, artists, albums and playlists matching what has been typed so
+    /// far (#238). The songs come in the legacy shape: no cover art.
+    static func searchSuggest(_ keywords: String,
+                              using client: MusicClient = .shared) async throws -> SearchSuggestResponse.Body? {
+        let data = try await client.eapi("/search/suggest/web", ["s": keywords])
+        return try client.decoded(SearchSuggestResponse.self, from: data).result
+    }
+
+    struct SearchKeywordSuggestResponse: Decodable {
+        struct Body: Decodable {
+            let allMatch: [Match]?
+        }
+
+        struct Match: Decodable {
+            let keyword: String
+        }
+
+        /// Empty (`{}`) when nothing matches.
+        let result: Body?
+    }
+
+    /// Whole search terms that complete what has been typed so far, as the
+    /// mobile client suggests them (#238); the typed text itself often comes
+    /// first.
+    static func searchSuggestKeywords(_ keywords: String,
+                                      using client: MusicClient = .shared) async throws -> [String] {
+        let data = try await client.eapi("/search/suggest/keyword", ["s": keywords])
+        let matches = try client.decoded(SearchKeywordSuggestResponse.self, from: data).result?.allMatch ?? []
+        var seen: Set<String> = []
+        return matches.map(\.keyword).filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     struct SearchDefaultResponse: Decodable {
