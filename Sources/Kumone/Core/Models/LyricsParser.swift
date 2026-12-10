@@ -38,12 +38,17 @@ struct ParsedLyrics: Hashable {
     var isInstrumental = false
     var contributor: String?
     var translationContributor: String?
+    /// False for words without a clock — plain text embedded in an uploaded
+    /// file (#209). Every line then sits at 0 with no word timing; nothing is
+    /// ever the active line, and a line is not a place to seek to.
+    var isSynced = true
 
     var isEmpty: Bool { lines.isEmpty }
 
-    /// Index of the active line for a playback position.
+    /// Index of the active line for a playback position. Always nil for
+    /// unsynced lyrics.
     func activeIndex(at time: TimeInterval) -> Int? {
-        guard !lines.isEmpty else { return nil }
+        guard isSynced, !lines.isEmpty else { return nil }
         var low = 0, high = lines.count - 1, result: Int? = nil
         while low <= high {
             let mid = (low + high) / 2
@@ -128,6 +133,19 @@ enum LyricsParser {
             lines.append(LyricLine(id: lines.count, time: lineStart, end: end, text: text, words: words))
         }
         return lines
+    }
+
+    /// Plain text with no timestamps, one line per non-empty line, in order.
+    static func parseUnsynced(_ text: String) -> ParsedLyrics {
+        var out = ParsedLyrics()
+        out.isSynced = false
+        let texts = text.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        out.lines = texts.enumerated().map { index, text in
+            LyricLine(id: index, time: 0, end: 0, text: text)
+        }
+        return out
     }
 
     static func parse(_ response: LyricResponse) -> ParsedLyrics {
