@@ -733,3 +733,6 @@
 "帮助" = "Help";
 "边栏" = "Sidebar";
 "播放进度" = "Playback Position";
+// Artist songs (#208)
+"热门" = "Popular";
+"最新" = "Latest";
