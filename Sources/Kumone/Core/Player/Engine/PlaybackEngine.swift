@@ -1,4 +1,3 @@
-#if os(macOS)
 import Accelerate
 import AudioToolbox
 import AVFoundation
@@ -5680,4 +5679,3 @@ final class PlaybackEngine: @unchecked Sendable {
         if isPaused, pauseDrain == nil, engine.isRunning { engine.pause() }
     }
 }
-#endif

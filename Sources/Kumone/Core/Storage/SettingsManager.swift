@@ -133,15 +133,15 @@ final class SettingsManager: ObservableObject {
         static let unblockSources = "settings.enabledUnblockSources"
         static let autoCheckUpdates = "settings.autoCheckUpdates"
         static let desktopLyrics = "settings.showDesktopLyrics"
-        #if os(macOS)
-        static let menuBarPlayer = "settings.showMenuBarPlayer"
         static let automix = "settings.automixEnabled"
-        static let spatialAudioPlayback = "settings.spatialAudioPlayback"
         static let automixTransitions = "settings.automixTransitions"
         static let automixOrder = "settings.automixOrder"
-        static let automixStems = "settings.automixStems"
         static let loudnessCompensation = "settings.loudnessCompensation"
         static let audioCacheLimit = "settings.audioCacheLimit"
+        #if os(macOS)
+        static let menuBarPlayer = "settings.showMenuBarPlayer"
+        static let spatialAudioPlayback = "settings.spatialAudioPlayback"
+        static let automixStems = "settings.automixStems"
         static let outputDevice = "settings.outputDeviceUID"
         #endif
         static let desktopLyricsCentered = "settings.desktopLyricsCentered"
@@ -275,25 +275,17 @@ final class SettingsManager: ObservableObject {
     @Published var showDesktopLyrics: Bool {
         didSet { UserDefaults.standard.set(showDesktopLyrics, forKey: Keys.desktopLyrics) }
     }
-    #if os(macOS)
 
     /// The AutoMix master switch. Off means no per-track analysis at all, and
     /// every sub-setting below is inert. Opt-in: AutoMix costs CPU (analysis),
     /// sometimes network (the order's candidates) and sometimes GPU (stems),
-    /// so it does not turn itself on. macOS-only for now (spec §7).
+    /// so it does not turn itself on.
+    ///
+    /// On iOS it also picks the player: on, playback moves from `AVPlayer` to
+    /// the dual-deck engine (`AutoMixPlaybackBackend`); off, iOS keeps its
+    /// `AVPlayer` path exactly as it was (#222).
     @Published var automixEnabled: Bool {
         didSet { UserDefaults.standard.set(automixEnabled, forKey: Keys.automix) }
-    }
-
-    /// Play through the system `AVPlayer` instead of the AutoMix engine while
-    /// AutoMix is off, so macOS can attach AirPods Spatial Audio (#179). Opt-in:
-    /// the engine path keeps gapless hand-overs and is what everyone gets by
-    /// default. Ignored while AutoMix is on, which needs the engine.
-    @Published var spatialAudioPlaybackEnabled: Bool {
-        didSet {
-            UserDefaults.standard.set(spatialAudioPlaybackEnabled,
-                                      forKey: Keys.spatialAudioPlayback)
-        }
     }
 
     /// Beat-matched / crossfaded hand-overs between queue tracks. Off still
@@ -314,13 +306,6 @@ final class SettingsManager: ObservableObject {
         didSet { UserDefaults.standard.set(automixOrderEnabled, forKey: Keys.automixOrder) }
     }
 
-    /// Let a hand-over separate stems on the GPU. Real money in heat and
-    /// battery, and it needs a model on disk, so it is opt-in on top of
-    /// opt-in; without it every gesture plays its whole-mix form.
-    @Published var automixStemsEnabled: Bool {
-        didSet { UserDefaults.standard.set(automixStemsEnabled, forKey: Keys.automixStems) }
-    }
-
     /// Even out mastering loudness differences between songs, so the next
     /// track does not arrive several dB louder. Needs AutoMix's per-track
     /// analysis, so it is inert while AutoMix is off.
@@ -329,6 +314,25 @@ final class SettingsManager: ObservableObject {
             UserDefaults.standard.set(loudnessCompensationEnabled,
                                       forKey: Keys.loudnessCompensation)
         }
+    }
+    #if os(macOS)
+
+    /// Play through the system `AVPlayer` instead of the AutoMix engine while
+    /// AutoMix is off, so macOS can attach AirPods Spatial Audio (#179). Opt-in:
+    /// the engine path keeps gapless hand-overs and is what everyone gets by
+    /// default. Ignored while AutoMix is on, which needs the engine.
+    @Published var spatialAudioPlaybackEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(spatialAudioPlaybackEnabled,
+                                      forKey: Keys.spatialAudioPlayback)
+        }
+    }
+
+    /// Let a hand-over separate stems on the GPU. Real money in heat and
+    /// battery, and it needs a model on disk, so it is opt-in on top of
+    /// opt-in; without it every gesture plays its whole-mix form.
+    @Published var automixStemsEnabled: Bool {
+        didSet { UserDefaults.standard.set(automixStemsEnabled, forKey: Keys.automixStems) }
     }
 
     /// Audio cache LRU limit in bytes; 0 = unlimited. AudioCache reads the
@@ -356,11 +360,11 @@ final class SettingsManager: ObservableObject {
 
     static let mainWindowAmbientBackgroundIntensityRange = 0.5...1.5
 
-    #if os(macOS)
     /// Default song-cache ceiling, shared with `AudioCache` so the two cannot
-    /// disagree about what "unset" means.
+    /// disagree about what "unset" means. iOS sizes `EngineAudioCache` from its
+    /// own cache settings instead (see `AutoMixPlaybackBackend`), and only
+    /// reads this as the value before that first sizing.
     nonisolated static let defaultAudioCacheLimit: Int64 = 2_147_483_648  // 2 GB
-    #endif
 
     /// Artwork-tinted overlay on the main app interface.
     @Published var showMainWindowAmbientBackground: Bool {
@@ -476,16 +480,16 @@ final class SettingsManager: ObservableObject {
         }
         autoCheckUpdates = defaults.object(forKey: Keys.autoCheckUpdates) as? Bool ?? true
         showDesktopLyrics = defaults.object(forKey: Keys.desktopLyrics) as? Bool ?? false
-        #if os(macOS)
         automixEnabled = defaults.object(forKey: Keys.automix) as? Bool ?? false
-        spatialAudioPlaybackEnabled =
-            defaults.object(forKey: Keys.spatialAudioPlayback) as? Bool ?? false
         automixTransitionsEnabled =
             defaults.object(forKey: Keys.automixTransitions) as? Bool ?? true
         automixOrderEnabled = defaults.object(forKey: Keys.automixOrder) as? Bool ?? false
-        automixStemsEnabled = defaults.object(forKey: Keys.automixStems) as? Bool ?? false
         loudnessCompensationEnabled =
             defaults.object(forKey: Keys.loudnessCompensation) as? Bool ?? true
+        #if os(macOS)
+        spatialAudioPlaybackEnabled =
+            defaults.object(forKey: Keys.spatialAudioPlayback) as? Bool ?? false
+        automixStemsEnabled = defaults.object(forKey: Keys.automixStems) as? Bool ?? false
         audioCacheLimit = (defaults.object(forKey: Keys.audioCacheLimit) as? Int64)
             ?? Self.defaultAudioCacheLimit
         outputDeviceUID = defaults.string(forKey: Keys.outputDevice) ?? ""

@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 /// Persistent, quality-independent home for `TrackAnalysis` (spec §3).
@@ -159,6 +158,13 @@ actor AnalysisStore {
 
     private nonisolated func ensureDirectory() {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        #if os(iOS)
+        // Derived data, recomputed on a miss: it must not ride along in the
+        // listener's iCloud backup (#222).
+        var url = directory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
+        #endif
     }
 }
-#endif
