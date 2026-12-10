@@ -6,7 +6,7 @@
 //   symbol, headline title, secondary subtitle, optional 重试 button.
 // - `SkeletonBlock`: `SkeletonView` — quaternary rounded block with a
 //   sweeping highlight (Core Animation, paused under Reduce Motion).
-// - `GradientCapsuleButton`: the accent-gradient 播放全部 capsule with its shadow.
+// - `TrackPageCapsuleButton`: the accent-gradient 播放全部 capsule with its shadow.
 // - `CapsuleButton`: the `.primary.opacity(0.06)` capsule (收藏, 心动模式, 下载任务…).
 // - `CircleIconButton`: an icon in a 0.06 circle (share).
 // - `ListSearchField`: the in-list search capsule at the end of an action row.
@@ -180,7 +180,7 @@ final class SkeletonBlock: NSView {
 }
 
 /// The accent-gradient capsule (播放全部): white semibold label with an icon.
-final class GradientCapsuleButton: PressableControl {
+final class TrackPageCapsuleButton: PressableControl {
     private let gradient = CAGradientLayer()
     private let label: NSTextField
     private let icon = NSImageView()

@@ -205,12 +205,6 @@ final class AlbumDetailViewController: UIViewController {
     }
 }
 
-extension UIFont {
-    func withWeight(_ weight: UIFont.Weight) -> UIFont {
-        let descriptor = fontDescriptor.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: weight]])
-        return UIFont(descriptor: descriptor, size: pointSize)
-    }
-}
 
 /// A horizontal shelf of album cover cards (`CoverCardBody`): 160pt cover,
 /// 2-line 13pt title, release date; tapping opens the album.
@@ -221,7 +215,7 @@ final class CoverShelfView: UIView {
         scroll.showsHorizontalScrollIndicator = false
         scroll.alwaysBounceHorizontal = true
         let stack = UIStackView(arrangedSubviews: albums.map { album in
-            CoverCardView(coverURL: album.picUrl?.resizedImageURL(384), title: album.name,
+            AlbumShelfCardView(coverURL: album.picUrl?.resizedImageURL(384), title: album.name,
                           subtitle: Formatters.date(fromMS: album.publishTime)) {
                 AppRouter.shared.open(.album(album.id))
             }
@@ -238,7 +232,7 @@ final class CoverShelfView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
-final class CoverCardView: UIControl {
+final class AlbumShelfCardView: UIControl {
     private let action: () -> Void
 
     init(coverURL: URL?, title: String, subtitle: String?, size: CGFloat = Theme.Layout.cardSize,

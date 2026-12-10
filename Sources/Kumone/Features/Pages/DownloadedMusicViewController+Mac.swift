@@ -19,7 +19,7 @@ final class DownloadedMusicViewController: NSViewController {
                                              padding: NSSize(width: 14, height: 7))
     private let tasksButton = CapsuleButton(title: String(localized: "下载任务"), symbol: "arrow.down.circle",
                                             fontSize: 12.5, padding: NSSize(width: 14, height: 7))
-    private let playAllButton = GradientCapsuleButton(title: String(localized: "播放全部"), fontSize: 12.5,
+    private let playAllButton = TrackPageCapsuleButton(title: String(localized: "播放全部"), fontSize: 12.5,
                                                       padding: NSSize(width: 14, height: 7), shadowOpacity: 0)
     // Selection header
     private let selectedLabel = NSTextField.label(font: .systemFont(ofSize: 12), color: .secondaryLabelColor)

@@ -109,7 +109,7 @@ final class AlbumDetailViewController: NSViewController {
 
     private func makeHeader(subscribe: Bool) -> DetailHeaderView {
         let header = DetailHeaderView()
-        let play = GradientCapsuleButton(title: String(localized: "播放"))
+        let play = TrackPageCapsuleButton(title: String(localized: "播放"))
         play.onPress = { [weak self] in self?.model.playAll() }
         header.actionRow.addArrangedSubview(play)
         let download = CollectionDownloadControl(owner: model.owner, name: "")
