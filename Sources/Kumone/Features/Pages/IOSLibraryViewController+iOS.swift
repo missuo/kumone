@@ -52,6 +52,7 @@ final class IOSLibraryViewController: UIViewController, UICollectionViewDelegate
         // The last row keeps the breathing margin above the player chrome.
         collectionView.contentInset.bottom = Theme.Layout.scrollBreathingMargin
         view.addSubview(collectionView)
+        adoptContentScrollView(collectionView)
 
         configureDataSource()
         applySnapshot(animated: false)

@@ -40,6 +40,7 @@ final class DownloadTasksViewController: UIViewController, UICollectionViewDeleg
         collectionView.backgroundColor = .clear
         collectionView.delegate = self
         view.addSubview(collectionView)
+        adoptContentScrollView(collectionView)
 
         let headerRegistration = UICollectionView.CellRegistration<UICollectionViewCell, Item> { [weak self] cell, _, _ in
             guard let self else { return }

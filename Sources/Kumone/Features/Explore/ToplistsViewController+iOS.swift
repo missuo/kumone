@@ -27,6 +27,7 @@ final class ToplistsViewController: UIViewController, UICollectionViewDelegate {
         collectionView.contentInset.bottom = IOSPageMetrics.playerClearance
         collectionView.register(ToplistCardCell.self, forCellWithReuseIdentifier: ToplistCardCell.reuseIdentifier)
         IOSPageMetrics.pinHorizontallyToSafeArea(collectionView, in: view)
+        adoptContentScrollView(collectionView)
         dataSource = UICollectionViewDiffableDataSource<Int, ToplistItem>(collectionView: collectionView) {
             collectionView, indexPath, toplist in
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: ToplistCardCell.reuseIdentifier,

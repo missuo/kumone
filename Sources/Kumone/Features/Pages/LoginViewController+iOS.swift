@@ -84,6 +84,7 @@ final class LoginViewController: UIViewController, UITextFieldDelegate {
         scrollView.alwaysBounceVertical = true
         scrollView.keyboardDismissMode = .interactive
         view.addPinnedSubview(scrollView)
+        adoptContentScrollView(scrollView)
 
         content.axis = .vertical
         content.alignment = .center

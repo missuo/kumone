@@ -71,6 +71,7 @@ final class ExploreViewController: UIViewController, UICollectionViewDelegate {
         collectionView.register(LoadingFooterView.self, forSupplementaryViewOfKind: BrowseLayout.footerKind,
                                 withReuseIdentifier: LoadingFooterView.reuseIdentifier)
         IOSPageMetrics.pinHorizontallyToSafeArea(collectionView, in: view)
+        adoptContentScrollView(collectionView)
 
         dataSource = UICollectionViewDiffableDataSource<Section, Item>(collectionView: collectionView) {
             [weak self] collectionView, indexPath, item in

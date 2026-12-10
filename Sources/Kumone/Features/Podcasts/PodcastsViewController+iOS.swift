@@ -48,6 +48,7 @@ final class PodcastsViewController: UIViewController, UICollectionViewDelegate {
         refresh.addAction(UIAction { [weak self] _ in self?.refresh() }, for: .valueChanged)
         collectionView.refreshControl = refresh
         IOSPageMetrics.pinHorizontallyToSafeArea(collectionView, in: view)
+        adoptContentScrollView(collectionView)
         configureDataSource()
 
         coalescedChanges(of: model, model.subscribed) { [weak self] in self?.render() }.store(in: &bag)

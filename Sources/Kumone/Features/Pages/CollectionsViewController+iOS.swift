@@ -66,6 +66,7 @@ final class CollectionsViewController: UIViewController, UICollectionViewDelegat
         collectionView.register(CoverCardCell.self, forCellWithReuseIdentifier: CoverCardCell.reuseIdentifier)
         collectionView.register(ArtistCardCell.self, forCellWithReuseIdentifier: ArtistCardCell.reuseIdentifier)
         IOSPageMetrics.pinHorizontallyToSafeArea(collectionView, in: view)
+        adoptContentScrollView(collectionView)
 
         dataSource = UICollectionViewDiffableDataSource<Section, Item>(collectionView: collectionView) {
             [weak self] collectionView, indexPath, item in

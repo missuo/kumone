@@ -62,6 +62,7 @@ final class SearchSuggestionsViewController: UIViewController, UICollectionViewD
         collectionView.accessibilityIdentifier = "searchSuggestions"
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(collectionView)
+        adoptContentScrollView(collectionView)
         NSLayoutConstraint.activate([
             collectionView.topAnchor.constraint(equalTo: view.topAnchor),
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),

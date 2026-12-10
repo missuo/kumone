@@ -54,6 +54,7 @@ final class SidebarViewController: UIViewController, UICollectionViewDelegate {
         collectionView.delegate = self
         collectionView.showsVerticalScrollIndicator = false
         view.addPinnedSubview(collectionView)
+        adoptContentScrollView(collectionView)
 
         footer.translatesAutoresizingMaskIntoConstraints = false
         footer.onSearch = { [weak self] in self?.select(.search) }

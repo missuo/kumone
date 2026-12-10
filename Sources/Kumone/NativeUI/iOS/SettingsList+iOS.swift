@@ -138,6 +138,7 @@ class SettingsListController: UIViewController, UICollectionViewDelegate {
         collectionView.delegate = self
         collectionView.keyboardDismissMode = .onDrag
         view.addSubview(collectionView)
+        adoptContentScrollView(collectionView)
         configureDataSource()
         applyRows(animated: false)
     }
