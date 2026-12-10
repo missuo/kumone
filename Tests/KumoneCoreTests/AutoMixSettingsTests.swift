@@ -92,19 +92,11 @@ import Testing
     #if os(macOS)
     // MARK: - Playback backend selection
 
-    @Test func disablingAutoMixSelectsAVPlayerBackend() {
-        let settings = SettingsManager.shared
-        let original = settings.automixEnabled
-        defer { settings.automixEnabled = original }
-
-        settings.automixEnabled = false
-        #expect(PlayerService.shared.usesAVPlayerBackend)
-
-        settings.automixEnabled = true
-        #expect(!PlayerService.shared.usesAVPlayerBackend)
-
-        settings.automixEnabled = false
-        #expect(PlayerService.shared.usesAVPlayerBackend)
+    @Test func avPlayerBackendIsOptInAndOnlyWithoutAutoMix() {
+        #expect(!PlayerService.prefersAVPlayerBackend(automixEnabled: false, spatialAudioPlayback: false))
+        #expect(PlayerService.prefersAVPlayerBackend(automixEnabled: false, spatialAudioPlayback: true))
+        #expect(!PlayerService.prefersAVPlayerBackend(automixEnabled: true, spatialAudioPlayback: true))
+        #expect(!PlayerService.prefersAVPlayerBackend(automixEnabled: true, spatialAudioPlayback: false))
     }
     #endif
 }

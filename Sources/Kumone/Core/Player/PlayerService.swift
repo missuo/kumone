@@ -202,10 +202,16 @@ final class PlayerService: ObservableObject {
 
     // MARK: - Engine
 
-    /// When AutoMix is disabled on macOS, playback falls back to `AVPlayer`
-    /// so macOS system default AirPods routing supports Spatial Audio.
+    /// With the opt-in Spatial Audio setting on and AutoMix off, playback
+    /// goes through `AVPlayer` so macOS's default AirPods routing can attach
+    /// Spatial Audio (#179). Everyone else stays on the gapless engine.
     var usesAVPlayerBackend: Bool {
-        !SettingsManager.shared.automixEnabled
+        Self.prefersAVPlayerBackend(automixEnabled: SettingsManager.shared.automixEnabled,
+                                    spatialAudioPlayback: SettingsManager.shared.spatialAudioPlaybackEnabled)
+    }
+
+    static func prefersAVPlayerBackend(automixEnabled: Bool, spatialAudioPlayback: Bool) -> Bool {
+        spatialAudioPlayback && !automixEnabled
     }
 
     private var isCurrentSourceLoaded: Bool {
@@ -222,7 +228,7 @@ final class PlayerService: ObservableObject {
     private var pendingAudioResourceLoader: CachingAudioResourceLoader?
     private var avItemRetryGeneration: Int?
     private var currentOutputDeviceID: AudioDeviceID?
-    private var lastObservedAutomixEnabled = SettingsManager.shared.automixEnabled
+    private var lastObservedUsesAVPlayerBackend = false
     /// The deck currently carrying the audible track; hand-overs flip it.
     private var activeDeck: Deck = .a
     /// The active deck has a source loaded (file or progressive stream).
@@ -493,18 +499,18 @@ final class PlayerService: ObservableObject {
         }
         restoreState()
         let settings = SettingsManager.shared
-        lastObservedAutomixEnabled = settings.automixEnabled
+        lastObservedUsesAVPlayerBackend = usesAVPlayerBackend
         autoMixSettingsObservation = settings.$automixEnabled
-            .combineLatest(settings.$automixOrderEnabled)
-            .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 }
+            .combineLatest(settings.$automixOrderEnabled, settings.$spatialAudioPlaybackEnabled)
+            .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 && $0.2 == $1.2 }
             // @Published emits before assignment; reconcile after both values are stored.
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                let automixChanged = settings.automixEnabled != self.lastObservedAutomixEnabled
-                if automixChanged {
-                    self.lastObservedAutomixEnabled = settings.automixEnabled
-                    self.handleBackendModeChange(automixEnabled: settings.automixEnabled)
+                let usesAVPlayer = self.usesAVPlayerBackend
+                if usesAVPlayer != self.lastObservedUsesAVPlayerBackend {
+                    self.lastObservedUsesAVPlayerBackend = usesAVPlayer
+                    self.handleBackendModeChange(toEngine: !usesAVPlayer)
                 }
                 self.reconcileQueueOrderAvailability()
                 if settings.automixEnabled, self.currentAnalysis == nil,
@@ -3367,13 +3373,13 @@ final class PlayerService: ObservableObject {
         }
     }
 
-    private func handleBackendModeChange(automixEnabled: Bool) {
+    private func handleBackendModeChange(toEngine: Bool) {
         let track = currentTrack
         let wasPlaying = isPlaying
         let capturedLease = offlinePlaybackLease
         offlinePlaybackLease = nil
 
-        if automixEnabled {
+        if toEngine {
             let avTime = avPlayer.currentTime().seconds
             let resumeTime = max(0, (avItemLoaded && avTime.isFinite && avTime >= 0) ? avTime : progress)
             invalidateTrackPreparation()

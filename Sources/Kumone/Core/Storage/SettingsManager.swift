@@ -135,6 +135,7 @@ final class SettingsManager: ObservableObject {
         #if os(macOS)
         static let menuBarPlayer = "settings.showMenuBarPlayer"
         static let automix = "settings.automixEnabled"
+        static let spatialAudioPlayback = "settings.spatialAudioPlayback"
         static let automixTransitions = "settings.automixTransitions"
         static let automixOrder = "settings.automixOrder"
         static let automixStems = "settings.automixStems"
@@ -274,6 +275,17 @@ final class SettingsManager: ObservableObject {
     /// so it does not turn itself on. macOS-only for now (spec §7).
     @Published var automixEnabled: Bool {
         didSet { UserDefaults.standard.set(automixEnabled, forKey: Keys.automix) }
+    }
+
+    /// Play through the system `AVPlayer` instead of the AutoMix engine while
+    /// AutoMix is off, so macOS can attach AirPods Spatial Audio (#179). Opt-in:
+    /// the engine path keeps gapless hand-overs and is what everyone gets by
+    /// default. Ignored while AutoMix is on, which needs the engine.
+    @Published var spatialAudioPlaybackEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(spatialAudioPlaybackEnabled,
+                                      forKey: Keys.spatialAudioPlayback)
+        }
     }
 
     /// Beat-matched / crossfaded hand-overs between queue tracks. Off still
@@ -457,6 +469,8 @@ final class SettingsManager: ObservableObject {
         showDesktopLyrics = defaults.object(forKey: Keys.desktopLyrics) as? Bool ?? false
         #if os(macOS)
         automixEnabled = defaults.object(forKey: Keys.automix) as? Bool ?? false
+        spatialAudioPlaybackEnabled =
+            defaults.object(forKey: Keys.spatialAudioPlayback) as? Bool ?? false
         automixTransitionsEnabled =
             defaults.object(forKey: Keys.automixTransitions) as? Bool ?? true
         automixOrderEnabled = defaults.object(forKey: Keys.automixOrder) as? Bool ?? false
