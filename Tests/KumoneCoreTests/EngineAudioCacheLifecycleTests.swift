@@ -276,7 +276,7 @@ private let remote = URL(string: "https://example.invalid/song.flac")!
             .appendingPathComponent("engine-cache-switch-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let setting = SongCacheSwitch(true)
-        let gate = CacheLifecycleGate()
+        let gate = LifecycleGate()
         let cache = EngineAudioCache(
             directory: root.appendingPathComponent("Audio"), limitBytes: 0,
             temporaryDirectory: root.appendingPathComponent("AudioTemporary"),
@@ -297,7 +297,7 @@ private let remote = URL(string: "https://example.invalid/song.flac")!
     }
 }
 
-private actor CacheLifecycleGate {
+private actor LifecycleGate {
     private var isOpen = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
     func wait() async {
