@@ -18,15 +18,17 @@ enum DestinationControllers {
         case .album(let id):
             return SwiftUIBridge.page(AlbumDetailView(albumID: id))
         case .artist(let id):
-            return SwiftUIBridge.page(ArtistDetailView(artistID: id))
+            return ArtistDetailViewController(artistID: id)
+        case .artistSongs(let id, let name):
+            return ArtistSongsViewController(artistID: id, name: name)
         case .daily:
             return SwiftUIBridge.page(DailySongsView())
         case .toplists:
-            return SwiftUIBridge.page(ToplistsView())
+            return ToplistsViewController()
         case .recents:
             return SwiftUIBridge.page(RecentsView())
         case .collections:
-            return SwiftUIBridge.page(CollectionsView())
+            return CollectionsViewController()
         case .cloud:
             return SwiftUIBridge.page(CloudView())
         case .search(let query):

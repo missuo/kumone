@@ -224,6 +224,22 @@ final class MainShellViewController: NSViewController {
 
     #if DEBUG
     func debugSelect(_ item: SidebarItem) { select(item) }
+
+    /// Scrolls the top page's largest vertical scroll view to `y`.
+    func debugScrollTopPage(to y: CGFloat) {
+        guard let page = stack.topController?.view else { return }
+        var best: NSScrollView?
+        func visit(_ view: NSView) {
+            if let scroll = view as? NSScrollView, scroll.hasVerticalScroller,
+               scroll.frame.height > (best?.frame.height ?? 0) { best = scroll }
+            view.subviews.forEach(visit)
+        }
+        visit(page)
+        guard let scroll = best else { return }
+        let maxY = max(0, (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: min(y, maxY)))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
     #endif
 
     func goBack() {
@@ -254,9 +270,9 @@ final class MainShellViewController: NSViewController {
         likedSongsRootID = nil
         switch item {
         case .downloaded: return SwiftUIBridge.page(DownloadedMusicView())
-        case .home: return SwiftUIBridge.page(HomeView())
-        case .explore: return SwiftUIBridge.page(ExploreView())
-        case .fm: return SwiftUIBridge.page(FMView())
+        case .home: return HomeViewController()
+        case .explore: return ExploreViewController()
+        case .fm: return FMViewController()
         case .search: return SwiftUIBridge.page(SearchView(query: ""))
         case .likedSongs:
             if let playlist = account.likedSongsPlaylist {
@@ -266,7 +282,7 @@ final class MainShellViewController: NSViewController {
             return LoginPromptViewController()
         case .daily: return SwiftUIBridge.page(DailySongsView())
         case .recents: return SwiftUIBridge.page(RecentsView())
-        case .collections: return SwiftUIBridge.page(CollectionsView())
+        case .collections: return CollectionsViewController()
         case .cloud: return SwiftUIBridge.page(CloudView())
         case .playlist(let id): return SwiftUIBridge.page(PlaylistDetailView(playlistID: id))
         }

@@ -330,8 +330,8 @@ final class AmbientTintView: NSView {
 
     private func apply(animated: Bool) {
         let isDark = effectiveAppearance.isDark
-        let primary = NSColor(colors.primary)
-        let secondary = NSColor(colors.secondary)
+        let primary = colors.primaryColor
+        let secondary = colors.secondaryColor
         let glowOpacity = MainWindowAmbientOpacity.glow(isDark: isDark, intensity: intensity)
         CATransaction.begin()
         CATransaction.setAnimationDuration(animated && !MacMotion.reduceMotion ? 0.6 : 0)

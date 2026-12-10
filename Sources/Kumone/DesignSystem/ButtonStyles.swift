@@ -74,51 +74,6 @@ struct PressableButtonStyle: ButtonStyle {
     }
 }
 
-/// Filter chips (category pickers).
-struct ChipButtonStyle: ButtonStyle {
-    var isSelected: Bool
-
-    #if os(macOS)
-    @State private var isHovering = false
-    #endif
-
-    func makeBody(configuration: Configuration) -> some View {
-        #if os(macOS)
-        configuration.label
-            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(
-                Capsule().fill(
-                    isSelected
-                        ? AnyShapeStyle(Theme.accent)
-                        : AnyShapeStyle(.primary.opacity(isHovering ? 0.1 : 0.06))
-                )
-            )
-            .foregroundStyle(isSelected ? .white : .primary)
-            .scaleEffect(configuration.isPressed ? 0.95 : (isHovering ? 1.03 : 1.0))
-            .animation(AppAnimation.spring, value: configuration.isPressed)
-            .animation(AppAnimation.spring, value: isHovering)
-            .onHover { isHovering = $0 }
-        #else
-        configuration.label
-            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(
-                Capsule().fill(
-                    isSelected
-                        ? AnyShapeStyle(Theme.accent)
-                        : AnyShapeStyle(.primary.opacity(0.06))
-                )
-            )
-            .foregroundStyle(isSelected ? .white : .primary)
-            .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
-            .animation(AppAnimation.spring, value: configuration.isPressed)
-        #endif
-    }
-}
-
 extension ButtonStyle where Self == InteractiveCardStyle {
     static var interactiveCard: InteractiveCardStyle { InteractiveCardStyle() }
 }
@@ -131,6 +86,3 @@ extension ButtonStyle where Self == PressableButtonStyle {
     static var pressable: PressableButtonStyle { PressableButtonStyle() }
 }
 
-extension ButtonStyle where Self == ChipButtonStyle {
-    static func chip(isSelected: Bool) -> ChipButtonStyle { ChipButtonStyle(isSelected: isSelected) }
-}

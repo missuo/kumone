@@ -68,9 +68,40 @@ The rewrite is incremental so the app builds and runs at every step:
   notifications (`app.kumone.debug`, see `MacShellDebugHooks`) to drive the
   shell and snapshot windows without clicks (including `snapshot-menubar:`,
   `snapshot-lyrics:`, `lyrics-demo:`, `devices-open`, `snapshot-class:`,
-  `automix-open`, `front-size:` — see the list on `MacShellDebugHooks`);
+  `automix-open`, `front-size:`, `scroll:<y>` — see the list on
+  `MacShellDebugHooks`). Several dev instances may run at once: launch with
+  `KUMONE_DEBUG_HOOKS_ID=<id>` and prefix commands `<id>@` so only yours
+  answers;
   `KUMONE_DEBUG_MATERIALS=1`
   swaps Liquid Glass for materials so offscreen snapshots show content.
+
+## Browse cards, shelves and grids (NativeUI)
+
+Shared by the browse pages (推荐, 精选, 漫游, artist, 我的收藏, 排行榜) and meant
+for any page showing playlists, albums or artists (e.g. search results):
+
+- Models (`NativeUI/BrowseCards.swift`): `CoverCardModel` (`.playlist(_:)`,
+  `.album(_:subtitle:)`, `.toplist(_:)`), `ArtistCardModel`,
+  `FeatureCardModel`; `CardActions.play(_:)` / `.open(_:)` start playback
+  or the home feature cards. Models are `Hashable` diffable identifiers.
+- macOS (`NativeUI/Mac/`): `CoverCardView` / `CoverCardItem` /
+  `CenteredCoverCardItem` (hover play button, ▶︎ badge, caption),
+  `ArtistCardView` / `ArtistCardItem`, `FeatureCardView`, `ShelfView`
+  (header + sideways `NSCollectionView`; `setCovers` / `setArtists`),
+  `SectionHeaderView` (chevron action, trailing accessory link),
+  `HorizontalScrollView` (hands vertical wheel gestures to the page),
+  `CardGridLayout` (adaptive `CardGrid` columns for `NSCollectionView`),
+  `ChipBar`, `PageScrollView` (a vertical stack page with the player
+  clearance), `ShimmerView`, `StateMessageView`, `GradientCapsuleButton`,
+  `SoftCapsuleButton`.
+- iOS (`NativeUI/iOS/`): `CoverCardCell`, `ArtistCardCell`,
+  `FeatureCardCell`, `ChipCell`, `SectionHeaderView` (supplementary),
+  `BrowseLayout.shelf/grid/single` (compositional sections; orthogonal
+  shelves), `IOSPageMetrics` (bottom clearance, safe-area pinning so shelves
+  clip at the content edge), `ShimmerView`, `StateMessageView(Cell)`,
+  `GradientCapsuleButton`, `SoftCapsuleButton`.
+- Song lists on these pages (artist 热门单曲, 全部歌曲) are the shared
+  `TrackListController`, with the page chrome as its header / footer.
 
 ## State and updates
 
@@ -193,6 +224,12 @@ in-app snapshots show content.
 - Shared UIKit pieces in `NativeUI/iOS/`: `ArtworkImageView`,
   `GlassSurfaceView`, `IconButton`, `Haptics`, `ToastOverlayView` /
   `PassthroughView`, and `UIView+Layout` helpers.
+- DEBUG launch hook: `SIMCTL_CHILD_KUMONE_DEBUG_START=<tab>[/<page>]`
+  (`home/artist:6452`, `home/artistsongs:6452`, `home/toplists`,
+  `library/collections`, `explore`, `fm`) opens a page at launch, so
+  `xcrun simctl launch` + `io screenshot` work without UI automation. A fresh
+  simulator skips the first-launch sums with
+  `simctl spawn <udid> defaults write sb.moe.kumone-ios upstream.hosts -data 7b22617069223a3136332c2263646e223a3132367d`.
 - Screenshot tour: `TEST_RUNNER_KUMONE_SHOT_DIR=<dir>
-  [TEST_RUNNER_KUMONE_TOUR=tabs,library,settings,push,play,nowplaying,scroll,edge,ipad]
+  [TEST_RUNNER_KUMONE_TOUR=tabs,library,settings,push,play,nowplaying,scroll,edge,ipad,browse]
   xcodebuild test … -only-testing:KumoneIOSUITests/KumoneIOSUITests/testShellTour`.

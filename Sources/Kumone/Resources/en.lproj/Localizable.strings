@@ -737,3 +737,6 @@
 // Artist songs (#208)
 "热门" = "Popular";
 "最新" = "Latest";
+"全部歌曲" = "All Songs";
+"共 %lld 首" = "%lld songs";
+"这位歌手还没有歌曲" = "No songs from this artist yet";
