@@ -82,12 +82,12 @@ import Testing
             LyricWord(text: " 你", start: 1, duration: 1),
         ]
         let line = LyricLine(id: 0, time: 0, end: 2, text: "爱， 你", words: words)
-        let halfway = LyricMainText.alphas(for: line, words: words, at: 0.5)
+        let halfway = KaraokeWipe.alphas(for: line, words: words, at: 0.5)
         #expect(halfway.count == 4)
         #expect(halfway[1] == halfway[0])
         #expect(halfway[2] == halfway[0])
         #expect(halfway[3] == 0.28)
-        let sung = LyricMainText.alphas(for: line, words: words, at: 1)
+        let sung = KaraokeWipe.alphas(for: line, words: words, at: 1)
         #expect(sung.prefix(3).allSatisfy { abs($0 - 1) < 1e-9 })
     }
 }

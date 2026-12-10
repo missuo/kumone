@@ -15,7 +15,7 @@
 
 **雲の音 — 原生 macOS 与 iOS 音乐播放器**
 
-SwiftUI 编写 · 无第三方服务器 · Sparkle 自动更新
+AppKit 与 UIKit 编写 · 无第三方服务器 · Sparkle 自动更新
 
 [![Platform](https://img.shields.io/badge/platform-macOS%2015%2B-blue?logo=apple)](#构建)
 [![Swift](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](Package.swift)
@@ -143,7 +143,7 @@ Kumone 是从零编写的 Swift 实现，未复制以下项目的代码，但深
 - [YesPlayMusic](https://github.com/qier222/YesPlayMusic)（MIT，© qier222）— 功能设计，以及参考其 API 设计规范
 - [kaset](https://github.com/sozercan/kaset)（MIT，© sozercan）— UI 设计系统、动效与 SwiftPM 打包方案的参考
 - 开源灰色歌曲解锁服务项目（LGPL-3.0-only）— 参考其 API 设计规范与音源匹配策略（`UnblockService.swift` 为独立的 Swift 重新实现）
-- [LyricsX](https://github.com/ddddxxx/LyricsX)（MPL-2.0，© ddddxxx）— 桌面歌词窗口的设计参考（窗口配置、屏幕比例定位；`DesktopLyrics.swift` 为独立的 SwiftUI 实现）
+- [LyricsX](https://github.com/ddddxxx/LyricsX)（MPL-2.0，© ddddxxx）— 桌面歌词窗口的设计参考（窗口配置、屏幕比例定位；`DesktopLyrics.swift` 为独立的 AppKit 实现）
 
 ## 协议与说明
 

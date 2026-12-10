@@ -1,5 +1,5 @@
 import Combine
-import SwiftUI
+import Foundation
 
 /// Shares the current track artwork and palette between app surfaces.
 @MainActor
@@ -42,6 +42,9 @@ final class NowPlayingArtworkStore: ObservableObject {
     convenience init() {
         self.init(player: PlayerService.shared)
     }
+
+    /// The one store the native shells share (main window, now playing).
+    static let shared = NowPlayingArtworkStore()
 
     func update(trackID: Int?, artworkURL: String?) {
         guard self.trackID != trackID || self.artworkURL != artworkURL else { return }

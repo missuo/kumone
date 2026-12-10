@@ -241,6 +241,7 @@
 "点击封面打开专辑" = "Click Artwork to Open Album";
 "左滑歌词查看评论" = "Swipe Left from Lyrics for Comments";
 "关闭后仍可在播放页菜单中「查看评论」" = "When off, View Comments is still in the now-playing menu";
+"触感反馈" = "Haptic Feedback";
 "逐字歌词（卡拉OK）" = "Word-by-Word Lyrics (Karaoke)";
 "日文歌词读音" = "Japanese Lyrics Reading";
 "关闭" = "Off";
@@ -708,6 +709,32 @@
 "无法识别这首歌曲" = "Unable to identify this song";
 "无法识别这条评论" = "Unable to identify this comment";
 
+/* Native macOS main menu and shell */
+"关于 Kumone" = "About Kumone";
+"服务" = "Services";
+"隐藏 Kumone" = "Hide Kumone";
+"隐藏其他" = "Hide Others";
+"全部显示" = "Show All";
+"文件" = "File";
+"编辑" = "Edit";
+"撤销" = "Undo";
+"重做" = "Redo";
+"剪切" = "Cut";
+"拷贝" = "Copy";
+"粘贴" = "Paste";
+"粘贴并匹配样式" = "Paste and Match Style";
+"删除" = "Delete";
+"显示" = "View";
+"进入全屏幕" = "Enter Full Screen";
+"退出全屏幕" = "Exit Full Screen";
+"窗口" = "Window";
+"最小化" = "Minimize";
+"缩放" = "Zoom";
+"前置全部窗口" = "Bring All to Front";
+"帮助" = "Help";
+"边栏" = "Sidebar";
+"播放进度" = "Playback Position";
+
 // Siri & Shortcuts (Sources/Kumone/Intents). Spoken aloud, so keep them short.
 "播放歌曲" = "Play Song";
 "歌名" = "Song";
@@ -750,3 +777,124 @@
 // Artist songs (#208)
 "热门" = "Popular";
 "最新" = "Latest";
+// Artist songs (#208)
+"热门" = "Popular";
+"最新" = "Latest";
+
+/* Native now-playing page: lyrics size menu (#187) */
+"歌词字号" = "Lyrics Size";
+"放大歌词" = "Larger Lyrics";
+"缩小歌词" = "Smaller Lyrics";
+"恢复默认字号" = "Default Size";
+"全部歌曲" = "All Songs";
+"共 %lld 首" = "%lld songs";
+"这位歌手还没有歌曲" = "No songs from this artist yet";
+// Artist songs (#208)
+"热门" = "Popular";
+"最新" = "Latest";
+
+// Settings: custom sources (#82), lyrics size (#187), trending (#101), tab bar (#110)
+"登录二维码" = "Sign-in QR code";
+"名称" = "Name";
+"版本" = "Version";
+"作者" = "Author";
+"简介" = "Description";
+"主页" = "Homepage";
+"启用" = "Enabled";
+"状态" = "Status";
+"测试" = "Test";
+"暂无输出" = "No output yet";
+"导入时间" = "Imported";
+"下载链接" = "Download Link";
+"来源链接" = "Source Link";
+"自定义音源" = "Custom Source";
+"信息" = "Info";
+"测试会重新启动脚本，确认它能否正常提供音源。" = "Test restarts the script to check that it can serve audio.";
+"前往更新" = "Get Update";
+"来源" = "Source";
+"删除音源" = "Delete Source";
+"失败" = "Failed";
+"最近错误：%@" = "Last error: %@";
+"最近错误" = "Last Error";
+"这个音源有新版本。" = "A new version of this source is available.";
+"本地文件或粘贴" = "Local file or pasted";
+"诊断日志" = "Diagnostics Log";
+"脚本本次启动以来的输出与错误。" = "The script’s output and errors since launch.";
+"已拷贝诊断日志" = "Diagnostics log copied";
+"上移" = "Move Up";
+"下移" = "Move Down";
+"详情…" = "Details…";
+"删除…" = "Delete…";
+"拖动调整顺序" = "Drag to reorder";
+"详情" = "Details";
+"%@ 详情" = "%@ Details";
+"测试通过：%@" = "Test passed: %@";
+"测试失败：%@" = "Test failed: %@";
+"删除「%@」？" = "Delete “%@”?";
+"删除后需重新导入才能使用这个音源。" = "You’ll need to import this source again to use it.";
+"选择洛雪音乐自定义源脚本（.js）" = "Choose an LX Music custom source script (.js)";
+"从链接导入" = "Import from Link";
+"输入自定义源脚本的 http(s) 下载链接。" = "Enter the http(s) download link of a custom source script.";
+"输入自定义源脚本的 http(s) 链接" = "Enter the http(s) link of a custom source script";
+"导入" = "Import";
+"粘贴脚本" = "Paste Script";
+"粘贴洛雪音乐自定义源脚本的完整内容。" = "Paste the full contents of an LX Music custom source script.";
+"脚本内容" = "Script Contents";
+"显示热搜" = "Show Trending Searches";
+"在搜索页显示热搜榜" = "Show the trending list on the search page";
+"这是一行歌词预览" = "This is a lyrics preview";
+"歌词字号" = "Lyrics Size";
+"还原" = "Reset";
+"未启动" = "Not started";
+"可用 · %@" = "Available · %@";
+"失败：%@" = "Failed: %@";
+"已导入「%@」" = "Imported “%@”";
+"导入音源" = "Import Source";
+"从文件导入…" = "Import from File…";
+"从链接导入…" = "Import from Link…";
+"粘贴脚本导入…" = "Paste Script…";
+"可导入洛雪音乐（LX Music）格式的自定义源脚本。拖动调整顺序，灰色歌曲会按顺序从已启用的音源中匹配。" = "Import LX Music custom source scripts. Drag to reorder; unavailable songs are matched from the enabled sources in this order.";
+"已复制" = "Copied";
+"复制" = "Copy";
+"有可用更新" = "Update Available";
+"更新说明" = "Release Notes";
+"标签栏" = "Tab Bar";
+"关闭「搜索」后，可点「推荐」右上角的放大镜搜索" = "With Search off, use the magnifying glass at the top right of Home";
+"本次启动后还没有日志" = "No log entries since launch";
+"脚本会从本机删除，需要时可重新导入。" = "The script is removed from this device; you can import it again anytime.";
+"「测试」会重新启动脚本并检查它能提供哪些音源。" = "Test restarts the script and checks which sources it can serve.";
+"在此粘贴洛雪音乐自定义源脚本（以 /** @name … */ 开头）" = "Paste an LX Music custom source script here (starting with /** @name … */)";
+
+/* Podcasts (#133) */
+"播客" = "Podcasts";
+"podcast.kind" = "Podcast";
+"我的播客" = "My Podcasts";
+"精选播客" = "Featured Podcasts";
+"热门播客" = "Popular Podcasts";
+"节目" = "Episodes";
+"共 %lld 期" = "%lld episodes";
+"%lld 期" = "%lld episodes";
+"%@ 人订阅" = "%@ subscribers";
+"%@ 次播放" = "%@ plays";
+"正序" = "Oldest First";
+"倒序" = "Newest First";
+"订阅" = "Subscribe";
+"已订阅" = "Subscribed";
+"已订阅播客" = "Subscribed to podcast";
+"已取消订阅" = "Unsubscribed";
+"播客简介" = "About This Podcast";
+"登录后查看订阅的播客" = "Sign in to see the podcasts you subscribe to";
+"还没有订阅播客" = "No subscribed podcasts yet";
+"订阅的播客会出现在这里" = "Podcasts you subscribe to appear here";
+"这个播客还没有节目" = "This podcast has no episodes yet";
+"这期节目暂时无法播放" = "This episode can't be played right now";
+"查看播客" = "Go to Podcast";
+"打开播客：%@" = "Open Podcast: %@";
+"添加到播放队列" = "Add to Queue";
+"已添加到播放队列" = "Added to Queue";
+"播放最新节目" = "Play Latest Episodes";
+
+// Comments sort (its own key: "推荐" alone is the Home tab)
+"comments.sort.recommended" = "Recommended";
+"最热" = "Hot";
+"评论排序" = "Sort Comments";

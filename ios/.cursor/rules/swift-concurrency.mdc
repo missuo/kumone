@@ -222,7 +222,7 @@ func processInBackground(completion: @Sendable @escaping (Result<Data, Error>) -
 1. **Always use @MainActor** for UI-related code
 2. **Use actors** for shared mutable state
 3. **Prefer async/await** over completion handlers
-4. **Use .task modifier** in SwiftUI views for async operations
+4. **Own async work in the view controller** (a stored `Task`, cancelled when the page goes away)
 5. **Never use Task {} in onAppear** - it doesn't auto-cancel
 6. **Ensure Sendable conformance** for types crossing concurrency boundaries
 7. **Use structured concurrency** with async let and task groups

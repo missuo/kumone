@@ -1,18 +1,10 @@
 #if os(macOS)
 import AppKit
-import SwiftUI
 
 public typealias PlatformImage = NSImage
 public typealias PlatformColor = NSColor
 public typealias PlatformView = NSView
 public typealias PlatformFont = NSFont
-public typealias PlatformViewRepresentable = NSViewRepresentable
-
-public extension Image {
-    init(platformImage: PlatformImage) {
-        self.init(nsImage: platformImage)
-    }
-}
 
 public extension PlatformImage {
     /// Renders the image into a circle of the given point diameter.
@@ -50,27 +42,15 @@ public enum Platform {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(string, forType: .string)
     }
-
-    public static var windowBackgroundColor: Color {
-        Color(nsColor: .windowBackgroundColor)
-    }
 }
 
 #elseif os(iOS)
 import UIKit
-import SwiftUI
 
 public typealias PlatformImage = UIImage
 public typealias PlatformColor = UIColor
 public typealias PlatformView = UIView
 public typealias PlatformFont = UIFont
-public typealias PlatformViewRepresentable = UIViewRepresentable
-
-public extension Image {
-    init(platformImage: PlatformImage) {
-        self.init(uiImage: platformImage)
-    }
-}
 
 public extension PlatformImage {
     /// Renders the image into a circle of the given point diameter.
@@ -106,24 +86,5 @@ public enum Platform {
     public static func copyToPasteboard(string: String) {
         UIPasteboard.general.string = string
     }
-
-    public static var windowBackgroundColor: Color {
-        Color(uiColor: .systemBackground)
-    }
 }
 #endif
-
-extension View {
-    /// Suppress the system focus ring on a decorative button (e.g. the album
-    /// artwork that opens the now-playing page / album). macOS 27 draws the
-    /// blue focus ring on these far more eagerly, which read as a stray border
-    /// on the artwork (#97). No-op on OS versions without the modifier.
-    @ViewBuilder
-    func noFocusRing() -> some View {
-        if #available(macOS 14.0, iOS 17.0, *) {
-            focusEffectDisabled()
-        } else {
-            self
-        }
-    }
-}

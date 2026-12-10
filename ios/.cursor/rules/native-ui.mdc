@@ -1,0 +1,20 @@
+---
+description: "Kumone's UI is native UIKit (iOS) and AppKit (macOS) in the shared KumoneCore package — no SwiftUI. Read docs/native-ui.md before any UI change."
+globs:
+alwaysApply: true
+---
+
+# Native UI (UIKit / AppKit)
+
+- There is no SwiftUI in this project. Do not add `import SwiftUI`, SwiftUI
+  views or `UIHostingController`/`NSHostingController`.
+- All UI and logic live in the root package (`Sources/Kumone`); the iOS app
+  target only holds the `UIApplicationDelegate` / scene delegate.
+- Follow `docs/native-ui.md`: platform files `Foo+iOS.swift` / `Foo+Mac.swift`
+  wrapped in `#if os(...)`, Combine observation of the `ObservableObject`
+  services (`NativeUI/Observation.swift`), `AppRouter` for navigation, the
+  reusable components in `Sources/Kumone/NativeUI/{iOS,Mac}`, Liquid Glass on
+  iOS 26 / macOS 26 with fallbacks, diffable data sources, per-frame work on
+  layers only.
+- Verify UI changes by looking at them: the simulator screenshot tour and
+  debug launch hooks described in `docs/native-ui.md`.

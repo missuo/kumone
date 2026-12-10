@@ -21,6 +21,19 @@ private final class ShortcutRegistryFixture: GlobalShortcutRegistry {
 
 @Suite @MainActor
 struct ShortcutSettingsTests {
+    @Test func menuKeyEquivalentsCarryTheKeyAndModifierMask() {
+        let shortcut = UserShortcut(key: "s", modifiers: [.command, .shift])
+        #expect(shortcut.menuKeyEquivalent.key == "s")
+        #expect(shortcut.menuKeyEquivalent.modifiers == [.command, .shift])
+        let arrow = UserShortcut(key: "\u{F703}", modifiers: [.option, .control])
+        #expect(arrow.menuKeyEquivalent.key == "\u{F703}")
+        #expect(arrow.menuKeyEquivalent.modifiers == [.option, .control])
+        // Unassigned: no key and no stray modifiers on the menu item.
+        let none = UserShortcut(key: "", modifiers: [.command])
+        #expect(none.menuKeyEquivalent.key.isEmpty)
+        #expect(none.menuKeyEquivalent.modifiers.isEmpty)
+    }
+
     @Test func migratesLegacyBindingsIncludingExplicitlyDisabledDefaults() throws {
         let suite = "kumone-shortcuts-\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -126,12 +139,13 @@ struct ShortcutSettingsTests {
 
     @Test(arguments: [UInt16(51), UInt16(117)])
     func unmodifiedDeleteClearsInsteadOfRecording(code: UInt16) throws {
-        let recorder = ShortcutRecorderView.RecorderNSView()
+        let recorder = ShortcutRecorderButton()
         var clears = 0
         var recorded: [String] = []
         recorder.onClear = { clears += 1 }
         recorder.onRecord = { key, _ in recorded.append(key) }
 
+        recorder.beginRecording()
         recorder.keyDown(with: try keyEvent(code: code, key: "\u{7F}"))
 
         #expect(clears == 1)
@@ -140,13 +154,15 @@ struct ShortcutSettingsTests {
 
     @Test(arguments: [NSEvent.ModifierFlags.command, .control, .option, .shift])
     func modifiedDeleteRemainsRecordable(flags: NSEvent.ModifierFlags) throws {
-        let recorder = ShortcutRecorderView.RecorderNSView()
+        let recorder = ShortcutRecorderButton()
         var clears = 0
         var recorded: [UserShortcut] = []
         recorder.onClear = { clears += 1 }
         recorder.onRecord = { key, modifiers in recorded.append(UserShortcut(key: key, modifiers: modifiers)) }
 
+        recorder.beginRecording()
         recorder.keyDown(with: try keyEvent(code: 51, key: "\u{7F}", flags: flags))
+        recorder.beginRecording()
         recorder.keyDown(with: try keyEvent(code: 117, key: "\u{F728}", flags: flags))
 
         #expect(clears == 0)
@@ -162,9 +178,10 @@ struct ShortcutSettingsTests {
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
-        let recorder = ShortcutRecorderView.RecorderNSView()
+        let recorder = ShortcutRecorderButton()
         window.contentView = recorder
-        try #require(window.makeFirstResponder(recorder))
+        recorder.beginRecording()
+        try #require(window.firstResponder === recorder)
         var recorded: [UserShortcut] = []
         var clears = 0
         var cancellations = 0
@@ -177,9 +194,12 @@ struct ShortcutSettingsTests {
         try #require(previousTrack.window === window)
         #expect(AppDelegate.interceptKeyEvent(previousTrack) == nil)
         #expect(recorded == [UserShortcut(key: "\u{F702}", modifiers: .command)])
+        // A recording ends with each key; the next one starts it again.
+        recorder.beginRecording()
         #expect(AppDelegate.interceptKeyEvent(try keyEvent(code: 51, key: "\u{7F}",
                                                         windowNumber: window.windowNumber)) == nil)
         #expect(clears == 1)
+        recorder.beginRecording()
         #expect(AppDelegate.interceptKeyEvent(try keyEvent(code: 53, key: "\u{1B}",
                                                         windowNumber: window.windowNumber)) == nil)
         #expect(cancellations == 1)

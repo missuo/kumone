@@ -1,6 +1,5 @@
 import CoreGraphics
 import Foundation
-import SwiftUI
 import Testing
 @testable import KumoneCore
 
@@ -21,6 +20,9 @@ struct CommentShareCardTests {
             for scale in [CGFloat(2), 3] {
                 let image = try render(text, scale: scale)
                 let (width, height) = (image.width, image.height)
+                #expect(width == Int(CommentShareCard.width * scale))
+                #expect(CGFloat(height).truncatingRemainder(dividingBy: scale) == 0,
+                        "height \(height) is not a whole number of points at scale \(scale)")
                 let pixels = try rgba(image)
                 for row in [height - 1, height - 2, 0] {
                     for column in stride(from: 0, to: width, by: 7) {
@@ -34,17 +36,15 @@ struct CommentShareCardTests {
 
     @MainActor
     private func render(_ text: String, scale: CGFloat) throws -> CGImage {
-        let card = CommentShareCard(
+        let content = CommentShareCard.Content(
             track: try makeTrack(),
-            comment: SongComment(id: 1, userID: 1, nickname: "天马的诗", content: text, likedCount: 11),
+            comment: SongComment(id: 1, userID: 1, nickname: "天马的诗", content: text,
+                                 time: Date(timeIntervalSince1970: 1_700_000_000), likedCount: 11),
             artwork: nil,
             avatar: nil,
-            colors: .fallback
+            gradient: ArtworkColors.fallback.cgColors
         )
-        let renderer = ImageRenderer(content: card)
-        renderer.scale = scale
-        renderer.proposedSize = ProposedViewSize(width: CommentShareCard.width, height: nil)
-        return try #require(renderer.cgImage)
+        return try #require(CommentShareCard.render(content, scale: scale))
     }
 
     private func rgba(_ image: CGImage) throws -> [UInt8] {

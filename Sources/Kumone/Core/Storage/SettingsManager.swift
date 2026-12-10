@@ -1,4 +1,9 @@
-import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+import Combine
 
 enum AudioQuality: String, CaseIterable, Identifiable {
     case standard
@@ -43,13 +48,25 @@ enum AppAppearance: String, CaseIterable, Identifiable {
         }
     }
 
-    var colorScheme: ColorScheme? {
+    #if os(macOS)
+    /// `NSApp.appearance` for the setting; nil follows the system.
+    var nsAppearance: NSAppearance? {
         switch self {
         case .auto: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+    #else
+    /// The window's `overrideUserInterfaceStyle` for the setting.
+    var userInterfaceStyle: UIUserInterfaceStyle {
+        switch self {
+        case .auto: return .unspecified
         case .light: return .light
         case .dark: return .dark
         }
     }
+    #endif
 }
 
 /// What to show above Japanese lyrics.
@@ -123,6 +140,7 @@ final class SettingsManager: ObservableObject {
         static let landscapeNowPlayingStyle = "settings.landscapeNowPlayingStyle"
         static let openAlbumOnArtworkClick = "settings.openAlbumOnArtworkClick"
         static let swipeToComments = "settings.swipeToComments"
+        static let hapticsEnabled = "settings.hapticsEnabled"
         static let showTranslation = "settings.showLyricsTranslation"
         static let showRomaji = "settings.showLyricsRomaji"  // migrated to `annotation`
         static let annotation = "settings.lyricsAnnotation"
@@ -235,6 +253,12 @@ final class SettingsManager: ObservableObject {
     /// opens them (#225).
     @Published var swipeToComments: Bool {
         didSet { UserDefaults.standard.set(swipeToComments, forKey: Keys.swipeToComments) }
+    }
+
+    /// Light taps on iPhone: opening now playing, the dismiss threshold,
+    /// play / pause, skip and like (#215). On by default.
+    @Published var hapticsEnabled: Bool {
+        didSet { UserDefaults.standard.set(hapticsEnabled, forKey: Keys.hapticsEnabled) }
     }
 
     @Published var showLyricsTranslation: Bool {
@@ -517,7 +541,7 @@ final class SettingsManager: ObservableObject {
     private init() {
         let defaults = UserDefaults.standard
         audioQuality = defaults.string(forKey: Keys.quality).flatMap(AudioQuality.init) ?? .exhigh
-        enableAudioCache = defaults.object(forKey: Keys.enableAudioCache) as? Bool ?? true
+        enableAudioCache = defaults.flag(Keys.enableAudioCache, default: true)
         // A size somebody chose stays chosen; the untouched default becomes automatic.
         audioCacheAutomatic = defaults.object(forKey: Keys.audioCacheAutomatic) as? Bool
             ?? (defaults.object(forKey: Keys.audioCacheSizeMB) as? Int).map { $0 == AudioCache.defaultMaximumSizeMB } ?? true
@@ -530,14 +554,15 @@ final class SettingsManager: ObservableObject {
         nowPlayingMode = defaults.string(forKey: Keys.nowPlayingMode).flatMap(NowPlayingMode.init) ?? .immersive
         landscapeNowPlayingStyle = defaults.string(forKey: Keys.landscapeNowPlayingStyle)
             .flatMap(LandscapeNowPlayingStyle.init) ?? .classic
-        openAlbumOnArtworkClick = defaults.object(forKey: Keys.openAlbumOnArtworkClick) as? Bool ?? true
-        swipeToComments = defaults.object(forKey: Keys.swipeToComments) as? Bool ?? true
-        showLyricsTranslation = defaults.object(forKey: Keys.showTranslation) as? Bool ?? true
+        openAlbumOnArtworkClick = defaults.flag(Keys.openAlbumOnArtworkClick, default: true)
+        swipeToComments = defaults.flag(Keys.swipeToComments, default: true)
+        hapticsEnabled = defaults.flag(Keys.hapticsEnabled, default: true)
+        showLyricsTranslation = defaults.flag(Keys.showTranslation, default: true)
         // Carry over the old on/off romaji toggle for anyone who had it on.
         lyricsAnnotation = defaults.string(forKey: Keys.annotation).flatMap(LyricsAnnotation.init)
             ?? (defaults.bool(forKey: Keys.showRomaji) ? .romaji : .off)
-        verbatimLyrics = defaults.object(forKey: Keys.verbatimLyrics) as? Bool ?? true
-        enableUnblock = defaults.object(forKey: Keys.unblock) as? Bool ?? true
+        verbatimLyrics = defaults.flag(Keys.verbatimLyrics, default: true)
+        enableUnblock = defaults.flag(Keys.unblock, default: true)
         if let rawSourceIDs = defaults.stringArray(forKey: Keys.unblockSources) {
             enabledAudioSourceIDs = Set(rawSourceIDs.compactMap(AudioSourceID.init).filter(\.isBuiltIn))
         } else {
@@ -545,26 +570,26 @@ final class SettingsManager: ObservableObject {
         }
         audioSourceOrder = (defaults.stringArray(forKey: Keys.audioSourceOrder) ?? [])
             .compactMap(AudioSourceID.init(rawValue:))
-        autoCheckUpdates = defaults.object(forKey: Keys.autoCheckUpdates) as? Bool ?? true
-        showDesktopLyrics = defaults.object(forKey: Keys.desktopLyrics) as? Bool ?? false
-        showHotSearch = defaults.object(forKey: Keys.showHotSearch) as? Bool ?? true
+        autoCheckUpdates = defaults.flag(Keys.autoCheckUpdates, default: true)
+        showDesktopLyrics = defaults.flag(Keys.desktopLyrics, default: false)
+        showHotSearch = defaults.flag(Keys.showHotSearch, default: true)
         lyricsFontScale = Self.normalizedLyricsFontScale(
             defaults.object(forKey: Keys.lyricsFontScale) as? Double ?? 1)
-        automixEnabled = defaults.object(forKey: Keys.automix) as? Bool ?? false
+        automixEnabled = defaults.flag(Keys.automix, default: false)
         automixTransitionsEnabled =
-            defaults.object(forKey: Keys.automixTransitions) as? Bool ?? true
-        automixOrderEnabled = defaults.object(forKey: Keys.automixOrder) as? Bool ?? false
+            defaults.flag(Keys.automixTransitions, default: true)
+        automixOrderEnabled = defaults.flag(Keys.automixOrder, default: false)
         loudnessCompensationEnabled =
-            defaults.object(forKey: Keys.loudnessCompensation) as? Bool ?? true
+            defaults.flag(Keys.loudnessCompensation, default: true)
         #if os(macOS)
         spatialAudioPlaybackEnabled =
-            defaults.object(forKey: Keys.spatialAudioPlayback) as? Bool ?? false
-        automixStemsEnabled = defaults.object(forKey: Keys.automixStems) as? Bool ?? false
+            defaults.flag(Keys.spatialAudioPlayback, default: false)
+        automixStemsEnabled = defaults.flag(Keys.automixStems, default: false)
         audioCacheLimit = (defaults.object(forKey: Keys.audioCacheLimit) as? Int64)
             ?? Self.defaultAudioCacheLimit
         outputDeviceUID = defaults.string(forKey: Keys.outputDevice) ?? ""
         #endif
-        desktopLyricsCentered = defaults.object(forKey: Keys.desktopLyricsCentered) as? Bool ?? false
+        desktopLyricsCentered = defaults.flag(Keys.desktopLyricsCentered, default: false)
         showMainWindowAmbientBackground = defaults.object(
             forKey: Keys.mainWindowAmbientBackground
         ) as? Bool ?? true
@@ -576,14 +601,23 @@ final class SettingsManager: ObservableObject {
             Self.mainWindowAmbientBackgroundIntensityRange.upperBound
         )
         #if os(iOS)
-        showExploreTab = defaults.object(forKey: Keys.showExploreTab) as? Bool ?? true
-        showFMTab = defaults.object(forKey: Keys.showFMTab) as? Bool ?? true
-        showSearchTab = defaults.object(forKey: Keys.showSearchTab) as? Bool ?? true
+        showExploreTab = defaults.flag(Keys.showExploreTab, default: true)
+        showFMTab = defaults.flag(Keys.showFMTab, default: true)
+        showSearchTab = defaults.flag(Keys.showSearchTab, default: true)
         soundEffectPreset = SoundEffectPreferences.preset(
             from: defaults, key: Keys.soundEffectPreset)
         customEqualizerGains = SoundEffectPreferences.customConfiguration(
             from: defaults, key: Keys.customEqualizerGains).gains
         publishSoundEffectParameters()
         #endif
+    }
+}
+
+private extension UserDefaults {
+    /// A stored Bool, or `fallback` when unset. Unlike `object(forKey:) as? Bool`
+    /// it also reads launch-argument values (`-settings.x NO` arrives as a
+    /// string), which `bool(forKey:)` parses.
+    func flag(_ key: String, default fallback: Bool) -> Bool {
+        object(forKey: key) == nil ? fallback : bool(forKey: key)
     }
 }

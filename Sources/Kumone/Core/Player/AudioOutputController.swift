@@ -1,7 +1,6 @@
 #if os(macOS)
 import CoreAudio
 import Foundation
-import SwiftUI
 
 /// The macOS output-route model behind the player's route button.
 ///
