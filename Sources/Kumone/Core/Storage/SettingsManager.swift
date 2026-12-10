@@ -164,7 +164,12 @@ final class SettingsManager: ObservableObject {
     static let audioCacheSizeStepMB = 100
 
     /// Use locally stored audio files before resolving a remote source and
-    /// retain completed remote playback for future requests.
+    /// retain completed remote playback for future requests. The 歌曲缓存
+    /// switch on both platforms, one key for both. Off, downloads still play
+    /// and existing cache is kept (clearing is separate), but nothing is read
+    /// from it or added to it. On macOS the engine still needs local files
+    /// while it plays; `EngineAudioCache` keeps those as temporary files and
+    /// removes them once playback is done with them.
     @Published var enableAudioCache: Bool {
         didSet { UserDefaults.standard.set(enableAudioCache, forKey: Keys.enableAudioCache) }
     }

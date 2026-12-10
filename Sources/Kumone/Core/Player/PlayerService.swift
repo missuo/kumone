@@ -5,6 +5,7 @@
 // every call site sees a single `PlayerService`; anything shared UI calls on
 // it must exist in both, or be guarded with `#if os(macOS)` at the call site.
 #if os(macOS)
+import AppKit
 import Combine
 import AVFoundation
 import CoreAudio
@@ -314,6 +315,11 @@ final class PlayerService: ObservableObject {
     /// on every seek or cue. A deck the engine retired on its own may linger
     /// here until its next load, which only ever protects one file too many.
     private var deckFiles: [Deck: URL] = [:] { didSet { publishCacheFilesInUse() } }
+    /// The `.part` mirror the active deck's progressive stream is writing,
+    /// until it commits. Registered with the cache like a deck file, so a
+    /// purge of temporary files (song cache off) cannot pull it from under
+    /// the stream.
+    private var streamingPartURL: URL? { didSet { publishCacheFilesInUse() } }
     /// One parse of the outgoing track's `.lrc`, kept for as long as that file
     /// stays the outgoing one. `Audition.Lyrics.timing(for:)` reads and parses
     /// the sidecar off disk, and the 0.2 s progress tick asks for it on every
@@ -360,6 +366,8 @@ final class PlayerService: ObservableObject {
     private var networkState = DownloadNetworkState.unknown
     private var networkObservation: AnyCancellable?
     private var autoMixSettingsObservation: AnyCancellable?
+    private var songCacheSettingObservation: AnyCancellable?
+    private var terminationObserver: NSObjectProtocol?
     private var offlineActivatedScope: String?
     /// Set by an automatic advance and consumed by `startPlaying`: a song that
     /// turns out to be missing offline is skipped rather than reported.
@@ -519,6 +527,25 @@ final class PlayerService: ObservableObject {
                 }
                 self.schedulePrefetch()
             }
+        // The song cache setting (#158) is read by `EngineAudioCache` itself on
+        // every lookup and commit; what changes here is housekeeping. Turned
+        // on, the temporary files nothing uses can go now; either way, which
+        // songs count as cached for offline play just changed.
+        songCacheSettingObservation = settings.$enableAudioCache
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { _ in
+                EngineAudioCache.shared.scheduleTemporaryPurge()
+                Task { await DownloadManager.shared.refreshCachedTracks() }
+            }
+        // Temporary playback files never outlive the app. Synchronous: there
+        // is no later moment to finish an async hop in.
+        terminationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+        ) { _ in
+            EngineAudioCache.shared.removeTemporaryFilesNow()
+        }
     }
 
     /// Set while the user drags the seek bar so the time observer doesn't fight the thumb.
@@ -1103,6 +1130,7 @@ final class PlayerService: ObservableObject {
         gaplessPrefetchDeferred = false
         currentAnalysis = nil
         currentLocalURL = nil
+        streamingPartURL = nil
         // The active deck is still carrying the *previous* track — `resolveAndLoad`
         // does not stop it until a URL has been resolved, deliberately, so the
         // outgoing song plays on rather than leaving a hole. What must not
@@ -1322,6 +1350,7 @@ final class PlayerService: ObservableObject {
                         resumeAt: resumeAt
                     )
                     guard !Task.isCancelled, generation == resolveGeneration, usesAVPlayerBackend else { return }
+                    settleTemporaryAudio()
                     schedulePrefetch()
                     return
                 }
@@ -1338,6 +1367,7 @@ final class PlayerService: ObservableObject {
                 resumeAt: resumeAt
             )
             guard !Task.isCancelled, generation == resolveGeneration, usesAVPlayerBackend else { return }
+            settleTemporaryAudio()
             schedulePrefetch()
             return
         }
@@ -1399,6 +1429,7 @@ final class PlayerService: ObservableObject {
                 duration = fileDuration
                 NowPlayingManager.shared.updateMetadata(for: track, duration: fileDuration)
                 ensureCurrentAnalysis(key: key, fileURL: local)
+                settleTemporaryAudio()
                 schedulePrefetch()
                 return
             }
@@ -1409,12 +1440,13 @@ final class PlayerService: ObservableObject {
         let partURL: URL
         if resolved.isTrial {
             // Trial fragments never enter the cache; the mirror write goes to
-            // a temp file the OS cleans up.
-            partURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("kumone-trial-\(track.id).part")
+            // a temporary file, removed once the track is left behind.
+            partURL = EngineAudioCache.shared.trialPartFileURL(trackID: track.id)
         } else {
+            // Cache or temporary, as the song cache setting says right now.
             partURL = EngineAudioCache.shared.partFileURL(for: key)
         }
+        streamingPartURL = partURL
         // Buffering until the first decoded chunk lands (streamResumed).
         isBuffering = true
         engine.startStreaming(from: resolved.url, formatHint: key.fileExtension,
@@ -1428,6 +1460,7 @@ final class PlayerService: ObservableObject {
             duration = TimeInterval(time) / 1000
             NowPlayingManager.shared.updateMetadata(for: track, duration: duration)
         }
+        settleTemporaryAudio()
         schedulePrefetch()
     }
 
@@ -1445,8 +1478,17 @@ final class PlayerService: ObservableObject {
         case .streamDownloadCompleted(let deck):
             guard deck == activeDeck, let key = currentCacheKey else { return }
             let generation = resolveGeneration
+            let part = streamingPartURL
             Task { [weak self] in
-                guard let final = try? await EngineAudioCache.shared.commitPartFile(for: key),
+                // The mirror commits from wherever the stream began writing
+                // it; the setting at this moment decides where it lands.
+                let committed: URL?
+                if let part {
+                    committed = try? await EngineAudioCache.shared.commitPartFile(part, for: key)
+                } else {
+                    committed = try? await EngineAudioCache.shared.commitPartFile(for: key)
+                }
+                guard let final = committed,
                       let self, generation == self.resolveGeneration else { return }
                 // The complete file just landed — which is exactly what
                 // `currentLocalURL` means. The deck keeps playing its stream
@@ -1455,6 +1497,7 @@ final class PlayerService: ObservableObject {
                 // pick's lyric line-ends, and the queue-order politeness gate —
                 // can start now instead of waiting for the next track.
                 self.currentLocalURL = final
+                if self.streamingPartURL == part { self.streamingPartURL = nil }
                 self.ensureCurrentAnalysis(key: key, fileURL: final)
                 // The progressive mirror just became a complete file: the words
                 // fetched at the start of the song now have something to sit by.
@@ -1475,6 +1518,8 @@ final class PlayerService: ObservableObject {
             armedPlan = nil
             AutoMixDebugModel.shared.setPlan(nil)
             cancelStemPrerender()
+            // The outgoing deck has fallen silent: its files are free to go.
+            settleTemporaryAudio()
             schedulePrefetch()
         }
     }
@@ -1506,6 +1551,9 @@ final class PlayerService: ObservableObject {
                 deckFiles[activeDeck] = local
                 hasLocalFile = true
                 currentLocalURL = local
+                // The failed stream's mirror is abandoned for the full file.
+                streamingPartURL = nil
+                settleTemporaryAudio()
                 persistCurrentLyricsSidecar()
                 isBuffering = false
                 duration = fileDuration
@@ -1722,8 +1770,18 @@ final class PlayerService: ObservableObject {
     private func publishCacheFilesInUse() {
         var urls = Set(deckFiles.values)
         if let currentLocalURL { urls.insert(currentLocalURL) }
+        if let streamingPartURL { urls.insert(streamingPartURL) }
         if let next = prefetchedNext?.localURL { urls.insert(next) }
         EngineAudioCache.shared.setFilesInUse(urls)
+    }
+
+    /// A track change has settled — the new source is loaded and registered
+    /// through `publishCacheFilesInUse` — so the temporary files the previous
+    /// one needed (song cache off, trial fragments) can go. Not called when
+    /// the change *starts*: until the new source is looked up, a prefetched
+    /// file for it is unregistered and would be deleted just before use.
+    private func settleTemporaryAudio() {
+        EngineAudioCache.shared.scheduleTemporaryPurge()
     }
 
     private func armTransitionIfReady() {
@@ -2848,6 +2906,7 @@ final class PlayerService: ObservableObject {
         isBuffering = false
         currentCacheKey = prefetchedNext?.key
         currentLocalURL = prefetchedNext?.localURL
+        streamingPartURL = nil
         currentRemoteURL = nil
         currentAnalysis = prefetchedNext?.analysis
         servedQuality = prefetchedNext?.level
@@ -2906,8 +2965,11 @@ final class PlayerService: ObservableObject {
         let response = try? await MusicAPI.lyric(id: track.id)
         guard !Task.isCancelled, generation == resolveGeneration, let response else { return }
         applyLyrics(response)
-        // The engine caches every song it streams, so each one may play offline.
-        if let scope { await OfflineMetadataStore.shared.keepPlaybackData(track: track, lyrics: response, scope: scope) }
+        // With the song cache on the engine keeps every song it streams, so
+        // each one may play offline; with it off only downloads can.
+        if let scope, SettingsManager.shared.enableAudioCache || DownloadManager.shared.isDownloaded(trackID: track.id) {
+            await OfflineMetadataStore.shared.keepPlaybackData(track: track, lyrics: response, scope: scope)
+        }
     }
 
     private func applyLyrics(_ response: LyricResponse) {
@@ -3303,6 +3365,7 @@ final class PlayerService: ObservableObject {
                     resumeAt: position
                 )
                 guard case .loaded = result else { return }
+                self.settleTemporaryAudio()
                 self.schedulePrefetch()
             }
             return
@@ -3332,6 +3395,7 @@ final class PlayerService: ObservableObject {
             enginePaused = false
         }
         NowPlayingManager.shared.updateMetadata(for: track, duration: fileDuration)
+        settleTemporaryAudio()
         schedulePrefetch()
     }
 
@@ -3343,6 +3407,8 @@ final class PlayerService: ObservableObject {
         teardownAVPlayerPlayback()
         hasLocalFile = false
         currentLocalURL = nil
+        streamingPartURL = nil
+        settleTemporaryAudio()
     }
 
     // MARK: - AVPlayer Backend (macOS Spatial Audio)
