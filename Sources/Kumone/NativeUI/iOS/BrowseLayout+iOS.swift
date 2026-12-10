@@ -49,6 +49,17 @@ enum BrowseLayout {
     }
 
     /// A sideways row of `itemWidth` × `height` cards.
+    /// The blank space under a shelf's last line of card text plus the next
+    /// header's space above its glyphs.
+    static let opticalTextTrim: CGFloat = 8
+
+    /// `interSectionSpacing` for pages of shelves sized to their text (no
+    /// bottom padding): the section spacing less the optical trim, so the
+    /// visible gap from a shelf's last text line to the next title is
+    /// `Theme.Layout.sectionSpacing`. Sections that end without text (feature
+    /// cards, state messages) add `opticalTextTrim` to their bottom inset.
+    static var textShelfSectionSpacing: CGFloat { Theme.Layout.sectionSpacing - opticalTextTrim }
+
     static func shelf(itemWidth: CGFloat, height: CGFloat, spacing: CGFloat = 16,
                       inset: CGFloat = Theme.Layout.contentInset, verticalPadding: CGFloat = 6,
                       hasHeader: Bool = true, headerSpacing: CGFloat = Theme.Layout.sectionHeaderSpacing)

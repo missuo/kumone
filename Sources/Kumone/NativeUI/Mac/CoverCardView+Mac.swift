@@ -116,6 +116,19 @@ final class CoverCardView: PressableControl {
         subtitleLabel.frame = NSRect(x: -2, y: y - 1, width: side + 4, height: Self.subtitleLineHeight + 2)
     }
 
+    /// The height a row of these cards needs: the tallest card's title as it
+    /// actually wraps (up to its `titleLines`), plus the subtitle line only
+    /// if some card has one — so a shelf leaves no blank lines under its
+    /// cards (a signed-out home has no subtitles, most titles take one line).
+    static func rowHeight(for models: [CoverCardModel], size: CGFloat = Theme.Layout.cardSize) -> CGFloat? {
+        guard !models.isEmpty else { return nil }
+        let hasSubtitle = models.contains { !($0.subtitle ?? "").isEmpty }
+        let title = models.map {
+            textHeight($0.title, font: titleFont, width: size, lineHeight: titleLineHeight, maxLines: $0.titleLines)
+        }.max() ?? titleLineHeight
+        return size + spacing + title + (hasSubtitle ? spacing + subtitleLineHeight : 0)
+    }
+
     /// The height `text` wraps to in `width`, at most `maxLines` lines.
     static func textHeight(_ text: String, font: NSFont, width: CGFloat, lineHeight: CGFloat, maxLines: Int) -> CGFloat {
         guard maxLines > 1, !text.isEmpty else { return lineHeight }

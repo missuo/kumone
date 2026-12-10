@@ -208,6 +208,13 @@ final class ShelfView: NSView, NSCollectionViewDelegate, NSCollectionViewDelegat
 
     /// Vertical breathing room inside the scroll (the SwiftUI `.padding(.vertical, 6)`).
     static let verticalPadding: CGFloat = 6
+    /// The blank space under the last line of card text (its line box's
+    /// descent) plus the next header's space above its glyphs. The shelf's
+    /// frame ends this far (and the bottom padding) above its cards' row, so
+    /// the visible gap from the last text line to the next section's title
+    /// is the page's section spacing, as in the SwiftUI layout. The scroll
+    /// view still extends to the full row (nothing is clipped).
+    static let opticalBottomTrim: CGFloat = 8
 
 
     let header: SectionHeaderView
@@ -215,7 +222,14 @@ final class ShelfView: NSView, NSCollectionViewDelegate, NSCollectionViewDelegat
     private let collectionView = NSCollectionView()
     private let flowLayout = NSCollectionViewFlowLayout()
     private var dataSource: NSCollectionViewDiffableDataSource<Int, Item>!
-    private let rowHeight: CGFloat
+    /// The cards' row: the placeholder given at init until cards arrive,
+    /// then what they need (`CoverCardView.rowHeight(for:)`, the artist
+    /// metrics), so the next section follows the last line of text.
+    private var rowHeight: CGFloat
+    private var rowHeightConstraint: NSLayoutConstraint!
+    private let verticalPadding: CGFloat
+    private let headerSpacing: CGFloat
+    private var covers: [CoverCardModel] = []
     private let contentInset: CGFloat
     private var cardSize = Theme.Layout.cardSize
     private var artistMetrics = ArtistCardView.Metrics.standard
@@ -232,6 +246,8 @@ final class ShelfView: NSView, NSCollectionViewDelegate, NSCollectionViewDelegat
         header = SectionHeaderView(title: title, action: seeAll)
         self.rowHeight = rowHeight
         self.contentInset = contentInset
+        self.verticalPadding = verticalPadding
+        self.headerSpacing = headerSpacing
         super.init(frame: .zero)
 
         flowLayout.scrollDirection = .horizontal
@@ -274,9 +290,23 @@ final class ShelfView: NSView, NSCollectionViewDelegate, NSCollectionViewDelegat
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrollView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: headerSpacing),
-            scrollView.heightAnchor.constraint(equalToConstant: rowHeight + 2 * verticalPadding),
-            bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
+            bottomAnchor.constraint(equalTo: scrollView.bottomAnchor,
+                                    constant: -(verticalPadding + Self.opticalBottomTrim)),
         ])
+        rowHeightConstraint = scrollView.heightAnchor.constraint(equalToConstant: rowHeight + 2 * verticalPadding)
+        rowHeightConstraint.isActive = true
+    }
+
+    /// The whole shelf's height: header, spacing, the cards' row and padding.
+    var preferredHeight: CGFloat {
+        SectionHeaderView.height + headerSpacing + rowHeight + verticalPadding - Self.opticalBottomTrim
+    }
+
+    private func setRowHeight(_ height: CGFloat) {
+        guard abs(height - rowHeight) > 0.5 else { return }
+        rowHeight = height
+        flowLayout.itemSize = NSSize(width: flowLayout.itemSize.width, height: height)
+        rowHeightConstraint.constant = height + 2 * verticalPadding
     }
 
     @available(*, unavailable)
@@ -285,12 +315,16 @@ final class ShelfView: NSView, NSCollectionViewDelegate, NSCollectionViewDelegat
     var isEmpty: Bool { dataSource.snapshot().numberOfItems == 0 }
 
     func setCovers(_ models: [CoverCardModel], cardSize: CGFloat = Theme.Layout.cardSize) {
+        covers = models
         if !fitsCardsToWidth { setCardSize(cardSize) }
+        if let height = CoverCardView.rowHeight(for: models, size: self.cardSize) { setRowHeight(height) }
         apply(models.map(Item.cover))
     }
 
     func setArtists(_ models: [ArtistCardModel], metrics: ArtistCardView.Metrics = .standard) {
         artistMetrics = metrics
+        covers = []
+        if !models.isEmpty { setRowHeight(metrics.height) }
         flowLayout.itemSize = NSSize(width: metrics.width, height: rowHeight)
         apply(models.map(Item.artist))
     }
@@ -305,6 +339,7 @@ final class ShelfView: NSView, NSCollectionViewDelegate, NSCollectionViewDelegat
     private func setCardSize(_ size: CGFloat) {
         guard abs(size - cardSize) > 0.25 || flowLayout.itemSize.width != size else { return }
         cardSize = size
+        if let height = CoverCardView.rowHeight(for: covers, size: size) { setRowHeight(height) }
         flowLayout.itemSize = NSSize(width: size, height: rowHeight)
         // Reconfigure visible cards at the new size.
         for case let item as CoverCardItem in collectionView.visibleItems() {

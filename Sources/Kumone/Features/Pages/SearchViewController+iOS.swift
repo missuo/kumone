@@ -432,7 +432,8 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
                 // A shelf: cards scroll sideways, edge to edge.
                 let cardWidth: CGFloat = isArtist ? 140 : Theme.Layout.cardSize
                 let height = isArtist ? ArtistCardView.Metrics.collection.height
-                    : CoverCardView.height(width: cardWidth, titleLines: 2, hasSubtitle: hasSubtitle)
+                    : CoverCardView.rowHeight(for: shelfCovers(section), width: cardWidth)
+                        ?? CoverCardView.height(width: cardWidth, titleLines: 2, hasSubtitle: hasSubtitle)
                 let size = NSCollectionLayoutSize(widthDimension: .absolute(cardWidth), heightDimension: .absolute(height))
                 let group = NSCollectionLayoutGroup.horizontal(layoutSize: size, subitems: [NSCollectionLayoutItem(layoutSize: size)])
                 let layout = NSCollectionLayoutSection(group: group)
@@ -461,6 +462,16 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
             layout.interGroupSpacing = isCompact ? 20 : 24
             layout.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: inset, bottom: 0, trailing: inset)
             return layout
+        }
+    }
+
+    /// The 综合 shelf's cards as models, to size the shelf to their text.
+    private func shelfCovers(_ section: Section) -> [CoverCardModel] {
+        switch section {
+        case .albums: return model.albums.prefix(8).map { .album($0, subtitle: $0.artistName) }
+        case .playlists: return model.playlists.prefix(8).map { .playlist($0) }
+        case .radios: return model.radios.prefix(8).map { .radio($0) }
+        default: return []
         }
     }
 

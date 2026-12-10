@@ -90,9 +90,14 @@ final class PodcastsViewController: UIViewController, UICollectionViewDelegate {
 
     private func makeLayout() -> UICollectionViewCompositionalLayout {
         let configuration = UICollectionViewCompositionalLayoutConfiguration()
-        configuration.interSectionSpacing = Theme.Layout.sectionSpacing
+        configuration.interSectionSpacing = BrowseLayout.textShelfSectionSpacing
         return UICollectionViewCompositionalLayout(sectionProvider: { [weak self] index, environment in
-            guard let self, let section = self.dataSource?.sectionIdentifier(for: index) else { return nil }
+            guard let self, let snapshot = self.dataSource?.snapshot(),
+                  let section = snapshot.sectionIdentifiers[safe: index] else { return nil }
+            let covers = snapshot.itemIdentifiers(inSection: section).compactMap { item -> CoverCardModel? in
+                if case .cover(let model) = item { return model }
+                return nil
+            }
             let layout: NSCollectionLayoutSection
             switch section {
             case .mine:
@@ -111,10 +116,14 @@ final class PodcastsViewController: UIViewController, UICollectionViewDelegate {
             case .recommended, .hot:
                 let lines = Theme.Layout.shelfTitleLineLimit
                 layout = BrowseLayout.shelf(itemWidth: Theme.Layout.cardSize,
-                                            height: max(Theme.Layout.coverShelfHeight,
-                                                        CoverCardView.height(titleLines: lines, hasSubtitle: true)))
+                                            height: CoverCardView.rowHeight(for: covers)
+                                                ?? CoverCardView.height(titleLines: lines, hasSubtitle: true))
+                layout.contentInsets.bottom = 0
             case .shelvesState:
                 layout = BrowseLayout.single(height: .absolute(220))
+            }
+            if section == .mineState || section == .shelvesState {
+                layout.contentInsets.bottom += BrowseLayout.opticalTextTrim
             }
             if index == 0 { layout.contentInsets.top += Theme.Layout.pageTopPadding }
             return layout

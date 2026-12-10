@@ -26,6 +26,21 @@ final class CoverCardView: UIView {
             + (hasSubtitle ? spacing + subtitleLineHeight : 0)
     }
 
+    /// The height a shelf row of these cards needs: the tallest title as it
+    /// actually wraps (up to its `titleLines`), plus the subtitle line only
+    /// if some card has one — no blank lines under the cards.
+    static func rowHeight(for models: [CoverCardModel], width: CGFloat = Theme.Layout.cardSize) -> CGFloat? {
+        guard !models.isEmpty else { return nil }
+        let hasSubtitle = models.contains { !($0.subtitle ?? "").isEmpty }
+        let title = models.map { model -> CGFloat in
+            let fitted = (model.title as NSString).boundingRect(
+                with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: titleFont], context: nil).height
+            return max(titleLineHeight, min(ceil(fitted), titleLineHeight * CGFloat(model.titleLines)))
+        }.max() ?? titleLineHeight
+        return width + spacing + title + (hasSubtitle ? spacing + subtitleLineHeight : 0)
+    }
+
     private(set) var model: CoverCardModel?
     private let artwork = ArtworkImageView()
     private let border = CAShapeLayer()

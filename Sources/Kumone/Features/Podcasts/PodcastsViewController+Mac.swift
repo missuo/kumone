@@ -38,11 +38,6 @@ final class PodcastsViewController: NSViewController {
         Theme.Layout.pageTopPadding + SectionHeaderView.height + Theme.Layout.sectionHeaderSpacing + 6
     }
 
-    private static var shelfHeight: CGFloat {
-        SectionHeaderView.height + Theme.Layout.sectionHeaderSpacing + Theme.Layout.coverShelfHeight
-            + 2 * ShelfView.verticalPadding
-    }
-
     override func loadView() {
         view = FlippedView()
         title = String(localized: "播客")
@@ -220,8 +215,8 @@ final class PodcastsViewController: NSViewController {
         var height = top
         var sections: [CGFloat] = []
         if !stateSlot.isHidden { sections.append(stateHeight) }
-        if !recommendedShelf.isHidden { sections.append(Self.shelfHeight) }
-        if !hotShelf.isHidden { sections.append(Self.shelfHeight) }
+        if !recommendedShelf.isHidden { sections.append(recommendedShelf.preferredHeight) }
+        if !hotShelf.isHidden { sections.append(hotShelf.preferredHeight) }
         if !shelvesState.isHidden { sections.append(220) }
         height += sections.reduce(0, +) + CGFloat(max(0, sections.count - 1)) * Theme.Layout.sectionSpacing
         height += Theme.Layout.contentInset - 8 + PageMetrics.playerClearance

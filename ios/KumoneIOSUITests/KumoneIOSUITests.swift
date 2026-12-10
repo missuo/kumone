@@ -20,7 +20,13 @@ final class KumoneIOSUITests: XCTestCase {
         guard let directory = ProcessInfo.processInfo.environment["KUMONE_SHOT_DIR"] else {
             throw XCTSkip("Set TEST_RUNNER_KUMONE_SHOT_DIR to run the screenshot tour.")
         }
-        let tour = ShellTour(app: XCUIApplication(), directory: directory)
+        let app = XCUIApplication()
+        // No update sheet over the tour (a fresh simulator checks GitHub on
+        // launch); extra settings as `-key value` pairs in KUMONE_LAUNCH_ARGS.
+        app.launchArguments += ["-settings.autoCheckUpdates", "<false/>"]
+        app.launchArguments += (ProcessInfo.processInfo.environment["KUMONE_LAUNCH_ARGS"] ?? "")
+            .split(separator: " ").map(String.init)
+        let tour = ShellTour(app: app, directory: directory)
         try tour.run(steps: ProcessInfo.processInfo.environment["KUMONE_TOUR"] ?? "tabs,library,settings,push,play,nowplaying")
     }
 }
@@ -295,7 +301,12 @@ private struct ShellTour {
         app.swipeDown(velocity: .fast)
         sleep(1)
         let picker = app.segmentedControls["searchTabPicker"]
-        if picker.waitForExistence(timeout: 3) {
+        // Back at the top, the picker clear of the navigation bar.
+        for _ in 0..<2 where picker.exists && !picker.buttons.element(boundBy: 4).isHittable {
+            app.swipeDown(velocity: .fast)
+            sleep(1)
+        }
+        if picker.waitForExistence(timeout: 3), picker.buttons.element(boundBy: 4).isHittable {
             picker.buttons.element(boundBy: 4).tap()
             sleep(5)
             shot("33-search-playlists")
@@ -345,6 +356,11 @@ private struct ShellTour {
                 sleep(2)
             }
         }
+        // Leave the comments sheet, so later steps see the tabs.
+        let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["关闭", "Close"])).firstMatch
+        if close.waitForExistence(timeout: 2) { close.tap(); sleep(2) }
+    }
+
     /// A fresh simulator first asks two sums; answer them from the labels.
     private func answerFirstLaunchGate() {
         let fields = app.textFields.allElementsBoundByIndex
@@ -371,6 +387,8 @@ private struct ShellTour {
         let start = app.buttons.matching(NSPredicate(format: "label IN %@", ["开始使用", "Get Started"])).firstMatch
         if start.waitForExistence(timeout: 2) { start.tap() }
         sleep(5)
+    }
+
     /// The native Now Playing page, opened by the DEBUG launch hooks so it
     /// needs no taps to get a song going (`NowPlayingDebugHooks`). Mode from
     /// `TEST_RUNNER_KUMONE_NP_MODE` (immersive by default). Mid-drag frames

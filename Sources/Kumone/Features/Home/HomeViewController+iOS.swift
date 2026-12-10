@@ -77,12 +77,19 @@ final class HomeViewController: UIViewController, UICollectionViewDelegate {
     // MARK: Layout
 
     private func makeLayout() -> UICollectionViewCompositionalLayout {
+        // A shelf is as tall as its cards' text, and the gap to the next
+        // header is the section spacing to the eye (`textShelfSectionSpacing`).
         let configuration = UICollectionViewCompositionalLayoutConfiguration()
-        configuration.interSectionSpacing = Theme.Layout.sectionSpacing
+        configuration.interSectionSpacing = BrowseLayout.textShelfSectionSpacing
         return UICollectionViewCompositionalLayout(sectionProvider: { [weak self] index, environment in
-            guard let self, let section = self.dataSource?.sectionIdentifier(for: index) else { return nil }
+            guard let self, let snapshot = self.dataSource?.snapshot(),
+                  let section = snapshot.sectionIdentifiers[safe: index] else { return nil }
             let shelf: NSCollectionLayoutSection
             let lines = Theme.Layout.shelfTitleLineLimit
+            let covers = snapshot.itemIdentifiers(inSection: section).compactMap { item -> CoverCardModel? in
+                if case .cover(let model) = item { return model }
+                return nil
+            }
             switch section {
             case .features:
                 shelf = BrowseLayout.shelf(itemWidth: FeatureCardModel.size.width, height: FeatureCardModel.size.height,
@@ -90,15 +97,23 @@ final class HomeViewController: UIViewController, UICollectionViewDelegate {
                 shelf.contentInsets.top += 8
             case .playlists, .radar, .toplists:
                 shelf = BrowseLayout.shelf(itemWidth: Theme.Layout.cardSize,
-                                           height: max(Theme.Layout.coverShelfHeight,
-                                                       CoverCardView.height(titleLines: lines, hasSubtitle: true)))
+                                           height: CoverCardView.rowHeight(for: covers)
+                                               ?? CoverCardView.height(titleLines: lines, hasSubtitle: true))
             case .albums:
                 let width = environment.container.effectiveContentSize.width
+                let cardWidth = Theme.Layout.fittedShelfCardSize(availableWidth: width,
+                                                                 leadingInset: Theme.Layout.contentInset)
                 shelf = BrowseLayout.shelf(
-                    itemWidth: Theme.Layout.fittedShelfCardSize(availableWidth: width, leadingInset: Theme.Layout.contentInset),
-                    height: Theme.Layout.coverShelfHeight, verticalPadding: 0)
+                    itemWidth: cardWidth,
+                    height: CoverCardView.rowHeight(for: covers, width: cardWidth) ?? Theme.Layout.coverShelfHeight,
+                    verticalPadding: 0)
             case .artists:
-                shelf = BrowseLayout.shelf(itemWidth: 140, height: Theme.Layout.artistShelfHeight)
+                shelf = BrowseLayout.shelf(itemWidth: 140, height: ArtistCardView.Metrics.standard.height)
+            }
+            if section == .features {
+                shelf.contentInsets.bottom += BrowseLayout.opticalTextTrim
+            } else {
+                shelf.contentInsets.bottom = 0
             }
             if index == 0 { shelf.contentInsets.top += Theme.Layout.pageTopPadding }
             return shelf

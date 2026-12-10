@@ -135,7 +135,8 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
     static weak var debugCurrent: SearchViewController?
     func debugSelect(tab: Int) { SearchViewModel.Tab(rawValue: tab).map { model.tab = $0 } }
     func debugScroll(to y: CGFloat) {
-        scrollView.contentView.scroll(to: NSPoint(x: 0, y: y))
+        let maxY = max(0, collectionView.frame.height - scrollView.contentView.bounds.height)
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: min(y, maxY)))
         scrollView.reflectScrolledClipView(scrollView.contentView)
     }
     #endif
@@ -317,6 +318,14 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
         // While the 单曲 list stands in, the collection keeps its last state:
         // re-solving it hidden (one 36pt section) hung the compositional solver.
         if hasQuery && model.tab == .songs { return }
+        // A clip scrolled past the end of the content it is about to get
+        // (the results replaced while scrolled down) sent the compositional
+        // solver into an endless loop; start such a reload from the top.
+        let clip = scrollView.contentView
+        if clip.bounds.minY > max(0, collectionView.frame.height - clip.bounds.height) + 1 {
+            clip.scroll(to: .zero)
+            scrollView.reflectScrolledClipView(clip)
+        }
         var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
         let tab = model.tab
         songsByID = Dictionary(model.songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -476,7 +485,7 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
             // Playlists carry no subtitle (`CoverCardBody` with a play count).
             let height = CoverCardView.height(titleLines: 2, hasSubtitle: section != .playlists)
             return tab == .all
-                ? shelf(itemWidth: Theme.Layout.cardSize, height: height)
+                ? shelf(itemWidth: Theme.Layout.cardSize, height: CoverCardView.rowHeight(for: shelfCovers(section)) ?? height)
                 : grid(minWidth: Theme.Layout.cardSize, width: width, height: { _ in height })
         case .state:
             return fullWidth(height: 300, insets: .init(top: 0, leading: Layout.inset, bottom: 0, trailing: Layout.inset))
@@ -501,6 +510,16 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
             section.contentInsets = .init(top: 10, leading: Layout.inset - 10, bottom: 0, trailing: Layout.inset - 10)
             section.boundarySupplementaryItems = [header(extraInset: 10)]
             return section
+        }
+    }
+
+    /// The 综合 shelf's cards as models, to size the shelf to their text.
+    private func shelfCovers(_ section: Section) -> [CoverCardModel] {
+        switch section {
+        case .albums: return model.albums.prefix(8).map { .album($0, subtitle: $0.artistName) }
+        case .playlists: return model.playlists.prefix(8).map { .playlist($0) }
+        case .radios: return model.radios.prefix(8).map { .radio($0) }
+        default: return []
         }
     }
 
@@ -880,7 +899,4 @@ private final class ActionBox: NSObject {
     @objc func run() { handler() }
 }
 
-fileprivate extension Array {
-    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
-}
 #endif

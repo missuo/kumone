@@ -190,6 +190,13 @@ for any page showing playlists, albums or artists (e.g. search results):
   `ShimmerView`, `StateMessageView(Cell)`, `CoverCardControl` (a cover card
   in a plain stack, e.g. the album page's 更多专辑), `GradientCapsuleButton`
   (with `.form(title:)` for login and the updater), `SoftCapsuleButton`.
+- Shelves are as tall as their cards' text: `CoverCardView.rowHeight(for:)`
+  (macOS and iOS) measures the tallest title as it wraps and adds the
+  subtitle line only if a card has one. macOS `ShelfView` ends
+  `opticalBottomTrim` above its row; iOS pages use
+  `BrowseLayout.textShelfSectionSpacing` (sections without text under them
+  add `opticalTextTrim` below), so the gap from a shelf's last line of text
+  to the next title reads as `Theme.Layout.sectionSpacing`.
 - Song lists on these pages (artist 热门单曲, 全部歌曲) are the shared
   `TrackListController`, with the page chrome as its header / footer.
 

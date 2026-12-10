@@ -151,12 +151,15 @@ final class SongCommentsViewController: UIViewController, UISheetPresentationCon
         sortControl.addTarget(self, action: #selector(sortChanged), for: .valueChanged)
         sortControl.accessibilityIdentifier = "songCommentsSort"
         sortControl.translatesAutoresizingMaskIntoConstraints = false
+        // 192pt as the SwiftUI picker, wider when a title needs it (English
+        // "Recommended").
+        sortControl.apportionsSegmentWidthsByContent = true
         let bar = UIView()
         bar.addSubview(sortControl)
         NSLayoutConstraint.activate([
             sortControl.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 16),
             sortControl.trailingAnchor.constraint(lessThanOrEqualTo: bar.trailingAnchor, constant: -16),
-            sortControl.widthAnchor.constraint(equalToConstant: 192),
+            sortControl.widthAnchor.constraint(greaterThanOrEqualToConstant: 192),
             sortControl.topAnchor.constraint(equalTo: bar.topAnchor, constant: style == .sheet ? 10 : 2),
             sortControl.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: -4),
         ])
