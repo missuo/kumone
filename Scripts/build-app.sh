@@ -346,15 +346,22 @@ generate_app_intents_metadata() {
         return 0
       fi
     done
-    echo "error: no .swiftconstvalues for $1 under $intermediates or $BIN_PATH;" >&2
+    echo "note: no .swiftconstvalues for $1 under $intermediates or $BIN_PATH;" >&2
     echo "       cannot write the App Intents metadata." >&2
     return 1
   }
   find "$ROOT/Sources/Kumone" -name '*.swift' -not -path '*/Resources/*' > "$work/KumoneCore.sources"
   find "$ROOT/Sources/KumoneLauncher" -name '*.swift' > "$work/KumoneLauncher.sources"
   local core_consts app_consts
-  core_consts="$(const_values_for KumoneCore KumoneCore-t.build)" || exit 1
-  app_consts="$(const_values_for KumoneLauncher "$APP_NAME-p.build")" || exit 1
+  # A toolchain that can't emit const values (Xcode 26's driver in CI) still
+  # builds a working app; it just ships without Siri / Shortcuts metadata.
+  # Set KUMONE_REQUIRE_APP_INTENTS=1 to make that an error (releases).
+  if ! core_consts="$(const_values_for KumoneCore KumoneCore-t.build)" \
+     || ! app_consts="$(const_values_for KumoneLauncher "$APP_NAME-p.build")"; then
+    if [ "${KUMONE_REQUIRE_APP_INTENTS:-0}" = "1" ]; then exit 1; fi
+    echo "warning: building without Siri / Shortcuts metadata." >&2
+    return 0
+  fi
 
   local common=(
     --toolchain-dir "$(dirname "$(dirname "$(dirname "$processor")")")"
