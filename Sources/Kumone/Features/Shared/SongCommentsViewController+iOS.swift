@@ -540,6 +540,7 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
         collectionView.backgroundColor = .clear
         collectionView.delegate = self
         view.addSubview(collectionView)
+        adoptContentScrollView(collectionView)
 
         let titleCell = UICollectionView.CellRegistration<CommentSectionTitleCell, String> { [weak self] cell, _, id in
             cell.configure(self?.titles[id] ?? "")

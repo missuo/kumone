@@ -29,6 +29,19 @@ extension UIViewController {
         addChild(child)
         (container ?? view).addPinnedSubview(child.view)
         child.didMove(toParent: self)
+        // The bars only blur (iOS 26 scroll edge effect) or gain their
+        // background (earlier) over the scroll view they know about; a
+        // child's list is the page's main scroll view, so pass it up.
+        if let scrollView = child.contentScrollView(for: .top) {
+            adoptContentScrollView(scrollView)
+        }
+    }
+
+    /// Tells the navigation and tab bars which scroll view runs under them,
+    /// for pages whose main scroll view is a subview rather than `view`.
+    func adoptContentScrollView(_ scrollView: UIScrollView) {
+        setContentScrollView(scrollView, for: .top)
+        setContentScrollView(scrollView, for: .bottom)
     }
 
     /// Removes a child controller added with `embed`.

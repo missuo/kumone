@@ -125,6 +125,7 @@ final class TrackListController: UIViewController, UICollectionViewDelegate {
         collectionView.allowsMultipleSelection = false
         collectionView.accessibilityIdentifier = "trackList"
         view.addSubview(collectionView)
+        adoptContentScrollView(collectionView)
         configureDataSource()
         panObserver.attach(to: self)
         observe()

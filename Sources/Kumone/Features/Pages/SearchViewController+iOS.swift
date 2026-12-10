@@ -114,6 +114,7 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
             collectionView.contentInset.bottom = Theme.Layout.FloatingChrome.extraPadding
         }
         view.addSubview(collectionView)
+        adoptContentScrollView(collectionView)
     }
 
     private func observe() {
