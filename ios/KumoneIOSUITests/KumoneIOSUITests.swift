@@ -357,8 +357,14 @@ private struct ShellTour {
             }
         }
         // Leave the comments sheet, so later steps see the tabs.
-        let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["关闭", "Close"])).firstMatch
-        if close.waitForExistence(timeout: 2) { close.tap(); sleep(2) }
+        // The share sheet's own Close may still be on its way out: close
+        // until the comments sheet itself is gone.
+        let sheet = app.descendants(matching: .any)["songCommentsSheet"]
+        for _ in 0..<3 where sheet.exists {
+            let close = sheet.buttons.matching(NSPredicate(format: "label IN %@", ["关闭", "Close"])).firstMatch
+            if close.exists, close.isHittable { close.tap() } else { app.swipeDown(velocity: .fast) }
+            sleep(2)
+        }
     }
 
     /// A fresh simulator first asks two sums; answer them from the labels.
