@@ -61,6 +61,14 @@ final class SongCommentsContent: ObservableObject {
         self.client = client
     }
 
+    /// A track's comments: a podcast episode's own thread (#133), else its song's.
+    init(track: Track, pageSize: Int = 20, client: MusicClient = .shared) {
+        self.songID = track.id
+        self.threadID = MusicAPI.commentThread(for: track)
+        self.pageSize = max(1, pageSize)
+        self.client = client
+    }
+
     var isEmpty: Bool { hot.isEmpty && latest.isEmpty }
 
     /// Shows the comments in another order, from its first page.
@@ -86,7 +94,7 @@ final class SongCommentsContent: ObservableObject {
         do {
             switch sort {
             case .recommended, .latest:
-                let page = try await MusicAPI.songComments(songID: songID, limit: pageSize, offset: 0, using: client)
+                let page = try await MusicAPI.comments(threadID: threadID, limit: pageSize, offset: 0, using: client)
                 guard requestGeneration == generation else { return }
                 hotIDs = []
                 hot = sort == .recommended ? page.hot.filter { hotIDs.insert($0.id).inserted } : []
@@ -127,8 +135,8 @@ final class SongCommentsContent: ObservableObject {
         do {
             switch sort {
             case .recommended, .latest:
-                let page = try await MusicAPI.songComments(songID: songID, limit: pageSize, offset: nextOffset,
-                                                           using: client)
+                let page = try await MusicAPI.comments(threadID: threadID, limit: pageSize, offset: nextOffset,
+                                                       using: client)
                 guard requestGeneration == generation else { return }
                 let fresh = page.latest.filter { latestIDs.insert($0.id).inserted }
                 latest.append(contentsOf: fresh)

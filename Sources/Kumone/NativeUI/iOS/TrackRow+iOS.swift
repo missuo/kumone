@@ -14,6 +14,8 @@ struct TrackRowContent {
     let index: Int
     let playability: TrackPlayability
     let trailingText: String?
+    /// Shown instead of the artists (`.episode`: date and plays).
+    var detailText: String? = nil
     let isCurrent: Bool
     let isAnimating: Bool
     let isLiked: Bool
@@ -118,7 +120,7 @@ final class TrackRowCell: UICollectionViewCell {
         subtitleLabel.text = track.subtitle.map { "(\($0))" }
         subtitleLabel.isHidden = track.subtitle == nil || content.isCompact
         vipBadge.isHidden = track.fee != 1
-        artistsLabel.text = track.artistNames
+        artistsLabel.text = artistLine(content, style: style)
         albumLabel.text = track.album.name
         albumLabel.isHidden = style != .full || content.isCompact
         durationLabel.text = Formatters.duration(track.duration)
@@ -148,11 +150,20 @@ final class TrackRowCell: UICollectionViewCell {
             accessibilityIdentifier = "track-\(track.id)"
             accessibilityTraits = .button
         }
-        accessibilityLabel = [track.name, track.artistNames, content.playability.reason].compactMap { $0 }
+        accessibilityLabel = [track.name, content.detailText ?? track.artistNames, content.playability.reason]
+            .compactMap { $0 }
             .joined(separator: ", ")
         updateDimming()
         updateFill()
         setNeedsLayout()
+    }
+
+    /// The line under the title: the artists, or an episode's details, led by
+    /// its number on phones, where the number column gives way to the cover.
+    private func artistLine(_ content: TrackRowContent, style: TrackRowStyle) -> String {
+        guard let detail = content.detailText else { return content.track.artistNames }
+        guard style == .episode, content.isCompact, content.index > 0 else { return detail }
+        return detail.isEmpty ? "#\(content.index)" : "#\(content.index) · \(detail)"
     }
 
     func setLiked(_ liked: Bool) {
@@ -160,7 +171,7 @@ final class TrackRowCell: UICollectionViewCell {
                                   withConfiguration: UIImage.SymbolConfiguration(pointSize: 12))
         heartView.tintColor = liked ? NativeTheme.accent : .secondaryLabel
         // No hover on touch screens: the heart shows only for liked songs.
-        heartView.alpha = liked ? 1 : 0
+        heartView.alpha = liked && style != .episode ? 1 : 0
     }
 
     func setIndicatorAnimating(_ animating: Bool) {
@@ -247,8 +258,10 @@ final class TrackRowCell: UICollectionViewCell {
         // Trailing: download, heart, duration (12pt more on phones).
         durationLabel.frame = CGRect(x: right - 40, y: midY - 9, width: 40, height: 18)
         right -= 36 + 8
-        heartView.frame = CGRect(x: right - 16, y: midY - 10, width: 16, height: 20)
-        right -= 16 + 8
+        if style != .episode {
+            heartView.frame = CGRect(x: right - 16, y: midY - 10, width: 16, height: 20)
+            right -= 16 + 8
+        }
         downloadControl.frame = CGRect(x: right - 24, y: midY - 12, width: 24, height: 24)
         right -= 24 + 12 + (content.isCompact ? 12 : 0)
         if !trailingLabel.isHidden {

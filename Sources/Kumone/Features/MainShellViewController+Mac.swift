@@ -284,6 +284,7 @@ final class MainShellViewController: NSViewController {
         case .daily: return DailySongsViewController()
         case .recents: return RecentsViewController()
         case .collections: return CollectionsViewController()
+        case .podcasts: return PodcastsViewController()
         case .cloud: return CloudViewController()
         case .playlist(let id): return PlaylistDetailViewController(playlistID: id)
         }

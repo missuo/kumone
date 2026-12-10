@@ -103,6 +103,9 @@ final class PlayerBarView: FlippedView {
             Task { await AccountStore.shared.toggleLike(trackID: id) }
         }
         addButton.onPress = { [weak self] in self?.presentAddToPlaylist() }
+        // An episode's line names its podcast, which a click opens (#133).
+        let radioClick = NSClickGestureRecognizer(target: self, action: #selector(openRadio))
+        artistLabel.addGestureRecognizer(radioClick)
         orderButton.onPress = { [weak self] in self?.player.cycleQueueOrder() }
         trashButton.onPress = { [weak self] in self?.player.fmTrash() }
         previousButton.onPress = { [weak self] in self?.player.previous() }
@@ -224,7 +227,9 @@ final class PlayerBarView: FlippedView {
     private func apply(track: Track?) {
         self.track = track
         titleView.update(text: track?.name ?? String(localized: "未在播放"), fontSize: 13, weight: .medium)
-        artistLabel.stringValue = track?.artistNames ?? "Kumone"
+        artistLabel.stringValue = track?.playerSubtitle ?? "Kumone"
+        let radioName = track?.podcastRadioID != nil ? track?.album.name : nil
+        artistLabel.toolTip = radioName.map { String(localized: "打开播客：\($0)") }
         vipBadge.isHidden = track?.fee != 1
         likeButton.isHidden = track == nil
         addButton.isHidden = track == nil
@@ -232,6 +237,11 @@ final class PlayerBarView: FlippedView {
         center.alphaValue = track == nil ? 0.5 : 1
         applyLiked(AccountStore.shared.likedTrackIDs)
         needsLayout = true
+    }
+
+    @objc private func openRadio() {
+        guard let radioID = track?.podcastRadioID else { return }
+        AppRouter.shared.open(.radio(radioID))
     }
 
     private func applyLiked(_ ids: Set<Int>) {
@@ -549,9 +559,10 @@ final class ScrubberView: FlippedView {
 
     override func layout() {
         super.layout()
-        elapsedLabel.frame = NSRect(x: 0, y: (bounds.height - 13) / 2, width: 34, height: 13)
-        durationLabel.frame = NSRect(x: bounds.width - 34, y: (bounds.height - 13) / 2, width: 34, height: 13)
-        trackArea.frame = NSRect(x: 34 + 8, y: 0, width: max(0, bounds.width - 2 * (34 + 8)), height: bounds.height)
+        // 40pt fits an hour-long podcast episode's "62:47" (#133).
+        elapsedLabel.frame = NSRect(x: 0, y: (bounds.height - 13) / 2, width: 40, height: 13)
+        durationLabel.frame = NSRect(x: bounds.width - 40, y: (bounds.height - 13) / 2, width: 40, height: 13)
+        trackArea.frame = NSRect(x: 40 + 6, y: 0, width: max(0, bounds.width - 2 * (40 + 6)), height: bounds.height)
         updateHoverArea()
         updateColors()
         updateProgress()

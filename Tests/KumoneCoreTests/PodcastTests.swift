@@ -257,4 +257,68 @@ struct PodcastTests {
         await unseeded.load()
         #expect(unseeded.radio == nil && unseeded.errorMessage != nil)
     }
+
+    // MARK: - Native pages (#133)
+
+    @Test func anEpisodeNamesItsPodcastAndKeepsItInASavedQueue() throws {
+        let program = try #require(APIFixture.decode(MusicAPI.RadioProgramsResponse.self, "program-byradio")
+            .programs.first)
+        let track = try #require(program.track)
+        #expect(track.radioID == 1230174483 && track.podcastRadioID == 1230174483)
+        #expect(track.playerSubtitle == program.radio?.name)
+
+        let restored = try JSONDecoder().decode(Track.self, from: JSONEncoder().encode(track))
+        #expect(restored.programID == program.id && restored.radioID == track.radioID)
+
+        let song = Track(id: 1, name: "Song", artists: [ArtistRef(id: 2, name: "Artist")],
+                         album: AlbumRef(id: 3, name: "Album", picUrl: nil), durationMS: 1000)
+        #expect(song.podcastRadioID == nil && song.playerSubtitle == "Artist")
+    }
+
+    @Test func anEpisodesCommentsAreItsOwnThread() throws {
+        let program = try #require(APIFixture.decode(MusicAPI.RadioProgramsResponse.self, "program-byradio")
+            .programs.first)
+        let track = try #require(program.track)
+        #expect(MusicAPI.commentThread(for: track) == program.commentThreadId)
+        #expect(SongCommentsContent(track: track).threadID == "A_DJ_1_3733590632")
+        let song = Track(id: 186016, name: "晴天", artists: [], album: AlbumRef(id: 0, name: "", picUrl: nil),
+                         durationMS: 0)
+        #expect(SongCommentsContent(track: song).threadID == "R_SO_4_186016")
+    }
+
+    @Test func anEpisodesMenuQueuesAndOpensItsPodcast() throws {
+        let program = try #require(APIFixture.decode(MusicAPI.RadioProgramsResponse.self, "program-byradio")
+            .programs.first)
+        let track = try #require(program.track)
+        let context = TrackMenuContext(play: { _ in }, presentAddToPlaylist: { _ in }, presentComments: { _ in })
+        let titles = TrackMenuBuilder.entries(for: [track], context: context).compactMap { entry -> String? in
+            if case .action(let action) = entry { return action.title }
+            return nil
+        }
+        #expect(titles.contains("下一首播放") && titles.contains("添加到播放队列"))
+        #expect(titles.contains("查看评论") && titles.contains("查看播客") && titles.contains("复制链接"))
+        #expect(!titles.contains("收藏到歌单…"))
+        #expect(!titles.contains { $0.hasPrefix("查看歌手") || $0 == "查看专辑" })
+    }
+
+    @Test func episodeRowsShowTheirDateAndPlays() throws {
+        let program = try #require(APIFixture.decode(MusicAPI.RadioProgramsResponse.self, "program-byradio")
+            .programs.first)
+        let detail = PodcastText.episodeDetail(program)
+        #expect(detail.hasPrefix(Formatters.date(fromMS: program.createTime)))
+        #expect(detail.contains(Formatters.playCount(program.listenerCount)))
+        let radio = try APIFixture.decode(MusicAPI.RadioDetailResponse.self, "djradio-detail").data
+        #expect(PodcastText.stats(radio).hasPrefix("创作翻唱 · "))
+    }
+
+    @Test func aPodcastCardOpensItsPageAndPlaysItsEpisodes() throws {
+        let radio = try APIFixture.decode(MusicAPI.RadioListResponse.self, "djradio-hot").djRadios[0]
+        let card = CoverCardModel.radio(radio)
+        #expect(card.destination == .radio(radio.id) && card.play == .radio(radio.id))
+        #expect(card.subtitle == radio.dj?.nickname)
+    }
+
+    @Test func podcastLinksOpenThePodcastPage() throws {
+        #expect(MusicLink(url: URL(string: "kumone://djradio/1230174483")!) == .radio(1230174483))
+    }
 }

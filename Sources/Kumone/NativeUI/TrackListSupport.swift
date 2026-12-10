@@ -24,6 +24,10 @@ enum TrackRowStyle {
     case albumTrack
     /// Compact with artwork, no album column (artist hot songs, panels).
     case compact
+    /// Podcast episodes (#133): the episode number, its cover, and the
+    /// list's `detailTexts` (date, plays) under the title instead of the
+    /// artists; no like heart.
+    case episode
 
     var desktopRowHeight: CGFloat { self == .albumTrack ? 46 : 52 }
 }
@@ -90,10 +94,11 @@ struct TrackMenuContext {
 @MainActor
 enum TrackMenuBuilder {
     /// The song context menu (`TrackRow.contextMenuItems`). Several songs get
-    /// the actions that apply to a selection.
+    /// the actions that apply to a selection; a podcast episode its own menu.
     static func entries(for tracks: [Track], context: TrackMenuContext) -> [TrackMenuEntry] {
         guard let track = tracks.first else { return [] }
         if tracks.count > 1 { return bulkEntries(for: tracks, context: context) }
+        if track.isProgram { return episodeEntries(for: track, context: context) }
         let account = AccountStore.shared
         var entries: [TrackMenuEntry] = []
         if let play = context.play {
@@ -145,6 +150,41 @@ enum TrackMenuBuilder {
         if !navigation.isEmpty {
             entries.append(.separator)
             entries += navigation
+        }
+        entries.append(.separator)
+        entries.append(.action(.init(title: String(localized: "复制链接"), symbol: "link") {
+            ShareLinks.copy(ShareLinks.url(for: track))
+        }))
+        if let share = context.share, ShareLinks.url(for: track) != nil {
+            entries.append(.action(.init(title: String(localized: "分享"), symbol: "square.and.arrow.up") {
+                share(track)
+            }))
+        }
+        return entries
+    }
+
+    /// A podcast episode (#133): play, queue, download, its comments and its
+    /// podcast, its link. Liking and playlists are for songs.
+    static func episodeEntries(for track: Track, context: TrackMenuContext) -> [TrackMenuEntry] {
+        var entries: [TrackMenuEntry] = []
+        if let play = context.play {
+            entries.append(.action(.init(title: String(localized: "播放"), symbol: "play") { play(track) }))
+        }
+        entries.append(.action(.init(title: String(localized: "下一首播放"), symbol: "text.line.first.and.arrowtriangle.forward") {
+            PlayerService.shared.addToPlayNext(track)
+        }))
+        entries.append(.action(.init(title: String(localized: "添加到播放队列"), symbol: "text.append") {
+            PlayerService.shared.addToQueue(track)
+        }))
+        entries += downloadEntries(for: track)
+        entries.append(.separator)
+        entries.append(.action(.init(title: String(localized: "查看评论"), symbol: "text.bubble") {
+            context.presentComments(track)
+        }))
+        if let radioID = track.podcastRadioID {
+            entries.append(.action(.init(title: String(localized: "查看播客"), symbol: "mic") {
+                AppRouter.shared.open(.radio(radioID))
+            }))
         }
         entries.append(.separator)
         entries.append(.action(.init(title: String(localized: "复制链接"), symbol: "link") {

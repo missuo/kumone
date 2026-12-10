@@ -131,8 +131,8 @@ The rewrite is incremental so the app builds and runs at every step:
   Both read `SearchSuggestionsModel`.
 - Links (#160): `MusicLinkOpener` (NativeUI) resolves text/URLs with
   `MusicLinkResolver` and opens playlists/albums/artists through `AppRouter`,
-  plays songs and episodes (a podcast plays its latest episodes until it has
-  a page). `kumone://` is registered in `ios/Config/Info.plist` and in the
+  plays songs, and opens a podcast's page (an episode link also plays the
+  episode, #133). `kumone://` is registered in `ios/Config/Info.plist` and in the
   Info.plist `Scripts/build-app.sh` writes; `AppDelegate.application(_:open:)`
   / the iOS scene delegate hand URLs to it.
 - Comments: `SongCommentsViewController(track:style:content:)` (+Mac/+iOS) over
@@ -152,6 +152,27 @@ The rewrite is incremental so the app builds and runs at every step:
   answers;
   `KUMONE_DEBUG_MATERIALS=1`
   swaps Liquid Glass for materials so offscreen snapshots show content.
+
+## Podcasts (native, #133)
+
+- `Destination.podcasts` → `PodcastsViewController` (+Mac/+iOS): 我的播客 (a
+  grid of `CoverCardModel.radio` cards, every subscribed page up to 300; a
+  sign-in prompt signed out), then 精选播客 / 热门播客 shelves. Sidebar 我的
+  (macOS, iPad) and the iPhone 我的 tab link to it. Data: `PodcastsPageModel`
+  (`Features/Podcasts/PodcastPageModels.swift`).
+- `Destination.radio(id)` → `PodcastRadioViewController`: header (cover, host,
+  counts, description → popover/sheet, 播放全部 / 订阅 / ⋯ share), 节目 with
+  正序/倒序, episodes as `TrackListController(style: .episode)` with
+  `detailTexts` (date · plays), paged by the shared `PagingFooterView`.
+  `PodcastRadioPageModel` wraps `PodcastRadioModel` and the subscription.
+- Episodes are `Track`s with `programID` and `radioID`: `podcastRadioID`
+  opens their podcast, `playerSubtitle` names it in the player chrome, their
+  comments use the episode thread (`MusicAPI.commentThread(for:)`), and
+  `TrackMenuBuilder` gives them the episode menu (下一首播放, 添加到播放队列
+  → `PlayerService.addToQueue`, 查看评论, 查看播客, links). Search has a 播客
+  tab. Debug hooks: `select:podcasts`, `push:radio:<id>`, `radio-order:asc`,
+  `program-comments:<id>`, `play-radio:<id>`; iOS `KUMONE_DEBUG_START=
+  library/podcasts`, `library/radio:<id>`.
 
 ## Browse cards, shelves and grids (NativeUI)
 

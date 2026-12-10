@@ -13,6 +13,8 @@ import Foundation
 enum CardPlayAction: Hashable {
     case playlist(Int)
     case album(id: Int, name: String)
+    /// A podcast: its newest episodes (#133).
+    case radio(Int)
 }
 
 /// A square cover with a title (and optional subtitle) under it.
@@ -51,6 +53,18 @@ extension CoverCardModel {
                        titleLines: titleLines,
                        destination: .album(album.id),
                        play: playable ? .album(id: album.id, name: album.name) : nil)
+    }
+
+    /// A podcast (#133): the host or the pitch under the name; opens its page,
+    /// the play button starts its newest episodes.
+    static func radio(_ radio: PodcastRadio, subtitle: String? = nil, titleLines: Int = 2,
+                      idPrefix: String = "radio") -> CoverCardModel {
+        CoverCardModel(id: "\(idPrefix)-\(radio.id)",
+                       coverURL: radio.picUrl?.resizedImageURL(384),
+                       title: radio.name,
+                       subtitle: subtitle ?? radio.dj?.nickname,
+                       titleLines: titleLines,
+                       destination: .radio(radio.id), play: .radio(radio.id))
     }
 
     /// The home page's 排行榜 shelf: update frequency over the cover, one line.
@@ -130,6 +144,23 @@ enum CardActions {
         switch action {
         case .playlist(let id): playPlaylist(id)
         case .album(let id, let name): playAlbum(id: id, name: name)
+        case .radio(let id): playRadio(id)
+        }
+    }
+
+    /// A podcast's newest episodes, newest first (#133).
+    static func playRadio(_ id: Int) {
+        Task {
+            do {
+                let tracks = try await MusicAPI.radioPrograms(radioID: id, limit: 30).programs.tracks
+                guard !tracks.isEmpty else {
+                    ToastCenter.shared.show(String(localized: "这个播客还没有节目"))
+                    return
+                }
+                PlayerService.shared.play(tracks: tracks, source: .none)
+            } catch {
+                ToastCenter.shared.show(error.localizedDescription)
+            }
         }
     }
 

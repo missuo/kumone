@@ -172,6 +172,9 @@ final class IOSPhoneShellController: UIViewController, UITabBarControllerDelegat
         case "album": destination = id.map { .album($0) }
         case "toplists": destination = .toplists
         case "collections": destination = .collections
+        case "podcasts": destination = .podcasts
+        case "radio": destination = id.map { .radio($0) }
+        case "search": destination = target.count > 1 ? .search(target[1]) : nil
         default: destination = nil
         }
         if let destination { stacks[tab]?.pushDestination(destination, animated: false) }

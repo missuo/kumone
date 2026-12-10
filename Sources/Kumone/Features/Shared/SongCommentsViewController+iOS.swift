@@ -41,7 +41,7 @@ final class SongCommentsViewController: UIViewController, UISheetPresentationCon
     init(track: Track, style: Style = .sheet, content: SongCommentsContent? = nil) {
         self.track = track
         self.style = style
-        self.content = content ?? SongCommentsContent(songID: track.id)
+        self.content = content ?? SongCommentsContent(track: track)
         super.init(nibName: nil, bundle: nil)
     }
 

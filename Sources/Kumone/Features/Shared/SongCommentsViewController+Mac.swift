@@ -36,7 +36,7 @@ final class SongCommentsViewController: NSViewController {
     init(track: Track, style: Style = .sheet, content: SongCommentsContent? = nil) {
         self.track = track
         self.style = style
-        self.content = content ?? SongCommentsContent(songID: track.id)
+        self.content = content ?? SongCommentsContent(track: track)
         super.init(nibName: nil, bundle: nil)
         title = String(localized: "查看评论")
     }

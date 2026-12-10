@@ -104,8 +104,9 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             .item(.fm, title: String(localized: "漫游"), icon: "wave.3.right.circle.fill"),
         ]
         let downloaded = Row.item(.downloaded, title: String(localized: "已下载"), icon: "arrow.down.circle.fill")
+        let podcasts = Row.item(.podcasts, title: String(localized: "播客"), icon: "mic.fill")
         guard account.hasAuthCookie else {
-            rows += [.header(String(localized: "我的"), showsAdd: false), downloaded]
+            rows += [.header(String(localized: "我的"), showsAdd: false), downloaded, podcasts]
             return rows
         }
         rows += [
@@ -115,6 +116,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             .item(.daily, title: String(localized: "每日推荐"), icon: "calendar"),
             .item(.recents, title: String(localized: "最近播放"), icon: "clock.fill"),
             .item(.collections, title: String(localized: "我的收藏"), icon: "star.fill"),
+            podcasts,
             .item(.cloud, title: String(localized: "音乐云盘"), icon: "icloud.fill"),
         ]
         let created = account.createdPlaylists

@@ -16,6 +16,7 @@ final class IOSLibraryViewController: UIViewController, UICollectionViewDelegate
         case downloaded
         case liked(Int)
         case daily, recents, collections, cloud
+        case podcasts
         case playlist(id: Int, section: Section)
     }
 
@@ -90,7 +91,7 @@ final class IOSLibraryViewController: UIViewController, UICollectionViewDelegate
         snapshot.appendItems([account.profile == nil ? .login : .profile], toSection: .account)
 
         snapshot.appendSections([.downloads])
-        snapshot.appendItems([.downloaded], toSection: .downloads)
+        snapshot.appendItems([.downloaded, .podcasts], toSection: .downloads)
 
         var lookup: [Int: PlaylistSummary] = [:]
         if account.hasAuthCookie {
@@ -205,6 +206,7 @@ final class IOSLibraryViewController: UIViewController, UICollectionViewDelegate
         case .daily: return (String(localized: "每日推荐"), "calendar")
         case .recents: return (String(localized: "最近播放"), "clock.fill")
         case .collections: return (String(localized: "我的收藏"), "star.fill")
+        case .podcasts: return (String(localized: "播客"), "mic.fill")
         case .cloud: return (String(localized: "音乐云盘"), "icloud.fill")
         default: return ("", "circle")
         }
@@ -229,6 +231,7 @@ final class IOSLibraryViewController: UIViewController, UICollectionViewDelegate
         case .daily: destination = .daily
         case .recents: destination = .recents
         case .collections: destination = .collections
+        case .podcasts: destination = .podcasts
         case .cloud: destination = .cloud
         case .playlist(let id, _): destination = .playlist(id)
         case .profile, .syncedLogins: destination = nil

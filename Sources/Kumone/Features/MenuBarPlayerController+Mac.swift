@@ -98,8 +98,11 @@ final class MenuBarPlayerController: NSObject, NSPopoverDelegate {
 /// clicking: set `KUMONE_DEBUG_HOOKS=1`, then post the distributed
 /// notification `app.kumone.debug` with a command string as its object —
 /// `snapshot:<path.png>`, `sidebar`, `nowplaying:on|off`, `panel:lyrics|queue|none`,
-/// `appearance:light|dark|auto`, `select:<home|explore|fm|liked|daily|recents|collections|cloud|downloaded>`,
-/// `push:playlist:<id>` / `push:album:<id>` / `push:artist:<id>` / `push:search:<q>`,
+/// `appearance:light|dark|auto`, `select:<home|explore|fm|liked|daily|recents|collections|podcasts|cloud|downloaded>`,
+/// `push:playlist:<id>` / `push:album:<id>` / `push:artist:<id>` / `push:search:<q>` /
+/// `push:radio:<id>`, `play-radio:<id>` (a podcast's newest episodes),
+/// `radio-order:asc|desc` (the open podcast's episode order),
+/// `program-comments:<program id>` (an episode's comments sheet),
 /// `back`, `settings`, `login`, `toast:<text>`;
 /// `settings-push:storage|shortcuts|source[:<id>]`, `settings-back`,
 /// `settings-scroll:<y>`, `source-import:<path.js>`, `login-mode:qr|sms|cookie`,
@@ -160,7 +163,7 @@ enum MacShellDebugHooks {
             let items: [String: SidebarItem] = [
                 "home": .home, "explore": .explore, "fm": .fm, "liked": .likedSongs, "daily": .daily,
                 "recents": .recents, "collections": .collections, "cloud": .cloud, "downloaded": .downloaded,
-                "search": .search,
+                "search": .search, "podcasts": .podcasts,
             ]
             if let item = items[parts.last ?? ""] { shell?.debugSelect(item) }
         case "push":
@@ -179,6 +182,7 @@ enum MacShellDebugHooks {
                 let pages: [String: Destination] = ["daily": .daily, "recents": .recents, "cloud": .cloud,
                                                     "downloaded": .downloaded, "tasks": .downloadTasks]
                 pages[value].map { AppRouter.shared.open($0) }
+            case "radio": Int(value).map { AppRouter.shared.open(.radio($0)) }
             default: break
             }
         case "snapshot-front":
@@ -255,6 +259,17 @@ enum MacShellDebugHooks {
             // tracklist:select | tracklist:menu:<row> | tracklist:play:<row> | tracklist:hover:<row>
             guard let page = shell?.debugTopPage, let list = trackList(in: page) else { return }
             list.debugRun(Array(parts.dropFirst()))
+        case "program-comments":
+            // program-comments:<program id> — an episode's comments sheet.
+            guard let id = Int(parts.last ?? "") else { return }
+            Task { @MainActor in
+                guard let track = try? await MusicAPI.programDetail(id: id).track else { return }
+                SongCommentsPresenter.present(track: track)
+            }
+        case "radio-order":
+            PodcastRadioViewController.debugCurrent?.debugSetAscending(parts.last == "asc")
+        case "play-radio":
+            Int(parts.last ?? "").map { CardActions.playRadio($0) }
         case "back": shell?.goBack()
         case "scroll":
             // scroll:<y> — scrolls the top page's main scroll view.
