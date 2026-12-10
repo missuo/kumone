@@ -71,7 +71,22 @@ APP_INTENTS_PROTOCOL_LIST='["AnyResolverProviding","AppEntity","AppEnum","AppExt
 if [ "$(cat "$APP_INTENTS_PROTOCOLS" 2>/dev/null)" != "$APP_INTENTS_PROTOCOL_LIST" ]; then
   printf '%s' "$APP_INTENTS_PROTOCOL_LIST" > "$APP_INTENTS_PROTOCOLS"
 fi
-EXTRA_FLAGS+=(-Xswiftc -emit-const-values -Xswiftc -const-gather-protocols-list -Xswiftc "$APP_INTENTS_PROTOCOLS")
+# Older toolchains (Xcode 26) only take the protocol list as a frontend flag;
+# probe the driver once and fall back to -Xfrontend there.
+APP_INTENTS_PROBE_DIR="$(mktemp -d)"
+printf 'let x = 1\n' > "$APP_INTENTS_PROBE_DIR/probe.swift"
+if xcrun swiftc -typecheck -emit-const-values -const-gather-protocols-list "$APP_INTENTS_PROTOCOLS" \
+     "$APP_INTENTS_PROBE_DIR/probe.swift" >/dev/null 2>&1; then
+  EXTRA_FLAGS+=(-Xswiftc -emit-const-values -Xswiftc -const-gather-protocols-list -Xswiftc "$APP_INTENTS_PROTOCOLS")
+elif xcrun swiftc -typecheck -emit-const-values -Xfrontend -const-gather-protocols-list \
+     -Xfrontend "$APP_INTENTS_PROTOCOLS" "$APP_INTENTS_PROBE_DIR/probe.swift" >/dev/null 2>&1; then
+  EXTRA_FLAGS+=(-Xswiftc -emit-const-values -Xswiftc -Xfrontend -Xswiftc -const-gather-protocols-list
+                -Xswiftc -Xfrontend -Xswiftc "$APP_INTENTS_PROTOCOLS")
+else
+  echo "warning: this Swift compiler cannot emit const values for App Intents;" >&2
+  echo "         Siri / Shortcuts metadata may be incomplete." >&2
+fi
+rm -rf "$APP_INTENTS_PROBE_DIR"
 
 # ${arr[@]+...} keeps macOS's bash 3.2 happy under set -u with empty arrays
 build_slice() { # [triple] — prints nothing; sets SLICE_BIN_PATH
