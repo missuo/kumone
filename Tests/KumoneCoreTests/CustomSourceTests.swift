@@ -379,9 +379,14 @@ struct CustomSourceScriptTests {
     }
 
     @Test func initTimesOutWithoutInited() async throws {
+        // The script never runs long, so it may only ever be judged slow,
+        // not stuck: under a loaded test run, merely creating the JS context
+        // can outlast the fixtures' 0.1 s stuck threshold.
+        var configuration = CustomSourceFixture.configuration(initTimeout: 0.3)
+        configuration.stuckThreshold = 2
         let script = try CustomSourceFixture.host(
             script: "/**\n * @name silent\n */\nlx.on(lx.EVENT_NAMES.request, () => Promise.resolve('https://x.test/a'))",
-            configuration: CustomSourceFixture.configuration(initTimeout: 0.3)
+            configuration: configuration
         )
         defer { script.shutdown() }
         await #expect(throws: CustomSourceError.initTimedOut) {
@@ -606,13 +611,15 @@ struct CustomSourceRuntimeTests {
          * @name spinner
          */
         console.warn('about to spin')
-        const end = Date.now() + 1200
+        const end = Date.now() + 3000
         while (Date.now() < end) {}
         lx.send(lx.EVENT_NAMES.inited, { sources: {} })
         """
         let record = try record(script: script)
+        // Room for the context to start and log before the deadline on a
+        // loaded run; the loop still outlasts it by far.
         let runtime = CustomSourceRuntime(
-            configuration: CustomSourceFixture.configuration(initTimeout: 0.3),
+            configuration: CustomSourceFixture.configuration(initTimeout: 1),
             loader: { _ in script }
         )
         await #expect(throws: CustomSourceError.scriptUnresponsive) {
