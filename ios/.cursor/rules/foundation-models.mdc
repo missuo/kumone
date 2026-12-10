@@ -178,7 +178,7 @@ struct ItineraryView: View {
 
 #### Best Practices for Streaming
 
-1. **Use SwiftUI animations** to hide latency
+1. **Use UIKit/AppKit animations** to hide latency
 2. **Consider view identity** when generating arrays
 3. **Property order matters** - properties are generated in declaration order
 4. **Place summaries last** for better quality output

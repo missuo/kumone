@@ -1,17 +1,19 @@
 # Project Overview
 
-> **The app's UI is UIKit (iOS) and AppKit (macOS) — it contains no SwiftUI.**
-> Read `docs/native-ui.md` for the architecture, components and verification
-> recipes. The SwiftUI guidance further down this file is a generic template
-> left from the project scaffold; it does not apply to this codebase.
+Kumone's iOS/iPadOS app (iOS 16+) is written in **UIKit** — there is no
+SwiftUI anywhere in the project. The app target is a thin `UIApplicationDelegate`
++ `UIWindowSceneDelegate`; all UI and logic live in the shared `KumoneCore`
+package at the repository root (`Sources/Kumone`), which also backs the AppKit
+macOS app.
 
-This is a native **iOS application** built with **Swift 6.1+** and **UIKit**, sharing its code with the macOS app through the root Swift package. All concurrency is handled with **Swift Concurrency** (async/await, actors, @MainActor isolation).
-
-- **Frameworks & Tech:** UIKit for UI, Swift Concurrency with strict mode, Swift Package Manager for modular architecture
-- **Architecture:** native view controllers over shared `ObservableObject` services and page models, observed with Combine (`NativeUI/Observation.swift`)
-- **Testing:** Swift Testing framework with modern @Test macros and #expect/#require assertions
-- **Platform:** iOS (Simulator and Device)
-- **Accessibility:** labels, identifiers and Dynamic Type on the UIKit views
+- **Read `docs/native-ui.md` first.** It is the contract for all UI work:
+  file layout (`Foo+iOS.swift` / `Foo+Mac.swift` wrapped in `#if os(...)`),
+  Combine observation of the `ObservableObject` services, `AppRouter`,
+  reusable components in `Sources/Kumone/NativeUI/iOS`, Liquid Glass with
+  pre-iOS 26 fallbacks, and the verification recipes (simulator screenshot
+  tour, debug launch hooks).
+- Concurrency: Swift Concurrency with `@MainActor` UI; Swift Testing for tests.
+- Do not add SwiftUI views, `UIHostingController` or `import SwiftUI`.
 
 ## Project Structure
 
@@ -57,248 +59,12 @@ YourApp/
 - Use `do/try/catch` for error handling with meaningful error types
 - Handle or propagate all errors - no empty catch blocks
 
-# Modern SwiftUI Architecture Guidelines (2025)
-
-### No ViewModels - Use Native SwiftUI Data Flow
-**New features MUST follow these patterns:**
-
-1. **Views as Pure State Expressions**
-   ```swift
-   struct MyView: View {
-       @Environment(MyService.self) private var service
-       @State private var viewState: ViewState = .loading
-       
-       enum ViewState {
-           case loading
-           case loaded(data: [Item])
-           case error(String)
-       }
-       
-       var body: some View {
-           // View is just a representation of its state
-       }
-   }
-   ```
-
-2. **Use Environment Appropriately**
-   - **App-wide services**: Router, Theme, CurrentAccount, Client, etc. - use `@Environment`
-   - **Feature-specific services**: Timeline services, single-view logic - use `let` properties with `@Observable`
-   - Rule: Environment for cross-app/cross-feature dependencies, let properties for single-feature services
-   - Access app-wide via `@Environment(ServiceType.self)`
-   - Feature services: `private let myService = MyObservableService()`
-
-3. **Local State Management**
-   - Use `@State` for view-specific state
-   - Use `enum` for view states (loading, loaded, error)
-   - Use `.task(id:)` and `.onChange(of:)` for side effects
-   - Pass state between views using `@Binding`
-
-4. **No ViewModels Required**
-   - Views should be lightweight and disposable
-   - Business logic belongs in services/clients
-   - Test services independently, not views
-   - Use SwiftUI previews for visual testing
-
-5. **When Views Get Complex**
-   - Split into smaller subviews
-   - Use compound views that compose smaller views
-   - Pass state via bindings between views
-   - Never reach for a ViewModel as the solution
-
-# iOS 26 Features (Optional)
-
-**Note**: If your app targets iOS 26+, you can take advantage of these cutting-edge SwiftUI APIs introduced in June 2025. These features are optional and should only be used when your deployment target supports iOS 26.
-
-## Available iOS 26 SwiftUI APIs
-
-When targeting iOS 26+, consider using these new APIs:
-
-#### Liquid Glass Effects
-- `glassEffect(_:in:isEnabled:)` - Apply Liquid Glass effects to views
-- `buttonStyle(.glass)` - Apply Liquid Glass styling to buttons
-- `ToolbarSpacer` - Create visual breaks in toolbars with Liquid Glass
-
-#### Enhanced Scrolling
-- `scrollEdgeEffectStyle(_:for:)` - Configure scroll edge effects
-- `backgroundExtensionEffect()` - Duplicate, mirror, and blur views around edges
-
-#### Tab Bar Enhancements
-- `tabBarMinimizeBehavior(_:)` - Control tab bar minimization behavior
-- Search role for tabs with search field replacing tab bar
-- `TabViewBottomAccessoryPlacement` - Adjust accessory view content based on placement
-
-#### Web Integration
-- `WebView` and `WebPage` - Full control over browsing experience
-
-#### Drag and Drop
-- `draggable(_:_:)` - Drag multiple items
-- `dragContainer(for:id:in:selection:_:)` - Container for draggable views
-
-#### Animation
-- `@Animatable` macro - SwiftUI synthesizes custom animatable data properties
-
-#### UI Components
-- `Slider` with automatic tick marks when using step parameter
-- `windowResizeAnchor(_:)` - Set window anchor point for resizing
-
-#### Text Enhancements
-- `TextEditor` now supports `AttributedString`
-- `AttributedTextSelection` - Handle text selection with attributed text
-- `AttributedTextFormattingDefinition` - Define text styling in specific contexts
-- `FindContext` - Create find navigator in text editing views
-
-#### Accessibility
-- `AssistiveAccess` - Support Assistive Access in iOS scenes
-
-#### HDR Support
-- `Color.ResolvedHDR` - RGBA values with HDR headroom information
-
-#### UIKit Integration
-- `UIHostingSceneDelegate` - Host and present SwiftUI scenes in UIKit
-- `NSGestureRecognizerRepresentable` - Incorporate gesture recognizers from AppKit
-
-#### Immersive Spaces (if applicable)
-- `manipulable(coordinateSpace:operations:inertia:isEnabled:onChanged:)` - Hand gesture manipulation
-- `SurfaceSnappingInfo` - Snap volumes and windows to surfaces
-- `RemoteImmersiveSpace` - Render stereo content from Mac to Apple Vision Pro
-- `SpatialContainer` - 3D layout container
-- Depth-based modifiers: `aspectRatio3D(_:contentMode:)`, `rotation3DLayout(_:)`, `depthAlignment(_:)`
-
-## iOS 26 Usage Guidelines
-- **Only use when targeting iOS 26+**: Ensure your deployment target supports these APIs
-- **Progressive enhancement**: Use availability checks if supporting multiple iOS versions
-- **Feature detection**: Test on older simulators to ensure graceful fallbacks
-- **Modern aesthetics**: Leverage Liquid Glass effects for cutting-edge UI design
-
-```swift
-// Example: Using iOS 26 features with availability checks
-struct ModernButton: View {
-    var body: some View {
-        Button("Tap me") {
-            // Action
-        }
-        .buttonStyle({
-            if #available(iOS 26.0, *) {
-                .glass
-            } else {
-                .bordered
-            }
-        }())
-    }
-}
-```
-
-## SwiftUI State Management (MV Pattern)
-
-- **@State:** For all state management, including observable model objects
-- **@Observable:** Modern macro for making model classes observable (replaces ObservableObject)
-- **@Environment:** For dependency injection and shared app state
-- **@Binding:** For two-way data flow between parent and child views
-- **@Bindable:** For creating bindings to @Observable objects
-- Avoid ViewModels - put view logic directly in SwiftUI views using these state mechanisms
-- Keep views focused and extract reusable components
-
-Example with @Observable:
-```swift
-@Observable
-class UserSettings {
-    var theme: Theme = .light
-    var fontSize: Double = 16.0
-}
-
-@MainActor
-struct SettingsView: View {
-    @State private var settings = UserSettings()
-    
-    var body: some View {
-        VStack {
-            // Direct property access, no $ prefix needed
-            Text("Font Size: \(settings.fontSize)")
-            
-            // For bindings, use @Bindable
-            @Bindable var settings = settings
-            Slider(value: $settings.fontSize, in: 10...30)
-        }
-    }
-}
-
-// Sharing state across views
-@MainActor
-struct ContentView: View {
-    @State private var userSettings = UserSettings()
-    
-    var body: some View {
-        NavigationStack {
-            MainView()
-                .environment(userSettings)
-        }
-    }
-}
-
-@MainActor
-struct MainView: View {
-    @Environment(UserSettings.self) private var settings
-    
-    var body: some View {
-        Text("Current theme: \(settings.theme)")
-    }
-}
-```
-
-Example with .task modifier for async operations:
-```swift
-@Observable
-class DataModel {
-    var items: [Item] = []
-    var isLoading = false
-    
-    func loadData() async throws {
-        isLoading = true
-        defer { isLoading = false }
-        
-        // Simulated network call
-        try await Task.sleep(for: .seconds(1))
-        items = try await fetchItems()
-    }
-}
-
-@MainActor
-struct ItemListView: View {
-    @State private var model = DataModel()
-    
-    var body: some View {
-        List(model.items) { item in
-            Text(item.name)
-        }
-        .overlay {
-            if model.isLoading {
-                ProgressView()
-            }
-        }
-        .task {
-            // This task automatically cancels when view disappears
-            do {
-                try await model.loadData()
-            } catch {
-                // Handle error
-            }
-        }
-        .refreshable {
-            // Pull to refresh also uses async/await
-            try? await model.loadData()
-        }
-    }
-}
-```
-
 ## Concurrency
 
 - **@MainActor:** All UI updates must use @MainActor isolation
 - **Actors:** Use actors for expensive operations like disk I/O, network calls, or heavy computation
 - **async/await:** Always prefer async functions over completion handlers
 - **Task:** Use structured concurrency with proper task cancellation
-- **.task modifier:** Always use .task { } on views for async operations tied to view lifecycle - it automatically handles cancellation
-- **Avoid Task { } in onAppear:** This doesn't cancel automatically and can cause memory leaks or crashes
 - No GCD usage - Swift Concurrency only
 
 ### Sendable Conformance
@@ -631,23 +397,12 @@ get_sim_app_path_name_ws({
 
 # Best Practices
 
-## SwiftUI & State Management
-
-- Keep views small and focused
-- Extract reusable components into their own files
-- Use @ViewBuilder for conditional view composition
-- Leverage SwiftUI's built-in animations and transitions
-- Avoid massive body computations - break them down
-- **Always use .task modifier** for async work tied to view lifecycle - it automatically cancels when the view disappears
-- Never use Task { } in onAppear - use .task instead for proper lifecycle management
-
 ## Performance
 
-- Use .id() modifier sparingly as it forces view recreation
-- Implement Equatable on models to optimize SwiftUI diffing
-- Use LazyVStack/LazyHStack for large lists
+- Diffable data sources and cell reuse for every list and grid; never reload a whole list on a progress tick
+- Per-frame work (lyrics, scrubber, vinyl) only on layers via `CADisplayLink`
+- Observe individual `@Published` properties (`NativeUI/Observation.swift`)
 - Profile with Instruments when needed
-- @Observable tracks only accessed properties, improving performance over @Published
 
 ## Accessibility
 
@@ -667,72 +422,10 @@ get_sim_app_path_name_ws({
 
 ## Data Persistence
 
-When data persistence is required, always prefer **SwiftData** over CoreData. However, carefully consider whether persistence is truly necessary - many apps can function well with in-memory state that loads on launch.
-
-### When to Use SwiftData
-
-- You have complex relational data that needs to persist across app launches
-- You need advanced querying capabilities with predicates and sorting
-- You're building a data-heavy app (note-taking, inventory, task management)
-- You need CloudKit sync with minimal configuration
-
-### When NOT to Use Data Persistence
-
-- Simple user preferences (use UserDefaults)
-- Temporary state that can be reloaded from network
-- Small configuration data (consider JSON files or plist)
-- Apps that primarily display remote data
-
-### SwiftData Best Practices
-
-```swift
-import SwiftData
-
-@Model
-final class Task {
-    var title: String
-    var isCompleted: Bool
-    var createdAt: Date
-    
-    init(title: String) {
-        self.title = title
-        self.isCompleted = false
-        self.createdAt = Date()
-    }
-}
-
-// In your app
-@main
-struct KumoneIOSApp: App {
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
-                .modelContainer(for: Task.self)
-        }
-    }
-}
-
-// In your views
-struct TaskListView: View {
-    @Query private var tasks: [Task]
-    @Environment(\.modelContext) private var context
-    
-    var body: some View {
-        List(tasks) { task in
-            Text(task.title)
-        }
-        .toolbar {
-            Button("Add") {
-                let newTask = Task(title: "New Task")
-                context.insert(newTask)
-            }
-        }
-    }
-}
-```
-
-**Important:** Never use CoreData for new projects. SwiftData provides a modern, type-safe API that's easier to work with and integrates seamlessly with SwiftUI.
+Settings live in `SettingsManager` (UserDefaults); offline data, caches and
+sync use the existing stores under `Sources/Kumone/Core/Storage`. Don't add a
+new persistence framework.
 
 ---
 
-Remember: This project prioritizes clean, simple SwiftUI code using the platform's native state management. Keep the app shell minimal and implement all features in the Swift Package.
+Remember: the UI is native UIKit (and AppKit on macOS) following `docs/native-ui.md`. Keep the app shell minimal and implement all features in the shared package.
