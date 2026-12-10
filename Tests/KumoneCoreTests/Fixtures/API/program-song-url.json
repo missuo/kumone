@@ -1,0 +1,49 @@
+{
+ "data": [
+  {
+   "id": 3463048462,
+   "url": "http://m8.music.2.net/obj/program-main-song.mp3",
+   "br": 320000,
+   "size": 150684525,
+   "md5": "581886416fd960121cccb4a6a8f07a17",
+   "code": 200,
+   "expi": 1200,
+   "type": "mp3",
+   "gain": -2.4599,
+   "peak": 0.0,
+   "closedGain": 0.0,
+   "closedPeak": 0.0,
+   "fee": 0,
+   "uf": null,
+   "payed": 0,
+   "flag": 0,
+   "canExtend": false,
+   "freeTrialInfo": null,
+   "level": null,
+   "encodeType": null,
+   "channelLayout": null,
+   "freeTrialPrivilege": null,
+   "freeTimeTrialPrivilege": {
+    "resConsumable": false,
+    "userConsumable": false,
+    "type": 0,
+    "remainTime": 0
+   },
+   "urlSource": 0,
+   "rightSource": 0,
+   "podcastCtrp": "{\"isVoiceBookVip\":false,\"effectFeeType\":\"free\"}",
+   "effectTypes": null,
+   "time": 0,
+   "message": null,
+   "levelConfuse": null,
+   "musicId": null,
+   "accompany": null,
+   "sr": 0,
+   "auEff": null,
+   "immerseType": null,
+   "vividType": null,
+   "beatType": 0
+  }
+ ],
+ "code": 200
+}

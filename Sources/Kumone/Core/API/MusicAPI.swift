@@ -790,6 +790,8 @@ enum MusicAPI {
         case albums = 10
         case artists = 100
         case playlists = 1000
+        /// Podcasts (#133).
+        case radios = 1009
     }
 
     struct SearchResult: Decodable {
@@ -797,10 +799,28 @@ enum MusicAPI {
         let albums: [AlbumSummary]?
         let artists: [ArtistSummary]?
         let playlists: [PlaylistSummary]?
+        let djRadios: [PodcastRadio]?
         let songCount: Int?
         let albumCount: Int?
         let artistCount: Int?
         let playlistCount: Int?
+        let djRadiosCount: Int?
+
+        init(songs: [Track]? = nil, albums: [AlbumSummary]? = nil, artists: [ArtistSummary]? = nil,
+             playlists: [PlaylistSummary]? = nil, djRadios: [PodcastRadio]? = nil,
+             songCount: Int? = nil, albumCount: Int? = nil, artistCount: Int? = nil,
+             playlistCount: Int? = nil, djRadiosCount: Int? = nil) {
+            self.songs = songs
+            self.albums = albums
+            self.artists = artists
+            self.playlists = playlists
+            self.djRadios = djRadios
+            self.songCount = songCount
+            self.albumCount = albumCount
+            self.artistCount = artistCount
+            self.playlistCount = playlistCount
+            self.djRadiosCount = djRadiosCount
+        }
     }
 
     struct SearchResponse: Decodable {
@@ -808,12 +828,12 @@ enum MusicAPI {
     }
 
     static func search(_ keywords: String, type: SearchType,
-                       limit: Int = 30, offset: Int = 0) async throws -> SearchResult {
-        let resp = try await eapi(SearchResponse.self, "/cloudsearch/pc",
-                                  ["s": keywords, "type": type.rawValue,
-                                   "limit": limit, "offset": offset, "total": true])
-        return resp.result ?? SearchResult(songs: nil, albums: nil, artists: nil, playlists: nil,
-                                           songCount: nil, albumCount: nil, artistCount: nil, playlistCount: nil)
+                       limit: Int = 30, offset: Int = 0,
+                       using client: MusicClient = .shared) async throws -> SearchResult {
+        let data = try await client.eapi("/cloudsearch/pc",
+                                         ["s": keywords, "type": type.rawValue,
+                                          "limit": limit, "offset": offset, "total": true])
+        return try client.decoded(SearchResponse.self, from: data).result ?? SearchResult()
     }
 
     struct SearchSuggestResponse: Decodable {

@@ -36,7 +36,11 @@ enum UnblockService {
             }
         }
 
-        for provider in fallbackProviders where enabledSources.contains(provider.id)
+        // The other sources look a song up by its name and artist. A podcast
+        // episode has neither in their catalogs, so whatever they matched
+        // would be some other recording (#133).
+        for provider in fallbackProviders where !track.isProgram
+            && enabledSources.contains(provider.id)
             && !attemptedSources.contains(provider.id) {
             guard !Task.isCancelled else { break }
             newlyAttemptedSources.insert(provider.id)
