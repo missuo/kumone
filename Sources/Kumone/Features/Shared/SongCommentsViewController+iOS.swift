@@ -146,7 +146,43 @@ final class SongCommentsViewController: UIViewController, UISheetPresentationCon
         return container
     }
 
+    /// Embedded (Now Playing): a single trailing sort button with the order
+    /// as a menu, instead of the segment bar, so the comments stay immersive.
+    private lazy var sortButton: UIButton = {
+        var configuration = UIButton.Configuration.plain()
+        configuration.image = UIImage(systemName: SongCommentsContent.Sort.menuSymbol,
+                                      withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+        configuration.baseForegroundColor = UIColor.white.withAlphaComponent(0.75)
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8)
+        let button = UIButton(configuration: configuration)
+        button.showsMenuAsPrimaryAction = true
+        button.accessibilityLabel = String(localized: "评论排序")
+        button.accessibilityIdentifier = "songCommentsSort"
+        button.translatesAutoresizingMaskIntoConstraints = false
+        return button
+    }()
+
+    private func makeSortMenu() -> UIMenu {
+        UIMenu(options: .singleSelection, children: SongCommentsContent.Sort.allCases.map { sort in
+            UIAction(title: sort.title, state: sort == content.sort ? .on : .off) { [weak self] _ in
+                guard let self, sort != self.content.sort else { return }
+                Task { await self.content.setSort(sort) }
+            }
+        })
+    }
+
     private func makeSortBar() -> UIView {
+        if style == .embedded {
+            let bar = UIView()
+            sortButton.menu = makeSortMenu()
+            bar.addSubview(sortButton)
+            NSLayoutConstraint.activate([
+                sortButton.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -8),
+                sortButton.topAnchor.constraint(equalTo: bar.topAnchor),
+                sortButton.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+            ])
+            return bar
+        }
         sortControl.selectedSegmentIndex = content.sort.rawValue
         sortControl.addTarget(self, action: #selector(sortChanged), for: .valueChanged)
         sortControl.accessibilityIdentifier = "songCommentsSort"
@@ -188,15 +224,19 @@ final class SongCommentsViewController: UIViewController, UISheetPresentationCon
         sortControl.selectedSegmentIndex = content.sort.rawValue
 
         var sections: [CommentListController.Section] = []
+        // No title over the first group: the order already says what it is.
+        // 推荐 lists 热门 then 最新, so the second group keeps its divider.
         switch content.sort {
         case .recommended:
-            sections.append(.init(id: "hot", title: String(localized: "热门评论"), comments: content.hot))
-            sections.append(.init(id: "latest", title: String(localized: "最新评论"), comments: content.latest))
+            sections.append(.init(id: "hot", title: nil, comments: content.hot))
+            sections.append(.init(id: "latest", title: content.hot.isEmpty ? nil : String(localized: "最新评论"),
+                                  comments: content.latest))
         case .hot:
-            sections.append(.init(id: "hot", title: String(localized: "热门评论"), comments: content.hot))
+            sections.append(.init(id: "hot", title: nil, comments: content.hot))
         case .latest:
-            sections.append(.init(id: "latest", title: String(localized: "最新评论"), comments: content.latest))
+            sections.append(.init(id: "latest", title: nil, comments: content.latest))
         }
+        if style == .embedded { sortButton.menu = makeSortMenu() }
         let paged = content.sort == .hot ? content.hot : content.latest
         list.apply(.init(phase: content.phase, sections: sections, isLoadingMore: content.isLoadingMore,
                          loadMoreError: content.loadMoreError, showsEnd: !content.hasMore && !paged.isEmpty,

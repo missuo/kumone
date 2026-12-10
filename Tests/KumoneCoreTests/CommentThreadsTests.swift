@@ -23,7 +23,9 @@ struct CommentThreadsTests {
         let reply = try APIFixture.string("comments-v2-hot")
         let stub = APIStub { _ in (200, reply) }
         let content = SongCommentsContent(songID: 186016, pageSize: 5, client: stub.client())
-        await content.setSort(.hot)
+        // 最热 is the default order.
+        #expect(content.sort == .hot)
+        await content.loadFirstPage()
         #expect(content.sort == .hot && content.phase == .loaded)
         #expect(content.hot.count == 3 && content.latest.isEmpty && content.hasMore)
         await content.loadMore()
@@ -43,10 +45,16 @@ struct CommentThreadsTests {
         let page = #"{"code":200,"hotComments":[{"commentId":1,"content":"hot"}],"comments":[{"commentId":2,"content":"new"}],"total":2,"more":false}"#
         let stub = APIStub { _ in (200, page) }
         let content = SongCommentsContent(songID: 1, client: stub.client())
-        await content.loadFirstPage()
+        await content.setSort(.recommended)
         #expect(content.hot.map(\.id) == [1] && content.latest.map(\.id) == [2])
         await content.setSort(.latest)
         #expect(content.hot.isEmpty && content.latest.map(\.id) == [2])
+    }
+
+    @Test func commentTextDropsSurroundingBlankLines() throws {
+        let json = #"{"commentId":1,"content":"\n我以为周杰伦出新歌了呢\n\n\n","user":{"userId":2,"nickname":"a"}}"#
+        let comment = try JSONDecoder().decode(SongComment.self, from: Data(json.utf8))
+        #expect(comment.content == "我以为周杰伦出新歌了呢")
     }
 
     // MARK: - Floor

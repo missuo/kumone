@@ -67,7 +67,9 @@ final class SongCommentsViewController: NSViewController {
         list.horizontalInset = 16
         list.delegate = self
 
-        var views: [NSView] = [sortControl, list]
+        // Embedded (Now Playing), the order is a menu behind the host's sort
+        // button (`showSortMenu(from:)`), so only the comments show.
+        var views: [NSView] = style == .sheet ? [sortControl, list] : [list]
         if let header { views += [header, divider] }
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -77,8 +79,6 @@ final class SongCommentsViewController: NSViewController {
             list.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             list.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             list.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            list.topAnchor.constraint(equalTo: sortControl.bottomAnchor, constant: 8),
-            sortControl.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
         ]
         if let header {
             constraints += [
@@ -89,11 +89,13 @@ final class SongCommentsViewController: NSViewController {
                 divider.leadingAnchor.constraint(equalTo: root.leadingAnchor),
                 divider.trailingAnchor.constraint(equalTo: root.trailingAnchor),
                 sortControl.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: 10),
+                sortControl.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
+                list.topAnchor.constraint(equalTo: sortControl.bottomAnchor, constant: 8),
                 root.widthAnchor.constraint(greaterThanOrEqualToConstant: 420),
                 root.heightAnchor.constraint(greaterThanOrEqualToConstant: 420),
             ]
         } else {
-            constraints.append(sortControl.topAnchor.constraint(equalTo: root.topAnchor, constant: 4))
+            constraints.append(list.topAnchor.constraint(equalTo: root.topAnchor, constant: 4))
         }
         NSLayoutConstraint.activate(constraints)
         if style == .sheet {
@@ -196,8 +198,26 @@ final class SongCommentsViewController: NSViewController {
 
     @objc private func sortChanged() {
         guard let sort = SongCommentsContent.Sort(rawValue: sortControl.selectedSegment) else { return }
+        select(sort)
+    }
+
+    private func select(_ sort: SongCommentsContent.Sort) {
+        guard sort != content.sort else { return }
         list.scrollToTop()
         Task { await content.setSort(sort) }
+    }
+
+    /// The comment order as a menu under `view` (the embedded style's sort
+    /// button in Now Playing), the current order checked.
+    func showSortMenu(from view: NSView) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for sort in SongCommentsContent.Sort.allCases {
+            let item = ClosureMenuItem(title: sort.title) { [weak self] in self?.select(sort) }
+            item.state = sort == content.sort ? .on : .off
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
     }
 
     private func reload() {
@@ -214,12 +234,12 @@ final class SongCommentsViewController: NSViewController {
                 list.state = .empty
             } else {
                 var rows: [CommentListView.Row] = []
-                if !content.hot.isEmpty {
-                    rows.append(.title(String(localized: "热门评论")))
-                    rows += content.hot.map { .comment($0, section: 0) }
-                }
+                // No title over the first group: the order (menu or segment)
+                // already says what it is. 推荐 lists 热门 then 最新, so the
+                // second group keeps its title as the divider.
+                rows += content.hot.map { .comment($0, section: 0) }
                 if !content.latest.isEmpty {
-                    rows.append(.title(String(localized: "最新评论")))
+                    if !content.hot.isEmpty { rows.append(.title(String(localized: "最新评论"))) }
                     rows += content.latest.map { .comment($0, section: 1) }
                 }
                 rows.append(.footer(footer))

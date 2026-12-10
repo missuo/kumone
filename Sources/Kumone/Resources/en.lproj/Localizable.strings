@@ -897,3 +897,4 @@
 // Comments sort (its own key: "推荐" alone is the Home tab)
 "comments.sort.recommended" = "Recommended";
 "最热" = "Hot";
+"评论排序" = "Sort Comments";

@@ -32,6 +32,9 @@ final class NowPlayingViewController: NSViewController {
     private let rightColumn = FlippedView()
     private let lyrics = LyricsListView(metrics: .nowPlaying)
     private let columnSwitch = RegularColumnSwitchView()
+    /// The comments' order (推荐 / 最热 / 最新), level with the switch at the
+    /// column's trailing edge; shown only on the comments page.
+    private let sortButton = NowPlayingCircleButton(symbol: SongCommentsContent.Sort.menuSymbol, size: 13, diameter: 32)
     private let loadingIndicator = NSProgressIndicator()
     private let instrumentalView = InstrumentalView()
     private let noLyricsLabel = NSTextField.label(String(localized: "暂无歌词"), font: .systemFont(ofSize: 15),
@@ -65,7 +68,7 @@ final class NowPlayingViewController: NSViewController {
             root.addSubview(subview)
         }
         titleLabel.alignment = .center
-        for subview in [lyrics, instrumentalView, noLyricsLabel, loadingIndicator, columnSwitch]
+        for subview in [lyrics, instrumentalView, noLyricsLabel, loadingIndicator, columnSwitch, sortButton]
             as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = true
             rightColumn.addSubview(subview)
@@ -85,6 +88,15 @@ final class NowPlayingViewController: NSViewController {
         artwork.onPress = { [weak self] in self?.artworkPressed() }
         links.onOpenDestination = { [weak self] destination in self?.onOpenDestination?(destination) }
         columnSwitch.onChange = { [weak self] page in self?.setColumnPage(page) }
+        sortButton.toolTip = String(localized: "评论排序")
+        sortButton.setAccessibilityLabel(String(localized: "评论排序"))
+        sortButton.setAccessibilityIdentifier("songCommentsSort")
+        sortButton.hoverHighlight = 1
+        sortButton.isHidden = true
+        sortButton.onPress = { [weak self] in
+            guard let self, let host = self.commentsHost else { return }
+            host.showSortMenu(from: self.sortButton)
+        }
 
 
         transport.configure()
@@ -274,6 +286,7 @@ final class NowPlayingViewController: NSViewController {
         let showsSwitch = commentsTrack != nil
         columnSwitch.isHidden = !showsSwitch
         columnSwitch.selection = columnPage
+        sortButton.isHidden = !(showsSwitch && content == .comments)
 
         if content == .comments, let track = commentsTrack {
             if commentsHost == nil || commentsTrackID != track.id {
@@ -410,6 +423,8 @@ final class NowPlayingViewController: NSViewController {
         commentsHost?.view.frame = NSRect(x: 8, y: 52, width: max(0, bounds.width - 16), height: max(0, bounds.height - 52))
         let switchSize = columnSwitch.intrinsicContentSize
         columnSwitch.frame = NSRect(x: 24, y: 0, width: switchSize.width, height: switchSize.height)
+        sortButton.frame = NSRect(x: bounds.width - 24 - 32, y: ((switchSize.height - 32) / 2).rounded(),
+                                  width: 32, height: 32)
     }
 
     // MARK: Debug

@@ -28,6 +28,10 @@ final class SongCommentsContent: ObservableObject {
             case .latest: return String(localized: "最新")
             }
         }
+
+        /// The symbol of the sort button that replaces the segment bar where
+        /// comments are embedded (Now Playing).
+        static let menuSymbol = "arrow.up.arrow.down"
     }
 
     let songID: Int
@@ -35,7 +39,8 @@ final class SongCommentsContent: ObservableObject {
     let pageSize: Int
 
     @Published private(set) var phase: Phase = .idle
-    @Published private(set) var sort: Sort = .recommended
+    /// 最热 by default: the most liked comments, paged.
+    @Published private(set) var sort: Sort = .hot
     @Published private(set) var hot: [SongComment] = []
     @Published private(set) var latest: [SongComment] = []
     @Published private(set) var total = 0
@@ -54,7 +59,8 @@ final class SongCommentsContent: ObservableObject {
     /// Bumped whenever the order changes, so replies for the old one are dropped.
     private var generation = 0
 
-    init(songID: Int, pageSize: Int = 20, client: MusicClient = .shared) {
+    init(songID: Int, sort: Sort = .hot, pageSize: Int = 20, client: MusicClient = .shared) {
+        self.sort = sort
         self.songID = songID
         self.threadID = MusicAPI.songCommentThread(songID: songID)
         self.pageSize = max(1, pageSize)
@@ -62,7 +68,8 @@ final class SongCommentsContent: ObservableObject {
     }
 
     /// A track's comments: a podcast episode's own thread (#133), else its song's.
-    init(track: Track, pageSize: Int = 20, client: MusicClient = .shared) {
+    init(track: Track, sort: Sort = .hot, pageSize: Int = 20, client: MusicClient = .shared) {
+        self.sort = sort
         self.songID = track.id
         self.threadID = MusicAPI.commentThread(for: track)
         self.pageSize = max(1, pageSize)

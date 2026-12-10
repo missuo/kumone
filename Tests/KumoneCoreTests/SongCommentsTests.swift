@@ -252,7 +252,7 @@ struct SongCommentsTests {
                 return (500, "")
             }
         }
-        let content = SongCommentsContent(songID: 186016, pageSize: 2, client: client())
+        let content = SongCommentsContent(songID: 186016, sort: .recommended, pageSize: 2, client: client())
 
         await content.loadFirstPage()
         #expect(content.phase == .loaded)
@@ -281,7 +281,7 @@ struct SongCommentsTests {
         SongCommentsProtocol.reset { request in
             (200, page(latest: [comment(1), comment(2)], more: true))
         }
-        let content = SongCommentsContent(songID: 1, pageSize: 2, client: client())
+        let content = SongCommentsContent(songID: 1, sort: .recommended, pageSize: 2, client: client())
         await content.loadFirstPage()
         await content.loadMore()
         #expect(content.latest.map(\.id) == [1, 2])
@@ -290,7 +290,7 @@ struct SongCommentsTests {
 
     @Test func anEmptyThreadIsLoadedAndEmpty() async throws {
         SongCommentsProtocol.reset { _ in (200, page(latest: [], total: 0, more: false)) }
-        let content = SongCommentsContent(songID: 1, client: client(signedIn: false))
+        let content = SongCommentsContent(songID: 1, sort: .recommended, client: client(signedIn: false))
         await content.loadFirstPage()
         #expect(content.phase == .loaded && content.isEmpty && !content.hasMore)
     }
@@ -300,7 +300,7 @@ struct SongCommentsTests {
         SongCommentsProtocol.reset { _ in
             attempts.next() == 1 ? (502, "") : (200, page(hot: [comment(9)], latest: [comment(1)], more: false))
         }
-        let content = SongCommentsContent(songID: 1, client: client(signedIn: false))
+        let content = SongCommentsContent(songID: 1, sort: .recommended, client: client(signedIn: false))
 
         await content.loadFirstPage()
         guard case .failed = content.phase else {
@@ -323,7 +323,7 @@ struct SongCommentsTests {
             if laterPages.next() == 1 { return (200, #"{"code":-460,"message":"busy"}"#) }
             return (200, page(latest: [comment(2)], more: false))
         }
-        let content = SongCommentsContent(songID: 1, pageSize: 1, client: client())
+        let content = SongCommentsContent(songID: 1, sort: .recommended, pageSize: 1, client: client())
         await content.loadFirstPage()
 
         await content.loadMore()
@@ -369,7 +369,7 @@ struct SongCommentsTests {
             }
             return (200, #"{"code":400,"message":"操作过于频繁"}"#)
         }
-        let content = SongCommentsContent(songID: 1, client: client())
+        let content = SongCommentsContent(songID: 1, sort: .recommended, client: client())
         await content.loadFirstPage()
 
         let gate = DispatchSemaphore(value: 0)
@@ -407,7 +407,7 @@ struct SongCommentsTests {
             }
             return (200, #"{"code":200}"#)
         }
-        let content = SongCommentsContent(songID: 1, client: client())
+        let content = SongCommentsContent(songID: 1, sort: .recommended, client: client())
         await content.loadFirstPage()
         try await content.toggleLike(commentID: 7)
         #expect(content.latest.first?.liked == false && content.latest.first?.likedCount == 2)

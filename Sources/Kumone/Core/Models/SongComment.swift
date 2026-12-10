@@ -94,7 +94,10 @@ struct SongComment: Decodable, Hashable, Identifiable {
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             user = try? c.decode(User.self, forKey: .user)
-            content = try? c.decode(String.self, forKey: .content)
+            // Trailing blank lines in the raw text showed as a gap above
+            // the reply count.
+            content = (try? c.decode(String.self, forKey: .content))?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             commentID = SongComment.flexibleInt(c, .beRepliedCommentId)
         }
     }
@@ -111,7 +114,8 @@ struct SongComment: Decodable, Hashable, Identifiable {
         userID = user?.userId ?? 0
         nickname = user?.nickname ?? ""
         avatarURL = user?.avatarUrl.flatMap { $0.isEmpty ? nil : $0 }
-        content = (try? c.decode(String.self, forKey: .content)) ?? ""
+        content = ((try? c.decode(String.self, forKey: .content)) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         time = Self.flexibleInt(c, .time).flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0) / 1000) : nil }
         likedCount = max(0, Self.flexibleInt(c, .likedCount) ?? 0)
         liked = (try? c.decode(Bool.self, forKey: .liked)) ?? false
