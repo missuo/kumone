@@ -4,14 +4,14 @@ import UIKit
 /// The SwiftUI `CoverCardBody` (albums, playlists) and the round artist
 /// card, as collection view cells. Cards fill their cell's width, so a grid
 /// on a narrow iPhone shows two even columns.
-final class CoverCardCell: UICollectionViewCell {
-    static let reuseIdentifier = "CoverCardCell"
+final class SearchCoverCardCell: UICollectionViewCell {
+    static let reuseIdentifier = "SearchCoverCardCell"
 
     private let artwork = ArtworkImageView()
     private let border = UIView()
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
-    private let badge = PlayCountBadgeView()
+    private let badge = SearchPlayCountBadgeView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -80,8 +80,8 @@ final class CoverCardCell: UICollectionViewCell {
 }
 
 /// The circular artist card: a 128pt round picture and the name below.
-final class ArtistCardCell: UICollectionViewCell {
-    static let reuseIdentifier = "ArtistCardCell"
+final class SearchArtistCardCell: UICollectionViewCell {
+    static let reuseIdentifier = "SearchArtistCardCell"
 
     private let artwork = ArtworkImageView()
     private let nameLabel = UILabel()
@@ -125,7 +125,7 @@ final class ArtistCardCell: UICollectionViewCell {
 }
 
 /// The `PlayCountBadge`: ▶︎ count on a dark translucent capsule.
-final class PlayCountBadgeView: UIView {
+final class SearchPlayCountBadgeView: UIView {
     private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
     private let label = UILabel()
     private let icon = UIImageView()

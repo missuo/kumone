@@ -495,7 +495,7 @@ final class SearchArtistCardItem: NSCollectionViewItem {
 final class SearchCardView: PressableControl {
     private let circular: Bool
     private let artwork: ArtworkImageView
-    private let badge = PlayCountBadgeView()
+    private let badge = SearchPlayCountBadgeView()
     private let titleLabel: NSTextField
     private let subtitleLabel = NSTextField.label(font: .systemFont(ofSize: 11), color: .secondaryLabelColor)
 
@@ -552,7 +552,7 @@ final class SearchCardView: PressableControl {
 }
 
 /// `PlayCountBadge`: ▶ count on a dark capsule.
-final class PlayCountBadgeView: NSView {
+final class SearchPlayCountBadgeView: NSView {
     var count = 0 { didSet { label.stringValue = Formatters.playCount(count); invalidateIntrinsicContentSize() } }
     private let icon = NSImageView()
     private let label = NSTextField.label(font: .systemFont(ofSize: 10, weight: .semibold), color: .white)

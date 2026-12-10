@@ -481,7 +481,7 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
                                            isLiked: self.account.isLiked(id), selection: nil, isCompact: compact),
                            style: .full)
         }
-        let coverCell = UICollectionView.CellRegistration<CoverCardCell, Item> { [weak self] cell, _, item in
+        let coverCell = UICollectionView.CellRegistration<SearchCoverCardCell, Item> { [weak self] cell, _, item in
             guard let self else { return }
             switch item {
             case .album(let id):
@@ -495,7 +495,7 @@ final class SearchViewController: UIViewController, UICollectionViewDelegate, UI
             default: break
             }
         }
-        let artistCell = UICollectionView.CellRegistration<ArtistCardCell, Int> { [weak self] cell, _, id in
+        let artistCell = UICollectionView.CellRegistration<SearchArtistCardCell, Int> { [weak self] cell, _, id in
             guard let artist = self?.model.artists.first(where: { $0.id == id }) else { return }
             cell.configure(artist)
         }
