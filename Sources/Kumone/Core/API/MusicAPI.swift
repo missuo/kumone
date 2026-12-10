@@ -693,6 +693,57 @@ enum MusicAPI {
         try await eapi(ArtistResponse.self, "/v1/artist/\(id)")
     }
 
+    /// How `artistSongs` orders an artist's songs.
+    enum ArtistSongOrder: String, CaseIterable, Identifiable {
+        /// Most popular first, as the 热门单曲 list.
+        case hot
+        /// Newest release first.
+        case time
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .hot: return String(localized: "热门")
+            case .time: return String(localized: "最新")
+            }
+        }
+    }
+
+    struct ArtistSongsResponse: Decodable {
+        let songs: [Track]
+        let more: Bool
+        /// Every song the artist has, across all pages.
+        let total: Int?
+
+        private enum CodingKeys: String, CodingKey {
+            case songs, more, total
+        }
+
+        init(songs: [Track], more: Bool, total: Int?) {
+            self.songs = songs
+            self.more = more
+            self.total = total
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            songs = try c.decodeIfPresent([Track].self, forKey: .songs) ?? []
+            more = (try? c.decode(Bool.self, forKey: .more)) ?? false
+            total = try? c.decode(Int.self, forKey: .total)
+        }
+    }
+
+    /// A page of every song by an artist (#208). `artist(id:)`'s 热门单曲 stop
+    /// at 50; this pages through all of them. Each song embeds its privilege.
+    static func artistSongs(id: Int, order: ArtistSongOrder = .hot, limit: Int = 50, offset: Int = 0,
+                            using client: MusicClient = .shared) async throws -> ArtistSongsResponse {
+        let data = try await client.eapi("/v1/artist/songs",
+                                         ["id": id, "order": order.rawValue, "offset": offset, "limit": limit,
+                                          "private_cloud": "true", "work_type": 1])
+        return try client.decoded(ArtistSongsResponse.self, from: data)
+    }
+
     struct ArtistAlbumsResponse: Decodable {
         let hotAlbums: [AlbumSummary]
         let more: Bool?
