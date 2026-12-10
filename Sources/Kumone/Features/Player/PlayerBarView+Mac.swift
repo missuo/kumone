@@ -1,7 +1,7 @@
 #if os(macOS)
 import AppKit
 import Combine
-import SwiftUI // TRANSITIONAL: the add-to-playlist sheet and output-device panel are still SwiftUI.
+import SwiftUI // TRANSITIONAL: the add-to-playlist sheet is still SwiftUI.
 
 /// The floating player bar (`PlayerBar`): a 56pt glass capsule inset 20pt
 /// from the page column's sides and 16pt from its bottom, over a faint
@@ -130,14 +130,12 @@ final class PlayerBarView: FlippedView {
     }
 
     private func showOutputDevices() {
-        let popover = NSPopover()
-        popover.behavior = .transient
-        let controller = AudioOutputController.shared
-        popover.contentViewController = SwiftUIBridge.sizedController(
-            OutputDevicePanel(controller: controller) { [weak popover] in popover?.performClose(nil) })
-        popover.show(relativeTo: routeButton.bounds, of: routeButton, preferredEdge: .maxY)
-        self.popover = popover
+        popover = OutputDevicePanelController.present(relativeTo: routeButton, preferredEdge: .maxY)
     }
+
+    #if DEBUG
+    func debugShowOutputDevices() { showOutputDevices() }
+    #endif
 
     private func showVolume() {
         if let popover, popover.isShown, popover.contentViewController is VolumePopoverController {

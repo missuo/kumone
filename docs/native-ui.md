@@ -52,11 +52,24 @@ The rewrite is incremental so the app builds and runs at every step:
   that) and still need the player-chrome clearance at the bottom.
 - Reusable AppKit pieces: `NativeUI/Mac/` (`ArtworkImageView`,
   `GlassBackgroundView`, `PressableControl` / `IconButton`, `BadgeLabel`,
-  `CapsuleSearchField`, `MacViewSupport`), plus `ScrubberView` in
-  `PlayerBarView+Mac.swift` and `AvatarView` in `SidebarViewController+Mac.swift`.
+  `CapsuleSearchField`, `MacViewSupport`, `KaraokeLineView` →
+  `NativeKaraokeLineView`: a lyric line with furigana, optional romaji above /
+  translation below, and the karaoke wipe as mask rectangles over a
+  pre-rendered line, driven by `progress` 0…1 or its own display link via
+  `wipeSource`; timing in `KaraokeWipe`), plus `ScrubberView` in
+  `PlayerBarView+Mac.swift`, `AvatarView` in `SidebarViewController+Mac.swift`,
+  `OutputDevicePanelController.present(relativeTo:)` (the output-device
+  popover) and `ClosureMenuItem` (`MenuBarPlayerViewController+Mac.swift`).
+- Native macOS extras: menu bar popover (`MenuBarPlayerViewController`),
+  desktop lyrics (`DesktopLyrics.swift`, a nonactivating `KeylessPanel` —
+  keep it that way, #187/#234), AutoMix debug window
+  (`AutoMixDebugViewController`, DEBUG).
 - DEBUG builds launched with `KUMONE_DEBUG_HOOKS=1` accept distributed
   notifications (`app.kumone.debug`, see `MacShellDebugHooks`) to drive the
-  shell and snapshot windows without clicks; `KUMONE_DEBUG_MATERIALS=1`
+  shell and snapshot windows without clicks (including `snapshot-menubar:`,
+  `snapshot-lyrics:`, `lyrics-demo:`, `devices-open`, `snapshot-class:`,
+  `automix-open`, `front-size:` — see the list on `MacShellDebugHooks`);
+  `KUMONE_DEBUG_MATERIALS=1`
   swaps Liquid Glass for materials so offscreen snapshots show content.
 
 ## State and updates

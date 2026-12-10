@@ -216,7 +216,7 @@ final class MainMenuController: NSObject, NSMenuDelegate, NSMenuItemValidation {
     // to debug, so the listening machine still gets it). Inert until opened —
     // see `AutoMixDebugModel`.
     private func debugMenu() -> NSMenu {
-        let menu = NSMenu(title: AutoMixDebugPanel.menuTitle)
+        let menu = NSMenu(title: AutoMixDebugViewController.menuTitle)
         add(menu, "AutoMix Debug", #selector(AppDelegate.showAutoMixDebug), "d", [.command, .shift])
         return menu
     }

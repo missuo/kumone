@@ -1,14 +1,14 @@
 #if os(macOS)
 import AppKit
 import Combine
-import SwiftUI // TRANSITIONAL: the popover content and Settings are still SwiftUI.
+import SwiftUI // TRANSITIONAL: Settings is still SwiftUI.
 
 /// The menu bar player: an `NSStatusItem` drawn with `MenuBarIcon` whose
 /// tooltip names the current song, shown while the `menuBarPlayer` setting is
-/// on. Clicking it opens a popover with `MenuBarPlayer`. Removing the item
+/// on. Clicking it opens a popover with `MenuBarPlayerViewController`. Removing the item
 /// from the menu bar (⌘-drag) turns the setting off, as `MenuBarExtra` did.
 @MainActor
-final class MenuBarPlayerController: NSObject {
+final class MenuBarPlayerController: NSObject, NSPopoverDelegate {
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
     private var visibilityObservation: NSKeyValueObservation?
@@ -21,6 +21,7 @@ final class MenuBarPlayerController: NSObject {
     func start() {
         popover.behavior = .transient
         popover.animates = true
+        popover.delegate = self
         apply()
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .sinkOnMain { [weak self] _ in self?.apply() }
@@ -71,11 +72,26 @@ final class MenuBarPlayerController: NSObject {
             popover.performClose(sender)
             return
         }
-        popover.contentViewController = SwiftUIBridge.sizedController(
-            MenuBarPlayer(dismiss: { [weak self] in self?.popover.performClose(nil) }))
+        let content = MenuBarPlayerViewController(dismiss: { [weak self] in self?.popover.performClose(nil) })
+        popover.contentViewController = content
+        content.view.layoutSubtreeIfNeeded()
+        content.preferredContentSize = content.view.fittingSize
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }
+
+    /// Dropping the content ends its subscriptions: nothing ticks for a
+    /// closed popover.
+    func popoverDidClose(_ notification: Notification) {
+        popover.contentViewController = nil
+    }
+
+    #if DEBUG
+    /// The popover's window while it is shown, for snapshots.
+    var debugPopoverWindow: NSWindow? {
+        popover.isShown ? popover.contentViewController?.view.window : nil
+    }
+    #endif
 }
 
 /// The Settings window (⌘,), hosting `SettingsView`. The view manages the
@@ -116,7 +132,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 /// `snapshot:<path.png>`, `sidebar`, `nowplaying:on|off`, `panel:lyrics|queue|none`,
 /// `appearance:light|dark|auto`, `select:<home|explore|fm|liked|daily|recents|collections|cloud|downloaded>`,
 /// `push:playlist:<id>` / `push:album:<id>` / `push:artist:<id>` / `push:search:<q>`,
-/// `back`, `settings`, `login`, `toast:<text>`.
+/// `back`, `settings`, `login`, `toast:<text>`;
+/// `menubar:on|off`, `menubar-open`, `snapshot-menubar:<path>` (the popover);
+/// `devices-open` (the player bar's output-device popover),
+/// `snapshot-class:<window class substring>:<path>` (e.g. `Popover`);
+/// `lyrics:on|off`, `lyrics-demo:<progress 0…1|none>:<text>[|<translation>]`,
+/// `lyrics-clear`, `snapshot-lyrics:<path>` (the desktop lyrics box);
+/// `automix-open` (the AutoMix debug window), `front-size:<w>:<h>`.
 @MainActor
 enum MacShellDebugHooks {
     private static var observer: NSObjectProtocol?
@@ -193,6 +215,36 @@ enum MacShellDebugHooks {
             UserDefaults.standard.set(parts.last == "on", forKey: SettingsManager.Keys.menuBarPlayer)
         case "menubar-open":
             AppDelegate.shared?.debugToggleMenuBarPopover()
+        case "snapshot-menubar":
+            guard parts.count > 1, let window = AppDelegate.shared?.debugMenuBarPopoverWindow else { return }
+            snapshot(window, to: parts[1...].joined(separator: ":"))
+        case "snapshot-class":
+            guard parts.count == 3,
+                  let window = NSApp.windows.first(where: { $0.isVisible && "\(type(of: $0))".contains(parts[1]) })
+            else { return }
+            snapshot(window, to: parts[2])
+        case "devices-open":
+            guard let content = AppDelegate.shared?.mainWindow?.contentView else { return }
+            firstSubview(of: PlayerBarView.self, in: content)?.debugShowOutputDevices()
+        case "lyrics":
+            SettingsManager.shared.showDesktopLyrics = parts.last == "on"
+        case "lyrics-demo":
+            guard parts.count == 3 else { return }
+            let texts = parts[2].split(separator: "|", maxSplits: 1).map(String.init)
+            DesktopLyricsController.shared.debugShow(
+                text: texts[0], translation: texts.count > 1 ? texts[1] : nil, progress: Double(parts[1]))
+        case "lyrics-clear":
+            DesktopLyricsController.shared.debugClear()
+        case "snapshot-lyrics":
+            guard parts.count > 1 else { return }
+            DesktopLyricsController.shared.debugSnapshot(to: parts[1...].joined(separator: ":"))
+        case "automix-open":
+            AppDelegate.shared?.showAutoMixDebug()
+        case "front-size":
+            // front-size:<width>:<height> — resizes the frontmost window's content.
+            guard parts.count == 3, let width = Double(parts[1]), let height = Double(parts[2]),
+                  let window = NSApp.orderedWindows.first(where: { $0.isVisible }) else { return }
+            window.setContentSize(NSSize(width: width, height: height))
         case "gate": AppDelegate.shared?.mainWindowController?.debugRoot.debugAnswerGate()
         case "back": shell?.goBack()
         case "settings": AppRouter.shared.presentSettings()
@@ -200,6 +252,14 @@ enum MacShellDebugHooks {
         case "toast": ToastCenter.shared.show(parts.dropFirst().joined(separator: ":"))
         default: break
         }
+    }
+
+    private static func firstSubview<T: NSView>(of type: T.Type, in view: NSView) -> T? {
+        if let match = view as? T { return match }
+        for subview in view.subviews {
+            if let match = firstSubview(of: type, in: subview) { return match }
+        }
+        return nil
     }
 
     /// Renders the key window (or the main window) into a PNG, titlebar

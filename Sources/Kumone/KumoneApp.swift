@@ -152,16 +152,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     #if DEBUG
     func debugToggleMenuBarPopover() { menuBar.debugToggle() }
+    var debugMenuBarPopoverWindow: NSWindow? { menuBar.debugPopoverWindow }
 
     @objc func showAutoMixDebug() {
         if autoMixDebugWindowController == nil {
-            let host = SwiftUIBridge.controller(AutoMixDebugPanel())
-            let window = NSWindow(contentViewController: host)
-            window.title = AutoMixDebugPanel.windowTitle
-            // `AutoMixDebugPanel.setFloating` finds its window by this id.
-            window.identifier = NSUserInterfaceItemIdentifier(AutoMixDebugPanel.windowID)
+            let window = NSWindow(contentViewController: AutoMixDebugViewController())
+            window.title = AutoMixDebugViewController.windowTitle
+            window.identifier = NSUserInterfaceItemIdentifier(AutoMixDebugViewController.windowID)
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 460, height: 620))
+            window.contentMinSize = NSSize(width: 560, height: 460)
+            window.setContentSize(NSSize(width: 560, height: 620))
             window.isReleasedWhenClosed = false
             window.center()
             autoMixDebugWindowController = NSWindowController(window: window)
