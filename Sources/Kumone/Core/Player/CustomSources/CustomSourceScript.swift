@@ -124,7 +124,7 @@ final class CustomSourceScript: @unchecked Sendable {
         self.metadata = metadata
         self.configuration = configuration
         self.onEvent = onEvent
-        self.queue = DispatchQueue(label: "sb.moe.kumone.custom-source.\(id)", qos: .userInitiated)
+        self.queue = DispatchQueue(label: "sb.moe.kumone.custom-source.\(id)", qos: .utility)
         self.timeoutQueue = DispatchQueue(label: "sb.moe.kumone.custom-source.\(id).timeouts", qos: .userInitiated)
         self.http = CustomSourceHTTPClient(
             configuration: configuration.urlSessionConfiguration,

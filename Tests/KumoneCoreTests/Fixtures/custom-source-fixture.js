@@ -69,7 +69,7 @@ on(EVENT_NAMES.request, ({ source, action, info }) => {
     case 'timer':
       return new Promise(resolve => setTimeout(() => resolve(`${API}/timer.mp3`), 20))
     case 'busy': {
-      const end = Date.now() + 4000
+      const end = Date.now() + 1200
       while (Date.now() < end) {}
       return Promise.resolve(`${API}/late.mp3`)
     }

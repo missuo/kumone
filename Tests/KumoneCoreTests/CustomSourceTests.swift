@@ -549,7 +549,7 @@ struct CustomSourceRuntimeTests {
         /**
          * @name spinner
          */
-        const end = Date.now() + 4000
+        const end = Date.now() + 1200
         while (Date.now() < end) {}
         lx.send(lx.EVENT_NAMES.inited, { sources: {} })
         """
