@@ -1,7 +1,6 @@
 #if os(macOS)
 import AppKit
 import Combine
-import SwiftUI // TRANSITIONAL: `SyncedLoginButtons` is still SwiftUI.
 
 /// The sidebar list (`SidebarView` on macOS): 推荐 / 精选 / 漫游; 我的 (已下载
 /// only while signed out); the created playlists with a + to make a new one;
@@ -403,8 +402,7 @@ private final class SidebarAccountFooter: NSView {
     private let material = NSVisualEffectView()
     private let divider = NSBox()
     private let chip = AccountChip()
-    private let syncedLogins = CollapsingHostingView(rootView: AnyView(
-        SwiftUIBridge.environment(SyncedLoginButtons().frame(maxWidth: .infinity, alignment: .leading))))
+    private let syncedLogins = SyncedLoginButtonsView()
     private let loginButton = SidebarLoginButton()
     private var profile: UserProfile?
 
@@ -420,6 +418,11 @@ private final class SidebarAccountFooter: NSView {
         addSubview(chip)
 
         addSubview(syncedLogins)
+        // Empty, it takes no spacing in the footer.
+        syncedLogins.onContentChange = { [weak self] in
+            self?.needsLayout = true
+            self?.window?.contentViewController?.view.needsLayout = true
+        }
         addSubview(loginButton)
         loginButton.onPress = { [weak self] in self?.onLogin?() }
         update(profile: nil)
@@ -459,23 +462,6 @@ private final class SidebarAccountFooter: NSView {
         syncedLogins.frame = NSRect(x: 14, y: 1 + 6, width: bounds.width - 28, height: synced)
         let buttonY = 1 + (synced > 0 ? 6 + synced + 8 : 0)
         loginButton.frame = NSRect(x: 0, y: buttonY, width: bounds.width, height: loginButton.height)
-    }
-}
-
-/// Hides itself while its SwiftUI content is empty (no synced logins), so
-/// it takes no spacing in the footer.
-private final class CollapsingHostingView: NSHostingView<AnyView> {
-    override func invalidateIntrinsicContentSize() {
-        super.invalidateIntrinsicContentSize()
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            let empty = self.fittingSize.height < 1
-            if self.isHidden != empty {
-                self.isHidden = empty
-                self.superview?.superview?.needsLayout = true
-                self.window?.contentViewController?.view.needsLayout = true
-            }
-        }
     }
 }
 

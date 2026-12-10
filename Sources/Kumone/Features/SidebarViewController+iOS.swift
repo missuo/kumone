@@ -1,6 +1,5 @@
 #if os(iOS)
 import Combine
-import SwiftUI
 import UIKit
 
 /// The iPad sidebar: browse entries, the user's library and playlists, and a
@@ -374,7 +373,12 @@ private final class SidebarFooterView: UIView {
     private let accountSlot = UIStackView()
     private let chip = AccountChipButton()
     private let loginButton = UIButton(type: .custom)
-    private var syncedLoginsHost: UIHostingController<AnyView>?
+    private let syncedLogins = SyncedLoginButtonsView()
+    private lazy var syncedLoginsWrapper: UIView = {
+        let wrapper = UIView()
+        wrapper.addPinnedSubview(syncedLogins, insets: UIEdgeInsets(top: 8, left: 14, bottom: 0, right: 14))
+        return wrapper
+    }()
     private var bag = CancellableBag()
 
     override init(frame: CGRect) {
@@ -456,23 +460,8 @@ private final class SidebarFooterView: UIView {
             let wrapper = UIView()
             wrapper.addPinnedSubview(chip, insets: UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10))
             accountSlot.addArrangedSubview(wrapper)
-            syncedLoginsHost = nil
         } else {
-            if showsSyncedLogins {
-                let host = syncedLoginsHost ?? UIHostingController(rootView: AnyView(
-                    VStack(alignment: .leading, spacing: 8) { SyncedLoginButtons() }
-                        .tint(Theme.accent)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                ))
-                host.view.backgroundColor = .clear
-                host.sizingOptions = .intrinsicContentSize
-                syncedLoginsHost = host
-                let wrapper = UIView()
-                wrapper.addPinnedSubview(host.view, insets: UIEdgeInsets(top: 8, left: 14, bottom: 0, right: 14))
-                accountSlot.addArrangedSubview(wrapper)
-            } else {
-                syncedLoginsHost = nil
-            }
+            if showsSyncedLogins { accountSlot.addArrangedSubview(syncedLoginsWrapper) }
             accountSlot.addArrangedSubview(loginButton)
         }
     }

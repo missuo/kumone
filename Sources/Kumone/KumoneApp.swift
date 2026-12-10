@@ -161,6 +161,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainWindowVisibility.shared.update(isVisible: onScreen, isOnScreen: onScreen)
     }
 
+    #if DEBUG
+    var debugSettingsNavigation: SettingsNavigationController? { settingsWindowController?.navigation }
+    #endif
+
     @objc func showSettings() {
         let controller = settingsWindowController ?? SettingsWindowController()
         settingsWindowController = controller
@@ -195,7 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Deliver recording input before playback shortcuts or menu key
     /// equivalents consume it.
     static func interceptKeyEvent(_ event: NSEvent) -> NSEvent? {
-        if let recorder = event.window?.firstResponder as? ShortcutRecorderView.RecorderNSView {
+        if let recorder = event.window?.firstResponder as? ShortcutRecorderButton, recorder.isRecording {
             recorder.keyDown(with: event)
             return nil
         }

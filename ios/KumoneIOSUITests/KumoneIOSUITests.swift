@@ -73,6 +73,28 @@ private struct ShellTour {
                 shot("03-settings-dismissed")
             }
         }
+        if steps.contains("settingsfull") {
+            try settingsTour()
+        }
+        if steps.contains("loginfull") {
+            tapTab(["我的", "Library"])
+            sleep(1)
+            let login = app.cells.matching(NSPredicate(format: "label BEGINSWITH '登录账号' OR label BEGINSWITH 'Sign In'")).firstMatch
+            if login.waitForExistence(timeout: 3) {
+                login.tap()
+                sleep(4)
+                shot("40-login-qr")
+                for (index, mode) in [["手机验证码", "SMS Code"], ["Cookie 登录", "Cookie"]].enumerated() {
+                    let segment = app.segmentedControls.buttons.matching(NSPredicate(format: "label IN %@", mode)).firstMatch
+                    if segment.waitForExistence(timeout: 2) { segment.tap() }
+                    sleep(1)
+                    shot("41-login-\(index)")
+                }
+                let cancel = button(["取消", "Cancel"], in: app.buttons)
+                if cancel.exists { cancel.tap() } else { app.swipeDown(velocity: .fast) }
+                sleep(2)
+            }
+        }
         if steps.contains("login") {
             tapTab(["我的", "Library"])
             sleep(1)
@@ -436,6 +458,115 @@ private struct ShellTour {
                       withVelocity: .slow, thenHoldForDuration: 6)
         sleep(2)
         shot("38-np-\(mode)-dismissed")
+    }
+
+    /// Settings sheet top to bottom, a custom source imported from pasted
+    /// text and its detail/log pages, storage, and the tab-bar switches.
+    private func settingsTour() throws {
+        tapTab(["我的", "Library"])
+        sleep(1)
+        let settings = button(["设置", "Settings"], in: app.navigationBars)
+        guard settings.waitForExistence(timeout: 3) else { shot("30-no-settings"); return }
+        settings.tap()
+        sleep(2)
+        shot("30-settings-top")
+        let list = app.collectionViews.firstMatch
+        for index in 1...6 {
+            list.swipeUp(velocity: .slow)
+            sleep(1)
+            shot("31-settings-scroll-\(index)")
+        }
+        // Back to the top: import a source from pasted text.
+        for _ in 0..<8 { list.swipeDown(velocity: .fast) }
+        let importButton = app.buttons["settingsImportSource"]
+        var attempts = 0
+        while !importButton.isHittable, attempts < 6 { list.swipeUp(velocity: .slow); attempts += 1 }
+        if importButton.exists {
+            importButton.tap()
+            sleep(1)
+            shot("32-import-menu")
+            let paste = button(["粘贴脚本导入…", "Paste Script…"], in: app.buttons)
+            if paste.waitForExistence(timeout: 2) {
+                paste.tap()
+                sleep(2)
+                let text = app.textViews.firstMatch
+                text.tap()
+                text.typeText("/**\n * @name Tour Source\n * @version 1.2.0\n * @author Kumone\n * @description A source for screenshots\n * @homepage https://example.com\n */\nconsole.log('hello from the tour')\n")
+                sleep(1)
+                shot("33-script-editor")
+                button(["导入", "Import"], in: app.navigationBars).tap()
+                sleep(4)
+                shot("34-sources-after-import")
+                let row = app.cells.containing(NSPredicate(format: "label CONTAINS 'Tour Source'")).firstMatch
+                if row.waitForExistence(timeout: 3) {
+                    row.tap()
+                    sleep(2)
+                    shot("35-source-detail")
+                    let test = app.cells.matching(NSPredicate(format: "label IN %@", ["测试", "Test"])).firstMatch
+                    if test.exists { test.tap(); sleep(5); shot("36-source-tested") }
+                    let log = app.cells.matching(NSPredicate(format: "label IN %@", ["诊断日志", "Diagnostics Log"])).firstMatch
+                    if log.exists {
+                        log.tap()
+                        sleep(2)
+                        shot("37-source-log")
+                        app.navigationBars.buttons.element(boundBy: 0).tap()
+                        sleep(1)
+                    }
+                    app.collectionViews.firstMatch.swipeUp()
+                    sleep(1)
+                    shot("38-source-detail-bottom")
+                    app.navigationBars.buttons.element(boundBy: 0).tap()
+                    sleep(1)
+                }
+            }
+        }
+        // Storage.
+        let storage = app.cells.matching(NSPredicate(format: "label BEGINSWITH '存储空间' OR label BEGINSWITH 'Storage'")).firstMatch
+        attempts = 0
+        while !storage.isHittable, attempts < 8 { list.swipeUp(velocity: .slow); attempts += 1 }
+        if storage.exists {
+            storage.tap()
+            sleep(4)
+            shot("39-storage")
+            app.collectionViews.firstMatch.swipeUp()
+            sleep(1)
+            shot("39-storage-bottom")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            sleep(1)
+        }
+        // Search off: it moves to a button on 推荐.
+        let searchSwitch = app.switches.matching(NSPredicate(format: "label IN %@", ["搜索", "Search"])).firstMatch
+        attempts = 0
+        while !searchSwitch.isHittable, attempts < 8 { list.swipeUp(velocity: .slow); attempts += 1 }
+        if searchSwitch.exists {
+            searchSwitch.tap()
+            let fm = app.switches.matching(NSPredicate(format: "label IN %@", ["漫游", "Radio"])).firstMatch
+            if fm.exists { fm.tap() }
+            sleep(1)
+            shot("42-tabs-switched")
+            let done = button(["完成", "Done"], in: app.navigationBars)
+            if done.exists { done.tap() }
+            sleep(2)
+            tapTab(["推荐", "Home"])
+            sleep(2)
+            shot("43-home-search-button")
+            let magnifier = app.buttons["home-search-button"]
+            if magnifier.exists { magnifier.tap(); sleep(2); shot("44-search-pushed"); app.navigationBars.buttons.element(boundBy: 0).tap(); sleep(1) }
+            // Restore.
+            tapTab(["我的", "Library"])
+            sleep(1)
+            settings.tap()
+            sleep(2)
+            attempts = 0
+            while !searchSwitch.isHittable, attempts < 8 { list.swipeUp(velocity: .slow); attempts += 1 }
+            searchSwitch.tap()
+            if fm.exists { fm.tap() }
+            sleep(1)
+        }
+        let done = button(["完成", "Done"], in: app.navigationBars)
+        if done.exists { done.tap() }
+        sleep(2)
+        shot("45-tabs-restored")
     }
 
     private func tapTab(_ labels: [String]) {

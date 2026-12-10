@@ -78,6 +78,19 @@ The rewrite is incremental so the app builds and runs at every step:
   `np:<command>` debug hooks (`NowPlayingDebugHooks`) drive it — demo
   lyrics, active line, paused playhead, mode, column, queue, size, Esc —
   and every open prints `PACING build …` (main-thread cost before the slide).
+
+- Settings window (⌘,): `SettingsWindowController` (`Features/Pages/
+  SettingsWindowController+Mac.swift`) — a fixed 520×620 window whose
+  `SettingsNavigationController` pushes sub-pages (存储空间, 快捷键, a custom
+  source) with a toolbar back button. Grouped forms are built from
+  `NativeUI/Mac/SettingsForm+Mac.swift` (`FormScrollView`, `FormSection`,
+  `FormControlRow` / `FormCaptionRow` / `FormValueRow` / `FormNavigationRow`,
+  `FormSwitch`, `FormPopUp`, `FormButton`): SwiftUI's `.formStyle(.grouped)`
+  metrics; hide a row with `isHidden` and separators/sections follow.
+  `ShortcutRecorderButton` is the key recorder the app delegate's key
+  monitor feeds while it records. The login sheet is `LoginViewController`
+  over the shared `LoginModel`; `SyncedLoginButtonsView` and
+  `PlaybackHandoffListView` (`Features/Sync/`) are reusable.
 - Native macOS extras: menu bar popover (`MenuBarPlayerViewController`),
   desktop lyrics (`DesktopLyrics.swift`, a nonactivating `KeylessPanel` —
   keep it that way, #187/#234), AutoMix debug window
@@ -91,6 +104,11 @@ The rewrite is incremental so the app builds and runs at every step:
   `automix-open`, `front-size:`, the search/comments hooks — see the list on
   `MacShellDebugHooks`; `KUMONE_DEBUG_HOOKS_CHANNEL=<name>` keeps parallel dev
   instances from answering each other's notifications);
+
+  `automix-open`, `front-size:`, `settings-push:storage|shortcuts|source`,
+  `settings-scroll:<y>`, `source-import:<path.js>`, `login-mode:` — see the
+  list on `MacShellDebugHooks`; `snapshot-class:SettingsWindow:<png>` grabs
+  the Settings window);
   `KUMONE_DEBUG_MATERIALS=1`
   swaps Liquid Glass for materials so offscreen snapshots show content.
 

@@ -81,8 +81,23 @@ final class IOSPhoneShellController: UIViewController, UITabBarControllerDelegat
     private var bag = CancellableBag()
     private let ambientView = AmbientTintView()
 
+    private let settings = SettingsManager.shared
+    /// The tabs on screen (#110: 精选, 漫游 and 搜索 can be turned off).
+    private var visibleTabs: [IOSTab] = []
+    /// One `UITab` per tab, kept so a rebuilt tab list reuses them (iOS 26).
+    private var systemTabs: [IOSTab: AnyObject] = [:]
+    private lazy var searchBarButton: UIBarButtonItem = {
+        let item = UIBarButtonItem(image: UIImage(systemName: "magnifyingglass"), primaryAction: UIAction { [weak self] _ in
+            self?.stacks[.home]?.pushDestination(.search(""))
+        })
+        item.accessibilityLabel = IOSTab.search.title
+        item.accessibilityIdentifier = "home-search-button"
+        return item
+    }()
+
     // iOS < 26 chrome
     private var glassBar: GlassTabBarView?
+    private var chromeStack: UIStackView?
     private var legacyMiniPlayer: IOSMiniPlayerView?
     private var legacyMiniContainer: UIView?
 
@@ -106,6 +121,7 @@ final class IOSPhoneShellController: UIViewController, UITabBarControllerDelegat
         }
 
         tabController.delegate = self
+        visibleTabs = Self.tabs(explore: settings.showExploreTab, fm: settings.showFMTab, search: settings.showSearchTab)
         if #available(iOS 26.0, *) {
             configureSystemTabs()
         } else {
@@ -114,6 +130,12 @@ final class IOSPhoneShellController: UIViewController, UITabBarControllerDelegat
         embed(tabController)
 
         if #available(iOS 26.0, *) {} else { installLegacyChrome() }
+        updateSearchButton()
+        Publishers.CombineLatest3(settings.$showExploreTab, settings.$showFMTab, settings.$showSearchTab)
+            .dropFirst()
+            .map { Self.tabs(explore: $0, fm: $1, search: $2) }
+            .sinkDistinctOnMain { [weak self] tabs in self?.applyTabs(tabs) }
+            .store(in: &bag)
         // Laid over everything, chrome included, like the SwiftUI overlay.
         view.addPinnedSubview(ambientView)
 
@@ -172,20 +194,82 @@ final class IOSPhoneShellController: UIViewController, UITabBarControllerDelegat
         selectedNavigationController?.pushDestination(destination)
     }
 
+    // MARK: Tab customization (#110)
+
+    /// 推荐 and 我的 always show; search keeps its place before 我的 (after it
+    /// on iOS 26, where it is the system search tab).
+    private static func tabs(explore: Bool, fm: Bool, search: Bool) -> [IOSTab] {
+        IOSTab.allCases.filter { tab in
+            switch tab {
+            case .explore: return explore
+            case .fm: return fm
+            case .search: return search
+            case .home, .library: return true
+            }
+        }
+    }
+
+    /// The tab whose stack is selected now.
+    private var selectedTab: IOSTab? {
+        guard let selected = tabController.selectedViewController else { return nil }
+        return stacks.first { $0.value === selected }?.key
+    }
+
+    /// Rebuilds the tab list live. The per-tab navigation stacks are kept,
+    /// so a tab that stays keeps its pushed pages; a tab that goes away
+    /// hands the selection to 推荐.
+    private func applyTabs(_ tabs: [IOSTab]) {
+        guard tabs != visibleTabs else { return }
+        let previous = selectedTab ?? .home
+        visibleTabs = tabs
+        let selection = tabs.contains(previous) ? previous : .home
+        if #available(iOS 26.0, *) {
+            tabController.setTabs(systemTabList(), animated: view.window != nil)
+            if let tab = systemTabs[selection] as? UITab { tabController.selectedTab = tab }
+        } else {
+            tabController.setViewControllers(tabs.map { stacks[$0]! }, animated: false)
+            tabController.selectedViewController = stacks[selection]
+            rebuildGlassBar(selection: selection)
+        }
+        updateSearchButton()
+    }
+
+    /// Without a search tab, search lives behind a magnifying glass in
+    /// 推荐's navigation bar.
+    private func updateSearchButton() {
+        guard let home = stacks[.home]?.viewControllers.first else { return }
+        var items = home.navigationItem.rightBarButtonItems ?? []
+        items.removeAll { $0 === searchBarButton }
+        if !visibleTabs.contains(.search) { items.insert(searchBarButton, at: 0) }
+        home.navigationItem.rightBarButtonItems = items.isEmpty ? nil : items
+    }
+
     // MARK: iOS 26 system tab bar
 
     @available(iOS 26.0, *)
-    private func configureSystemTabs() {
-        var tabs: [UITab] = [IOSTab.home, .explore, .fm, .library].map { tab in
+    private func systemTabList() -> [UITab] {
+        // The system search tab sits apart at the trailing end.
+        let ordered = visibleTabs.filter { $0 != .search } + (visibleTabs.contains(.search) ? [.search] : [])
+        return ordered.map { tab in
+            if let existing = systemTabs[tab] as? UITab { return existing }
             let stack = stacks[tab]!
-            return UITab(title: tab.title, image: UIImage(systemName: tab.systemImage),
-                         identifier: tab.rawValue) { _ in stack }
+            let made: UITab
+            if tab == .search {
+                let search = UISearchTab { _ in stack }
+                search.title = IOSTab.search.title
+                made = search
+            } else {
+                made = UITab(title: tab.title, image: UIImage(systemName: tab.systemImage),
+                             identifier: tab.rawValue) { _ in stack }
+            }
+            systemTabs[tab] = made
+            return made
         }
-        let searchStack = stacks[.search]!
-        let search = UISearchTab { _ in searchStack }
-        search.title = IOSTab.search.title
-        tabs.append(search)
-        tabController.tabs = tabs
+    }
+
+    @available(iOS 26.0, *)
+    private func configureSystemTabs() {
+        tabController.tabs = systemTabList()
         tabController.tabBarMinimizeBehavior = .onScrollDown
     }
 
@@ -213,7 +297,7 @@ final class IOSPhoneShellController: UIViewController, UITabBarControllerDelegat
 
     private func configureLegacyTabs() {
         // Same order as the glass bar.
-        tabController.viewControllers = [IOSTab.home, .explore, .fm, .search, .library].map { stacks[$0]! }
+        tabController.viewControllers = visibleTabs.map { stacks[$0]! }
         if #available(iOS 18.0, *) {
             tabController.isTabBarHidden = true
         } else {
@@ -221,13 +305,28 @@ final class IOSPhoneShellController: UIViewController, UITabBarControllerDelegat
         }
     }
 
-    private func installLegacyChrome() {
-        let items: [GlassTabBarView.Item] = [IOSTab.home, .explore, .fm, .search, .library].map {
+    private func makeGlassBar(selection: IOSTab) -> GlassTabBarView {
+        let items: [GlassTabBarView.Item] = visibleTabs.map {
             .init(tab: $0, title: $0.title, icon: $0.legacyIcon)
         }
-        let bar = GlassTabBarView(items: items, selection: .home)
+        let bar = GlassTabBarView(items: items, selection: selection)
         bar.onSelect = { [weak self] tab in self?.select(tab) }
         bar.onReselect = { [weak self] tab in self?.stacks[tab]?.popToRootViewController(animated: true) }
+        return bar
+    }
+
+    /// The glass bar's items are fixed at creation: swap in a new bar.
+    private func rebuildGlassBar(selection: IOSTab) {
+        guard let chromeStack, let old = glassBar else { return }
+        let bar = makeGlassBar(selection: selection)
+        let index = chromeStack.arrangedSubviews.firstIndex(of: old) ?? chromeStack.arrangedSubviews.count
+        old.removeFromSuperview()
+        chromeStack.insertArrangedSubview(bar, at: index)
+        glassBar = bar
+    }
+
+    private func installLegacyChrome() {
+        let bar = makeGlassBar(selection: .home)
         glassBar = bar
 
         let mini = IOSMiniPlayerView(presentation: .legacyOverlay)
@@ -240,6 +339,7 @@ final class IOSPhoneShellController: UIViewController, UITabBarControllerDelegat
         legacyMiniContainer = miniContainer
 
         let stack = UIStackView(arrangedSubviews: [miniContainer, bar])
+        chromeStack = stack
         stack.axis = .vertical
         stack.spacing = Theme.Layout.FloatingChrome.barSpacing
         stack.translatesAutoresizingMaskIntoConstraints = false

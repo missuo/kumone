@@ -52,8 +52,7 @@ public final class KumoneRootViewController: UIViewController {
         if Upstream.isConfigured || KumonePaths.isOfflineUITest {
             installShell(animated: false)
         } else {
-            let gate = SwiftUIBridge.controller(UpstreamSetupView())
-            gate.view.backgroundColor = .systemBackground
+            let gate = UpstreamSetupViewController()
             embed(gate)
             self.gate = gate
             NotificationCenter.default.publisher(for: Upstream.didChange)
@@ -89,6 +88,7 @@ public final class KumoneRootViewController: UIViewController {
         if IOSUpdater.shared.showSheet { presentUpdater() }
         #if DEBUG
         NowPlayingDebugHooks.runIfRequested()
+        if phoneShell != nil || padShell != nil { SettingsDebugHooks.run(from: self) }
         #endif
     }
 
@@ -180,25 +180,22 @@ public final class KumoneRootViewController: UIViewController {
         guard settingsSheet == nil else { return }
         // Presented from the root rather than from a tab: a sheet hosted in a
         // tab is re-hosted when the tabs update, which reset its navigation.
-        let sheet = BridgedSheetController(SettingsSheet(titleDisplayMode: isPad ? .inline : .automatic))
+        let sheet = SettingsSheetController()
         settingsSheet = sheet
         topmostPresented.present(sheet, animated: true)
     }
 
     private func presentLogin() {
         guard loginSheet == nil else { return }
-        let sheet = BridgedSheetController(LoginSheet())
+        let sheet = LoginViewController()
         loginSheet = sheet
         topmostPresented.present(sheet, animated: true)
     }
 
     private func presentUpdater() {
         guard updaterSheet == nil, view.window != nil else { return }
-        let sheet = BridgedSheetController(IOSUpdaterSheet())
+        let sheet = IOSUpdaterViewController()
         sheet.onDismiss = { IOSUpdater.shared.showSheet = false }
-        if let presentation = sheet.sheetPresentationController {
-            presentation.detents = [.custom { _ in 360 }]
-        }
         updaterSheet = sheet
         topmostPresented.present(sheet, animated: true)
     }
