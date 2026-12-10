@@ -65,9 +65,9 @@ final class IOSSplitShellController: UIViewController, UISplitViewControllerDele
         case .home: controller = SwiftUIBridge.controller(HomeView())
         case .explore: controller = SwiftUIBridge.controller(ExploreView())
         case .fm: controller = SwiftUIBridge.controller(FMView())
-        // iPad search entry: SearchView's search bar lives in the detail's
-        // navigation bar (#59).
-        case .search: controller = SwiftUIBridge.controller(SearchView(query: ""))
+        // iPad search entry: the search page's search bar lives in the
+        // detail's navigation bar (#59).
+        case .search: controller = SearchViewController(query: "")
         case .likedSongs:
             if let playlist = AccountStore.shared.likedSongsPlaylist {
                 controller = SwiftUIBridge.controller(PlaylistDetailView(playlistID: playlist.id, isLikedList: true))

@@ -99,6 +99,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
+    /// `kumone://playlist/123` and other links handed to the app (#160).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let url = urls.first else { return }
+        reopenMainWindow()
+        guard mainWindowController?.shell == nil else {
+            MusicLinkOpener.open(url: url)
+            return
+        }
+        // Behind the first-launch gate: open it once the shell is up.
+        var observer: NSObjectProtocol?
+        observer = NotificationCenter.default.addObserver(forName: Upstream.didChange, object: nil,
+                                                          queue: .main) { _ in
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { MusicLinkOpener.open(url: url) }
+            }
+        }
+    }
+
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
         reopenMainWindow()
         // Fully handled above.

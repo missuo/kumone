@@ -476,8 +476,7 @@ final class TrackListController: NSViewController {
     }
 
     private func presentComments(_ track: Track) {
-        let presenter = view.window?.contentViewController ?? self
-        presenter.presentAsSheet(SwiftUIBridge.sizedController(SongCommentsView(track: track)))
+        SongCommentsPresenter.present(track: track, from: view.window?.contentViewController ?? self)
     }
 
     private func share(_ track: Track, anchorRow: Int) {

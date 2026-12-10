@@ -4,18 +4,39 @@
 // capsule whose 1pt border brightens (0.08 → 0.18) while focused. Return
 // submits the trimmed text, or the server's suggested keyword shown as the
 // placeholder when the field is empty, then gives up focus. `trailingInset`
-// keeps the capsule off the window's rounded corner (#88).
+// keeps the capsule off the window's rounded corner (#88). The suggested
+// keyword is a 热搜 term, so it follows `showHotSearch` (#101). Typing is
+// reported through `onTextChange` and the arrow/Return/Esc keys can be
+// claimed through `commandHandler` (the suggestions dropdown, #238).
 import AppKit
+import Combine
 
 final class CapsuleSearchField: NSView, NSTextFieldDelegate {
     var onSubmit: ((String) -> Void)?
+    /// Every edit, with the field's text.
+    var onTextChange: ((String) -> Void)?
+    /// Focus gained or lost.
+    var onFocusChange: ((Bool) -> Void)?
+    /// Gets first claim on moveUp:, moveDown:, insertNewline: and
+    /// cancelOperation:; return true when handled.
+    var commandHandler: ((Selector) -> Bool)?
+
+    var stringValue: String {
+        get { field.stringValue }
+        set { field.stringValue = newValue }
+    }
+
+    /// The capsule's frame in this view's coordinates (without the trailing inset).
+    var capsuleFrame: NSRect { capsule.frame }
 
     private let capsule = NSView()
     private let icon = NSImageView()
     private let field = FocusReportingTextField()
     private var placeholderQuery = ""
+    private var suggestedKeyword: String?
     private var isFocused = false
     private let trailingInset: CGFloat
+    private var bag = CancellableBag()
 
     init(trailingInset: CGFloat = 8) {
         self.trailingInset = trailingInset
@@ -63,9 +84,27 @@ final class CapsuleSearchField: NSView, NSTextFieldDelegate {
 
         Task { @MainActor [weak self] in
             guard let keyword = try? await MusicAPI.searchDefaultKeyword(), !keyword.isEmpty else { return }
-            self?.field.placeholderString = keyword
-            self?.placeholderQuery = keyword
+            self?.suggestedKeyword = keyword
+            self?.applyPlaceholder(showHotSearch: SettingsManager.shared.showHotSearch)
         }
+        SettingsManager.shared.$showHotSearch.removeDuplicates()
+            .sinkOnMain { [weak self] show in self?.applyPlaceholder(showHotSearch: show) }
+            .store(in: &bag)
+    }
+
+    private func applyPlaceholder(showHotSearch: Bool) {
+        if showHotSearch, let suggestedKeyword {
+            field.placeholderString = suggestedKeyword
+            placeholderQuery = suggestedKeyword
+        } else {
+            field.placeholderString = String(localized: "搜索音乐、歌手、专辑")
+            placeholderQuery = ""
+        }
+    }
+
+    /// Ends editing, as a submitted search does.
+    func resignFocus() {
+        window?.makeFirstResponder(nil)
     }
 
     @available(*, unavailable)
@@ -89,6 +128,7 @@ final class CapsuleSearchField: NSView, NSTextFieldDelegate {
         guard focused != isFocused else { return }
         isFocused = focused
         updateColors(animated: true)
+        onFocusChange?(focused)
     }
 
     private func updateColors(animated: Bool) {
@@ -100,7 +140,12 @@ final class CapsuleSearchField: NSView, NSTextFieldDelegate {
         CATransaction.commit()
     }
 
+    func controlTextDidChange(_ obj: Notification) {
+        onTextChange?(field.stringValue)
+    }
+
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if let commandHandler, commandHandler(selector) { return true }
         guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
         let query = field.stringValue.trimmingCharacters(in: .whitespaces)
         let effective = query.isEmpty ? placeholderQuery : query

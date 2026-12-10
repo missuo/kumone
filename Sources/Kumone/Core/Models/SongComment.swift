@@ -7,6 +7,9 @@ struct SongComment: Decodable, Hashable, Identifiable {
         let nickname: String
         /// `nil` when the replied comment was deleted.
         let content: String?
+        /// The replied comment's id, when the service sends it: in a reply
+        /// thread, replies to the thread's own comment need no quote.
+        var commentID: Int? = nil
     }
 
     /// Comment ids outgrow Int32; Int is 64-bit on every supported platform.
@@ -21,10 +24,12 @@ struct SongComment: Decodable, Hashable, Identifiable {
     var liked: Bool
     let ipLocation: String?
     let reply: Reply?
+    /// Replies in this comment's thread (楼层); only some listings send it.
+    let replyCount: Int
 
     init(id: Int, userID: Int = 0, nickname: String = "", avatarURL: String? = nil,
          content: String = "", time: Date? = nil, likedCount: Int = 0, liked: Bool = false,
-         ipLocation: String? = nil, reply: Reply? = nil) {
+         ipLocation: String? = nil, reply: Reply? = nil, replyCount: Int = 0) {
         self.id = id
         self.userID = userID
         self.nickname = nickname
@@ -35,10 +40,22 @@ struct SongComment: Decodable, Hashable, Identifiable {
         self.liked = liked
         self.ipLocation = ipLocation
         self.reply = reply
+        self.replyCount = replyCount
     }
 
     private enum CodingKeys: String, CodingKey {
-        case commentId, user, content, time, likedCount, liked, ipLocation, beReplied
+        case commentId, user, content, time, likedCount, liked, ipLocation, beReplied, replyCount, showFloorComment
+    }
+
+    private struct Floor: Decodable {
+        let replyCount: Int?
+
+        private enum CodingKeys: String, CodingKey { case replyCount }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            replyCount = SongComment.flexibleInt(c, .replyCount)
+        }
     }
 
     private struct User: Decodable {
@@ -70,13 +87,15 @@ struct SongComment: Decodable, Hashable, Identifiable {
     private struct Replied: Decodable {
         let user: User?
         let content: String?
+        let commentID: Int?
 
-        private enum CodingKeys: String, CodingKey { case user, content }
+        private enum CodingKeys: String, CodingKey { case user, content, beRepliedCommentId }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             user = try? c.decode(User.self, forKey: .user)
             content = try? c.decode(String.self, forKey: .content)
+            commentID = SongComment.flexibleInt(c, .beRepliedCommentId)
         }
     }
 
@@ -101,10 +120,13 @@ struct SongComment: Decodable, Hashable, Identifiable {
         ipLocation = location?.isEmpty == false ? location : nil
         let replied = ((try? c.decode([Lossy<Replied>].self, forKey: .beReplied)) ?? []).compactMap(\.value).first
         if let replied, let name = replied.user?.nickname, !name.isEmpty {
-            reply = Reply(nickname: name, content: replied.content.flatMap { $0.isEmpty ? nil : $0 })
+            reply = Reply(nickname: name, content: replied.content.flatMap { $0.isEmpty ? nil : $0 },
+                          commentID: replied.commentID)
         } else {
             reply = nil
         }
+        let floor = try? c.decode(Floor.self, forKey: .showFloorComment)
+        replyCount = max(0, Self.flexibleInt(c, .replyCount) ?? floor?.replyCount ?? 0)
     }
 
     /// Ids and times arrive as numbers, occasionally as numeric strings.

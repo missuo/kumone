@@ -1,0 +1,131 @@
+{
+ "code": 200,
+ "message": "",
+ "data": {
+  "ownerComment": {
+   "commentId": 4956438,
+   "content": "高一听的，那时候遇到了孩儿他妈，然后就这么幸福下来了",
+   "time": 1413530574252,
+   "likedCount": 823317,
+   "liked": false,
+   "ipLocation": {
+    "location": ""
+   },
+   "beReplied": [],
+   "showFloorComment": null,
+   "parentCommentId": 0,
+   "status": 0,
+   "timeStr": "2014-10-17",
+   "user": {
+    "userId": 1001,
+    "nickname": "听众1",
+    "avatarUrl": "https://p1.music.2.net/avatar1==/10995111.jpg",
+    "userType": 0
+   }
+  },
+  "comments": [
+   {
+    "commentId": 1436921389,
+    "content": "我",
+    "time": 1554031500549,
+    "likedCount": 3094,
+    "liked": false,
+    "ipLocation": {
+     "location": ""
+    },
+    "beReplied": [
+     {
+      "user": {
+       "userId": 1001,
+       "nickname": "听众1",
+       "avatarUrl": "https://p1.music.2.net/avatar1==/10995111.jpg",
+       "userType": 0
+      },
+      "content": "高一听的，那时候遇到了孩儿他妈，然后就这么幸福下来了",
+      "beRepliedCommentId": 4956438,
+      "status": 0
+     }
+    ],
+    "showFloorComment": null,
+    "parentCommentId": 4956438,
+    "status": 59,
+    "timeStr": "2019-03-31",
+    "user": {
+     "userId": 1004,
+     "nickname": "听众4",
+     "avatarUrl": "https://p1.music.2.net/avatar4==/10995114.jpg",
+     "userType": 0
+    }
+   },
+   {
+    "commentId": 1439271462,
+    "content": "他推荐这首歌给我的时候，我没有网易云，你只有40多万个赞，我问他干嘛，他说看评论，第一条评论就是这条，内心开心激动问他什么意思，他说这首歌评论是最多的，100多万。他给我唱了晴天，我喜欢了他快五年，但我们再也不会有交际了",
+    "time": 1554221438912,
+    "likedCount": 6411,
+    "liked": false,
+    "ipLocation": {
+     "location": ""
+    },
+    "beReplied": [
+     {
+      "user": {
+       "userId": 1001,
+       "nickname": "听众1",
+       "avatarUrl": "https://p1.music.2.net/avatar1==/10995111.jpg",
+       "userType": 0
+      },
+      "content": "高一听的，那时候遇到了孩儿他妈，然后就这么幸福下来了",
+      "beRepliedCommentId": 4956438,
+      "status": 0
+     }
+    ],
+    "showFloorComment": null,
+    "parentCommentId": 4956438,
+    "status": 0,
+    "timeStr": "2019-04-03",
+    "user": {
+     "userId": 1005,
+     "nickname": "听众5",
+     "avatarUrl": "https://p1.music.2.net/avatar5==/10995115.jpg",
+     "userType": 0
+    }
+   },
+   {
+    "commentId": 1475489737,
+    "content": "真好！",
+    "time": 1556817501007,
+    "likedCount": 721,
+    "liked": false,
+    "ipLocation": {
+     "location": ""
+    },
+    "beReplied": [
+     {
+      "user": {
+       "userId": 1001,
+       "nickname": "听众1",
+       "avatarUrl": "https://p1.music.2.net/avatar1==/10995111.jpg",
+       "userType": 0
+      },
+      "content": "高一听的，那时候遇到了孩儿他妈，然后就这么幸福下来了",
+      "beRepliedCommentId": 4956438,
+      "status": 0
+     }
+    ],
+    "showFloorComment": null,
+    "parentCommentId": 4956438,
+    "status": 0,
+    "timeStr": "2019-05-03",
+    "user": {
+     "userId": 1006,
+     "nickname": "听众6",
+     "avatarUrl": "https://p1.music.2.net/avatar6==/10995116.jpg",
+     "userType": 0
+    }
+   }
+  ],
+  "hasMore": true,
+  "totalCount": 14,
+  "time": 1556817501007
+ }
+}

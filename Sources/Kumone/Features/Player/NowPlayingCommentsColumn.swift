@@ -1,9 +1,5 @@
 import SwiftUI
 
-enum RegularColumnPage: Hashable {
-    case lyrics, comments
-}
-
 /// 歌词 | 评论 above the regular page's right column.
 struct RegularColumnSwitch: View {
     @Binding var selection: RegularColumnPage

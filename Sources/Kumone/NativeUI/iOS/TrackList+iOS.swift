@@ -403,7 +403,7 @@ final class TrackListController: UIViewController, UICollectionViewDelegate {
                 AddToPlaylistController.present(tracks: tracks, from: self)
             },
             presentComments: { [weak self] track in
-                self?.topmostPresented.present(SwiftUIBridge.controller(SongCommentsView(track: track)), animated: true)
+                SongCommentsPresenter.present(track: track, from: self)
             },
             share: { [weak self] track in
                 guard let self else { return }

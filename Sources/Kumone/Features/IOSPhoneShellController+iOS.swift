@@ -132,7 +132,7 @@ final class IOSPhoneShellController: UIViewController, UITabBarControllerDelegat
         case .home: return SwiftUIBridge.controller(HomeView())
         case .explore: return SwiftUIBridge.controller(ExploreView())
         case .fm: return SwiftUIBridge.controller(FMView())
-        case .search: return SwiftUIBridge.controller(SearchView(query: ""))
+        case .search: return SearchViewController(query: "")
         case .library: return IOSLibraryViewController()
         }
     }

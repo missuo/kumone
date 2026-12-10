@@ -30,7 +30,7 @@ enum DestinationControllers {
         case .cloud:
             return SwiftUIBridge.page(CloudView())
         case .search(let query):
-            return SwiftUIBridge.page(SearchView(query: query))
+            return SearchViewController(query: query)
         }
     }
 }
