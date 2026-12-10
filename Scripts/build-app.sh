@@ -351,6 +351,13 @@ generate_app_intents_metadata() {
           [ -f "$dump" ] && echo "$dump" >> "$list"
         done
       done < "$work/$1.sources"
+      # Whole-module builds (release) write one dump for the whole module,
+      # <target>-primary.swiftconstvalues, instead of one per source file.
+      if [ ! -s "$list" ]; then
+        for dump in "$dir"/*-primary.swiftconstvalues; do
+          [ -f "$dump" ] && echo "$dump" >> "$list"
+        done
+      fi
       if [ -s "$list" ]; then
         echo "$list"
         return 0
