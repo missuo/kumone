@@ -1,0 +1,50 @@
+{
+ "djRadios": [
+  {
+   "id": 792544462,
+   "name": "四只烤翅",
+   "picUrl": "https://p4.music.2.net/Dk8SWIUBmiiutKNK3rXRYw==/109951163773467863.jpg",
+   "programCount": 33,
+   "subCount": 243321,
+   "createTime": 1546664883212,
+   "categoryId": 2001,
+   "category": "创作翻唱",
+   "rcmdtext": "四合院现场，粗粝而动人",
+   "radioFeeType": 0,
+   "feeScope": 0,
+   "playCount": 187590448,
+   "dj": {
+    "userId": 426366432,
+    "nickname": "四十只烤翅",
+    "avatarUrl": "http://p1.music.2.net/GmOFC7jIpPCM358I_fOMLw==/109951163830964130.jpg",
+    "userType": 4,
+    "authStatus": 1
+   },
+   "copywriter": "四合院现场，粗粝而动人"
+  },
+  {
+   "id": 794131445,
+   "name": "利胜",
+   "picUrl": "https://p4.music.2.net/aqmBlcqPiuc8Eve7HhkKKA==/109951164436903612.jpg",
+   "programCount": 40,
+   "subCount": 156452,
+   "createTime": 1571488926161,
+   "categoryId": 2001,
+   "category": "创作翻唱",
+   "rcmdtext": "这个男声很动人",
+   "radioFeeType": 0,
+   "feeScope": 0,
+   "playCount": 173099240,
+   "dj": {
+    "userId": 517574332,
+    "nickname": "我叫何利胜",
+    "avatarUrl": "http://p1.music.2.net/C50lE6MgzFm-z4P2_9DvZw==/109951168010795276.jpg",
+    "userType": 4,
+    "authStatus": 1
+   },
+   "copywriter": "这个男声很动人"
+  }
+ ],
+ "hasMore": true,
+ "code": 200
+}

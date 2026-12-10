@@ -3,6 +3,7 @@ import Combine
 import AVFoundation
 import Foundation
 import OSLog
+import UIKit
 
 enum RepeatMode: String, CaseIterable {
     case off, all, one
@@ -257,8 +258,14 @@ final class PlayerService: ObservableObject {
         case superseded
     }
 
+    /// Reads a cloud upload's own lyrics when the service has none (#209).
+    private let embeddedLyrics = EmbeddedLyricsLoader()
+
     private init() {
         engine.actionAtItemEnd = .pause
+        embeddedLyrics.onFound = { [weak self] trackID, found in
+            self?.applyEmbeddedLyrics(found, trackID: trackID)
+        }
         sleepTimer.onDeadlineReached = { [weak self] in
             self?.pause()
         }
@@ -776,6 +783,7 @@ final class PlayerService: ObservableObject {
         pendingAudioResourceLoader?.cancel()
         pendingAudioResourceLoader = nil
         scrobbleIfNeeded(completed: false)
+        embeddedLyrics.reset(trackID: track.id)
         // Silence the outgoing song now rather than when the next one is
         // ready: resolving its URL can take seconds, and meanwhile the old
         // item would keep playing under the new song's title and lyrics.
@@ -1044,7 +1052,12 @@ final class PlayerService: ObservableObject {
                     requestedQuality: SettingsManager.shared.audioQuality.rawValue,
                     servedQuality: servedQuality,
                     source: source,
-                    maximumCacheSizeMB: cacheLimitMB
+                    maximumCacheSizeMB: cacheLimitMB,
+                    onCacheCommitted: { [weak self] committedURL in
+                        Task { @MainActor [weak self] in
+                            self?.embeddedLyrics.offer(localFile: committedURL, trackID: track.id)
+                        }
+                    }
                 )
                 guard generation == resolveGeneration else {
                     loader.cancel()
@@ -1194,6 +1207,13 @@ final class PlayerService: ObservableObject {
         audioCacheLease = cacheLease
         offlinePlaybackLease = offlineLease
         engine.replaceCurrentItem(with: item)
+        // A cache entry or a download is a local copy; a stream (possibly
+        // through the caching loader's private scheme) has its remote URL.
+        if asset.url.isFileURL {
+            embeddedLyrics.offer(localFile: asset.url, trackID: track.id)
+        } else if let remoteURL {
+            embeddedLyrics.offer(remoteURL: remoteURL, trackID: track.id)
+        }
         previousResourceLoader?.cancel()
         if let previousCacheLease {
             releaseAudioCacheLease(previousCacheLease)
@@ -1375,14 +1395,42 @@ final class PlayerService: ObservableObject {
             updateLyricsCursor(at: progress)
             if usesAutoMixEngine { autoMixBackend?.setCurrentLyrics(saved.lrc?.lyric) }
         }
-        guard !usesOfflineQueue else { return }
+        guard generation == resolveGeneration else { return }
+        guard !usesOfflineQueue else {
+            lookForEmbeddedLyricsIfNeeded(track)
+            return
+        }
         let response = try? await MusicAPI.lyric(id: track.id)
-        guard generation == resolveGeneration, let response else { return }
+        guard generation == resolveGeneration else { return }
+        guard let response else {
+            lookForEmbeddedLyricsIfNeeded(track)
+            return
+        }
         lyrics = LyricsParser.parse(response)
         updateLyricsCursor(at: progress)
         if usesAutoMixEngine { autoMixBackend?.setCurrentLyrics(response.lrc?.lyric) }
+        lookForEmbeddedLyricsIfNeeded(track)
         if let scope, SettingsManager.shared.enableAudioCache || DownloadManager.shared.isDownloaded(trackID: track.id) {
             await OfflineMetadataStore.shared.keepPlaybackData(track: track, lyrics: response, scope: scope)
+        }
+    }
+
+    /// A cloud-drive upload the service has no words for may carry its own
+    /// (#209), read off the first local copy or, until one exists, the
+    /// stream's first bytes.
+    private func lookForEmbeddedLyricsIfNeeded(_ track: Track) {
+        guard track.isCloud, currentTrack?.id == track.id,
+              lyrics.map({ $0.isEmpty && !$0.isInstrumental }) ?? true else { return }
+        embeddedLyrics.serviceHadNoLyrics(trackID: track.id)
+    }
+
+    private func applyEmbeddedLyrics(_ found: EmbeddedLyrics, trackID: Int) {
+        guard currentTrack?.id == trackID, lyrics?.isEmpty ?? true else { return }
+        lyrics = found.parsed
+        updateLyricsCursor(at: progress)
+        // Timed words are the outgoing side's line ends at the next seam.
+        if usesAutoMixEngine, let lrc = found.response?.lrc?.lyric {
+            autoMixBackend?.setCurrentLyrics(lrc)
         }
     }
 
@@ -1849,11 +1897,27 @@ extension PlayerService: AutoMixPlaybackHost {
                    settings.$audioCacheAutomatic.map { _ in })
             .dropFirst(3)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.refreshAutoMixCacheLimit() }
+            .sink { [weak self] in
+                self?.refreshAutoMixCacheLimit()
+                // Turned off: what the engine kept as temporary files goes
+                // as soon as playback is done with it (#241).
+                if self?.autoMixBackend != nil { EngineAudioCache.shared.scheduleTemporaryPurge() }
+            }
             .store(in: &autoMixObservations)
         sleepTimer.onStateChange = { [weak self] _ in
             guard let self, self.usesAutoMixEngine else { return }
             self.autoMixBackend?.handOverPermissionDidChange()
+        }
+        // The engine's temporary files (song cache off, trial fragments) are
+        // garbage once nothing plays; whatever a killed app leaves is
+        // removed when the engine cache is next created (#241).
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard self?.autoMixBackend != nil else { return }
+                EngineAudioCache.shared.removeTemporaryFilesNow()
+            }
         }
         NotificationCenter.default.addObserver(
             forName: AVAudioSession.mediaServicesWereResetNotification,
@@ -1887,10 +1951,12 @@ extension PlayerService: AutoMixPlaybackHost {
         guard autoMixBackend != nil else { return }
         Task {
             let settings = SettingsManager.shared
-            let enabled = settings.enableAudioCache
-            let megabytes = enabled ? await settings.effectiveAudioCacheSizeMB() : 0
-            await EngineAudioCache.shared.setLimitBytes(AutoMixPlaybackBackend.engineCacheLimitBytes(
-                songCacheEnabled: enabled, songCacheMB: megabytes))
+            // Off, `EngineAudioCache` writes temporary files only and the
+            // cache is neither read nor shrunk (#241).
+            guard settings.enableAudioCache else { return }
+            let megabytes = await settings.effectiveAudioCacheSizeMB()
+            await EngineAudioCache.shared.setLimitBytes(
+                AutoMixPlaybackBackend.engineCacheLimitBytes(songCacheMB: megabytes))
         }
     }
 
@@ -1995,6 +2061,7 @@ extension PlayerService: AutoMixPlaybackHost {
             return .superseded
         }
         swapPlaybackLeases(cacheLease: cacheLease, offlineLease: offlineLease)
+        embeddedLyrics.offer(localFile: url, trackID: track.id)
         let source = AutoMixTrackSource(
             location: .file(url),
             key: autoMixKey(for: track, url: url, level: servedQuality, unblock: unblockSource),
@@ -2011,6 +2078,8 @@ extension PlayerService: AutoMixPlaybackHost {
         swapPlaybackLeases(cacheLease: nil, offlineLease: nil)
         autoMixRemoteURL = remote
         autoMixDurationMS = durationMS
+        // Until the mirror lands, a cloud upload's tags come off the stream.
+        embeddedLyrics.offer(remoteURL: remote, trackID: track.id)
         let source = AutoMixTrackSource(
             location: .stream(remote),
             // A trial fragment is never cached, so it never gets an identity.
@@ -2245,6 +2314,7 @@ extension PlayerService: AutoMixPlaybackHost {
         }
 
         currentTrack = next
+        embeddedLyrics.reset(trackID: next.id)
         playbackAccountID = AccountStore.shared.profile?.userId
         servedQuality = prepared.level
         unblockSource = prepared.unblockSource
@@ -2279,6 +2349,14 @@ extension PlayerService: AutoMixPlaybackHost {
 
     func autoMixHandOverDidComplete() {
         releaseRetiringLeases()
+    }
+
+    /// The current track's complete file is on disk: a stream's mirror
+    /// committed, or a hand-over adopted a prepared file. A cloud upload's
+    /// embedded lyrics read best from it.
+    func autoMixCurrentFileDidLand(_ url: URL) {
+        guard let track = currentTrack else { return }
+        embeddedLyrics.offer(localFile: url, trackID: track.id)
     }
 
     func autoMixCurrentDidFinish() {

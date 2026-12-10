@@ -93,6 +93,7 @@ private final class RecordingHost: AutoMixPlaybackHost {
         next = nil
     }
     func autoMixHandOverDidComplete() { completed += 1 }
+    func autoMixCurrentFileDidLand(_ url: URL) {}
     func autoMixCurrentDidFinish() { finished += 1 }
     func autoMixBufferingChanged(_ buffering: Bool) {}
     func autoMixCurrentDidFail(_ error: Error) { failures.append(String(describing: error)) }
@@ -385,6 +386,8 @@ struct AutoMixBackendPipelineTests {
             next = nil
         }
         func autoMixHandOverDidComplete() { completed += 1 }
+        private(set) var landed: [URL] = []
+        func autoMixCurrentFileDidLand(_ url: URL) { landed.append(url) }
         func autoMixCurrentDidFinish() { finished += 1 }
         func autoMixBufferingChanged(_ buffering: Bool) { self.buffering.append(buffering) }
         func autoMixCurrentDidFail(_ error: Error) { failures += 1 }
@@ -428,6 +431,7 @@ struct AutoMixBackendPipelineTests {
         engine.emit(.transitionMidpoint(from: .a, to: .b,
                                         via: TransitionOutcome(path: .gapless, plan: .gapless)))
         #expect(await waitUntil(timeout: 2) { host.handedOver == [2] })
+        #expect(host.landed == [b], "the adopted file is offered for embedded lyrics")
         #expect(backend.activeDeck == .b)
         #expect(backend.position == 3)
         #expect(backend.pendingTrack == nil)

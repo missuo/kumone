@@ -70,15 +70,11 @@ struct AutoMixPlanningTests {
 
 @Suite("AutoMix backend decisions")
 struct AutoMixBackendDecisionTests {
-    @Test func theEngineCacheIsAWorkingSetWithTheSongCacheOff() {
-        #expect(AutoMixPlaybackBackend.engineCacheLimitBytes(songCacheEnabled: false, songCacheMB: 5_000)
-                == 300_000_000)
-        #expect(AutoMixPlaybackBackend.engineCacheLimitBytes(songCacheEnabled: true, songCacheMB: 2_000)
-                == 2_000_000_000)
+    @Test func theEngineCacheSharesTheSongCacheBudget() {
+        #expect(AutoMixPlaybackBackend.engineCacheLimitBytes(songCacheMB: 2_000) == 2_000_000_000)
         // Never below what one seam needs, and never 0 — which means unlimited.
-        #expect(AutoMixPlaybackBackend.engineCacheLimitBytes(songCacheEnabled: true, songCacheMB: 100)
-                == 300_000_000)
-        #expect(AutoMixPlaybackBackend.engineCacheLimitBytes(songCacheEnabled: true, songCacheMB: 0) > 0)
+        #expect(AutoMixPlaybackBackend.engineCacheLimitBytes(songCacheMB: 100) == 300_000_000)
+        #expect(AutoMixPlaybackBackend.engineCacheLimitBytes(songCacheMB: 0) > 0)
     }
 
     @Test func lyricTimingFromTextMatchesTheSidecarReading() throws {

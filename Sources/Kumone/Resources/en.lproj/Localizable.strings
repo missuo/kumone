@@ -707,3 +707,7 @@
 "取消点赞" = "Unlike";
 "无法识别这首歌曲" = "Unable to identify this song";
 "无法识别这条评论" = "Unable to identify this comment";
+
+// Artist songs (#208)
+"热门" = "Popular";
+"最新" = "Latest";

@@ -63,6 +63,9 @@ protocol AutoMixPlaybackHost: AnyObject {
                             position: TimeInterval, duration: TimeInterval)
     /// The outgoing deck of the last hand-over has stopped.
     func autoMixHandOverDidComplete()
+    /// The current track's complete file is on disk now — a stream's mirror
+    /// committed, or a hand-over adopted a prepared file.
+    func autoMixCurrentFileDidLand(_ url: URL)
     /// The current track played out with no hand-over.
     func autoMixCurrentDidFinish()
     /// The current track's stream is waiting for bytes (true) or flowing again.
@@ -202,6 +205,9 @@ final class AutoMixPlaybackBackend {
     /// The current track's complete file once there is one (a stream's commit
     /// counts) — the outgoing side's analysis reads it.
     private(set) var currentLocalURL: URL? { didSet { publishFilesInUse() } }
+    /// The `.part` mirror the current stream is writing, wherever the song
+    /// cache setting put it when the stream began (#241).
+    private var streamingPartURL: URL? { didSet { publishFilesInUse() } }
     private(set) var currentAnalysis: TrackAnalysis?
     private var currentLyricTiming: TransitionPlanner.PlanContext.LyricTiming?
     private var loadGeneration = 0
@@ -330,9 +336,10 @@ final class AutoMixPlaybackBackend {
                     return await loadFile(local, generation: generation, resumeAt: resumeAt)
                 }
             }
+            // A trial fragment is never cache: its mirror is a temporary file.
             let partURL = source.key.map { EngineAudioCache.shared.partFileURL(for: $0) }
-                ?? FileManager.default.temporaryDirectory
-                    .appendingPathComponent("kumone-trial-\(track.id).part")
+                ?? EngineAudioCache.shared.trialPartFileURL(trackID: track.id)
+            streamingPartURL = partURL
             // Buffering until the first decoded chunk lands (`streamResumed`).
             host?.autoMixBufferingChanged(true)
             engine.startStreaming(from: remote, formatHint: source.key?.fileExtension
@@ -344,6 +351,7 @@ final class AutoMixPlaybackBackend {
             if playWanted { engine.play(deck: activeDeck, from: 0) }
             AudioSpectrum.shared.markTapped()
             schedulePrefetch()
+            EngineAudioCache.shared.scheduleTemporaryPurge()
             return .loaded(duration: source.durationHint)
         }
     }
@@ -387,6 +395,7 @@ final class AutoMixPlaybackBackend {
         AudioSpectrum.shared.markTapped()
         ensureCurrentAnalysis()
         schedulePrefetch()
+        EngineAudioCache.shared.scheduleTemporaryPurge()
         return .loaded(duration: duration)
     }
 
@@ -407,10 +416,13 @@ final class AutoMixPlaybackBackend {
         currentKey = nil
         currentDurationHint = nil
         currentLocalURL = nil
+        streamingPartURL = nil
         currentAnalysis = nil
         currentLyricTiming = nil
         deckFiles.removeAll()
         stopTimer()
+        // With the song cache off, what the decks held is garbage now.
+        EngineAudioCache.shared.scheduleTemporaryPurge()
     }
 
     /// The current track's raw LRC, once the host has it — the outgoing
@@ -783,13 +795,24 @@ final class AutoMixPlaybackBackend {
         case .streamDownloadCompleted(let deck):
             guard deck == activeDeck, let key = currentKey else { return }
             let generation = loadGeneration
+            let part = streamingPartURL
             Task { [weak self] in
-                guard let final = try? await EngineAudioCache.shared.commitPartFile(for: key),
+                // Committed where the setting says *now*: a switch made
+                // mid-song decides where the finished file lands (#241).
+                let committed: URL?
+                if let part {
+                    committed = try? await EngineAudioCache.shared.commitPartFile(part, for: key)
+                } else {
+                    committed = try? await EngineAudioCache.shared.commitPartFile(for: key)
+                }
+                guard let final = committed,
                       let self, generation == self.loadGeneration else { return }
+                if self.streamingPartURL == part { self.streamingPartURL = nil }
                 // The deck keeps playing its stream; everything that reads the
                 // *file* — the analysis, the outgoing side of the next seam —
                 // can start now instead of with the next track.
                 self.currentLocalURL = final
+                self.host?.autoMixCurrentFileDidLand(final)
                 self.ensureCurrentAnalysis()
                 self.schedulePrefetch()
             }
@@ -806,6 +829,7 @@ final class AutoMixPlaybackBackend {
             }
             host?.autoMixHandOverDidComplete()
             schedulePrefetch()
+            EngineAudioCache.shared.scheduleTemporaryPurge()
         }
     }
 
@@ -820,6 +844,7 @@ final class AutoMixPlaybackBackend {
         currentKey = next.prepared.source.key
         currentDurationHint = next.prepared.source.durationHint
         currentLocalURL = next.localURL
+        streamingPartURL = nil
         currentAnalysis = next.analysis
         currentLyricTiming = next.lyricTiming
         pendingTrack = nil
@@ -828,6 +853,7 @@ final class AutoMixPlaybackBackend {
         let position = engine.position(of: deck)
         let duration = engine.duration(of: deck) ?? next.prepared.track.duration
         host?.autoMixDidHandOver(to: next.prepared, position: position, duration: duration)
+        host?.autoMixCurrentFileDidLand(next.localURL)
         // An analysis that arrived only now (armed unanalyzed) still feeds the
         // *next* seam's outgoing side.
         ensureCurrentAnalysis()
@@ -869,6 +895,7 @@ final class AutoMixPlaybackBackend {
     private func publishFilesInUse() {
         var urls = Set(deckFiles.values)
         if let currentLocalURL { urls.insert(currentLocalURL) }
+        if let streamingPartURL { urls.insert(streamingPartURL) }
         if let next = prefetched?.localURL { urls.insert(next) }
         EngineAudioCache.shared.setFilesInUse(urls)
     }
@@ -884,15 +911,13 @@ final class AutoMixPlaybackBackend {
         return .init(lineStarts: lines.map(\.time), lineEnds: Audition.Lyrics.lineEnds(lines))
     }
 
-    /// The engine cache's size on iOS. With the song cache on it shares the
+    /// The engine cache's size on iOS while the song cache is on: the
     /// listener's budget (the `AVPlayer` song cache is not written while
-    /// AutoMix plays); with it off it is only AutoMix's working set — the
-    /// current and next track and a few more — never a library.
-    nonisolated static func engineCacheLimitBytes(songCacheEnabled: Bool,
-                                                  songCacheMB: Int) -> Int64 {
-        let workingSetMB = 300
-        let megabytes = songCacheEnabled ? max(songCacheMB, workingSetMB) : workingSetMB
-        return Int64(megabytes) * 1_000_000
+    /// AutoMix plays), but never below what one seam needs. With the song
+    /// cache off `EngineAudioCache` keeps only temporary files, removed once
+    /// playback is done with them, and this limit is not touched (#241).
+    nonisolated static func engineCacheLimitBytes(songCacheMB: Int) -> Int64 {
+        Int64(max(songCacheMB, 300)) * 1_000_000
     }
 }
 
