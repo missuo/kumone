@@ -30,7 +30,8 @@ enum SwiftUIBridge {
     }
     #else
     static func controller<V: View>(_ view: V) -> UIViewController {
-        let host = UIHostingController(rootView: environment(view))
+        // Shelves clip to the window's horizontal safe area (landscape).
+        let host = UIHostingController(rootView: environment(view).publishesWindowHorizontalInsets())
         host.view.backgroundColor = .clear
         return host
     }

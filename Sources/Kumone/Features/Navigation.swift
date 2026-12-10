@@ -106,6 +106,26 @@ enum Destination: Hashable {
     case search(String)
 }
 
+/// A link to a navigation destination that works in any host: it routes
+/// through `\.openDestination`, so a page hosted outside a SwiftUI
+/// `NavigationStack` (the native shells) still pushes. Drop-in for
+/// `NavigationLink(value:)`.
+struct DestinationLink<Label: View>: View {
+    let value: Destination
+    @ViewBuilder let label: () -> Label
+    @Environment(\.openDestination) private var openDestination
+
+    init(value: Destination, @ViewBuilder label: @escaping () -> Label) {
+        self.value = value
+        self.label = label
+    }
+
+    var body: some View {
+        Button { openDestination(value) } label: { label() }
+            .buttonStyle(.plain)
+    }
+}
+
 extension Array where Element == Destination {
     mutating func appendIfNotCurrent(_ destination: Destination) {
         guard last != destination else { return }
@@ -180,17 +200,14 @@ struct PlayerClearanceSpacer: View {
     var body: some View {
         #if os(iOS)
         if #available(iOS 26.0, *) {
-            // On iOS 26+, the native TabView bottom accessory automatically
-            // expands the content safe area insets; keep only the breathing margin.
+            // On iOS 26+, the native tab bar and its bottom accessory expand
+            // the content safe area; keep only the breathing margin.
             Color.clear.frame(height: Theme.Layout.scrollBreathingMargin)
         } else {
-            // On iOS < 26, customTabInterface floats above content and requires
-            // explicit bottom clearance.
-            Color.clear.frame(
-                height: player.hasCurrentTrack
-                    ? Theme.Layout.FloatingChrome.fullChromeClearance
-                    : Theme.Layout.FloatingChrome.tabBarClearance
-            )
+            // On iOS < 26 the native shell sets `additionalSafeAreaInsets` for
+            // the floating tab bar and mini player (and the iPad player bar),
+            // so only the margin above the chrome is left to add here.
+            Color.clear.frame(height: Theme.Layout.FloatingChrome.extraPadding)
         }
         #else
         Color.clear.frame(

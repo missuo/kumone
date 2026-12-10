@@ -37,10 +37,30 @@
         <key>NSAllowsArbitraryLoads</key>
         <true/>
     </dict>
+    <!-- The app window is a UIKit scene (KumoneIOSApp.swift ▸ SceneDelegate).
+         One window: the shell, the router and Now Playing are app-wide. -->
+    <key>UIApplicationSceneManifest</key>
+    <dict>
+        <key>UIApplicationSupportsMultipleScenes</key>
+        <false/>
+        <key>UISceneConfigurations</key>
+        <dict>
+            <key>UIWindowSceneSessionRoleApplication</key>
+            <array>
+                <dict>
+                    <key>UISceneConfigurationName</key>
+                    <string>Default</string>
+                    <key>UISceneDelegateClassName</key>
+                    <string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+                </dict>
+            </array>
+        </dict>
+    </dict>
     <!-- CarPlay is deliberately absent from this file. UISupportsCarPlay and the
-         CPTemplateApplicationSceneSessionRoleApplication scene declaration are injected
-         into a generated copy of this plist by `make configure-carplay`, because the
-         CarPlay audio entitlement they depend on requires per-app approval from Apple.
+         CPTemplateApplicationSceneSessionRoleApplication scene declaration are added
+         to the scene manifest of a generated copy of this plist by
+         `make configure-carplay`, because the CarPlay audio entitlement they depend
+         on requires per-app approval from Apple.
          See Scripts/configure-ios.sh and the CarPlay section of the README. -->
 </dict>
 </plist>
