@@ -27,7 +27,8 @@ final class SongCommentsViewController: NSViewController {
     }
 
     private let list = CommentListView()
-    private let sortControl = NSSegmentedControl()
+    private lazy var sortControl = GlassSegmentedControl(titles: SongCommentsContent.Sort.allCases.map(\.title),
+                                                         controlSize: .small)
     private let subtitleLabel = NSTextField.label(font: .systemFont(ofSize: 11), color: .secondaryLabelColor)
     private let toasts = ToastOverlayView()
     private var floor: CommentFloorViewController?
@@ -56,14 +57,6 @@ final class SongCommentsViewController: NSViewController {
         divider.boxType = .separator
         divider.alphaValue = 0.4
 
-        sortControl.segmentCount = SongCommentsContent.Sort.allCases.count
-        for sort in SongCommentsContent.Sort.allCases {
-            sortControl.setLabel(sort.title, forSegment: sort.rawValue)
-            sortControl.setWidth(0, forSegment: sort.rawValue)
-        }
-        sortControl.controlSize = .small
-        sortControl.font = .systemFont(ofSize: 11)
-        sortControl.trackingMode = .selectOne
         sortControl.selectedSegment = content.sort.rawValue
         sortControl.target = self
         sortControl.action = #selector(sortChanged)

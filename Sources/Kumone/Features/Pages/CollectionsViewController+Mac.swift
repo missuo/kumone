@@ -27,8 +27,7 @@ final class CollectionsViewController: NSViewController {
     private let layout = CardGridLayout(itemHeight: CoverCardView.height(titleLines: 2, hasSubtitle: true))
     private let header = FlippedView()
     private let footer = FlippedView()
-    private let picker = NSSegmentedControl(labels: [String(localized: "专辑"), String(localized: "歌手")],
-                                            trackingMode: .selectOne, target: nil, action: nil)
+    private let picker = GlassSegmentedControl(titles: [String(localized: "专辑"), String(localized: "歌手")])
     private var stateView: NSView?
     private var refreshTask: Task<Void, Never>?
 
@@ -42,14 +41,12 @@ final class CollectionsViewController: NSViewController {
         picker.selectedSegment = 0
         picker.target = self
         picker.action = #selector(tabChanged)
-        picker.segmentDistribution = .fillEqually
         picker.translatesAutoresizingMaskIntoConstraints = false
         picker.setAccessibilityIdentifier("collectionsTabs")
         header.addSubview(picker)
         NSLayoutConstraint.activate([
             picker.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: Theme.Layout.contentInset),
             picker.topAnchor.constraint(equalTo: header.topAnchor, constant: 12),
-            picker.widthAnchor.constraint(equalToConstant: 180),
         ])
         layout.headerReferenceSize = NSSize(width: 1, height: 12 + 24 + 20)
         layout.footerReferenceSize = NSSize(width: 1, height: 20 + PageMetrics.playerClearance)

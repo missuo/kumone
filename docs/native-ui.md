@@ -199,6 +199,34 @@ for any page showing playlists, albums or artists (e.g. search results):
   to the next title reads as `Theme.Layout.sectionSpacing`.
 - Song lists on these pages (artist 热门单曲, 全部歌曲) are the shared
   `TrackListController`, with the page chrome as its header / footer.
+- No horizontal shelf, chip bar or row ever shows a scroll indicator (the
+  SwiftUI `showsIndicators: false`). macOS: sideways scrolling goes through
+  `HorizontalScrollView`, which pins `hasHorizontalScroller` /
+  `hasVerticalScroller` to false (a horizontal `NSCollectionView` turns its
+  enclosing scroller back on when it tiles); an `NSCollectionView` with
+  orthogonal sections is a `ShelfCollectionView`, which hides the nested
+  scroll views' scrollers. iOS: any page with orthogonal sections uses
+  `ShelfCollectionView` (it turns off the indicators of the embedded
+  section scroll views as UIKit adds them). The `scrollers` debug hook
+  lists anything in the window that still has a horizontal scroller.
+
+## Segment switchers
+
+- macOS: every top tab / segment switcher (search tabs, 我的收藏, comment
+  order, 正序/倒序, 热门/最新, recents mode, 歌词|评论, login mode, shortcut
+  scope) is `GlassSegmentedControl` (`NativeUI/Mac`). macOS 26: a Liquid
+  Glass capsule track, a selection capsule that springs between segments
+  (Reduce Motion: crossfade), hover highlight, SF Symbol + text segments,
+  ←/→ when focused, a VoiceOver radio group; system metrics (small 20pt,
+  regular 24pt, large 28pt). It is as wide as its labels and sits at the
+  leading edge; a fixed wider frame (the login sheet's 280pt) shares the
+  extra equally. macOS 15: the standard `NSSegmentedControl` inside it.
+  Use `target`/`action` or `onChange`; setting `selectedSegment` does not
+  send the action. `segment:<accessibility id>:<index>[:slow]` clicks one
+  from the debug hooks (`slow` = 1/10 speed for a mid-slide capture).
+- iOS: plain `UISegmentedControl` (Liquid Glass on iOS 26) — no custom tint,
+  background images or forced heights. `RegularColumnSwitchView` is a
+  system segmented control on iOS 26 and the SwiftUI capsule look earlier.
 
 ## Song lists (both platforms)
 

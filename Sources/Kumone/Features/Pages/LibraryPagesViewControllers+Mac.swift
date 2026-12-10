@@ -174,7 +174,7 @@ final class RecentsViewController: NSViewController, StackPageRevealing {
     private let model = RecentsModel()
     private let list = TrackListController(style: .compact)
     private let headerStack = PageStack(spacing: 16)
-    private let picker = NSSegmentedControl()
+    private let picker = GlassSegmentedControl(titles: RecentsModel.Mode.allCases.map(\.title))
     private let playAll = GradientCapsuleButton(title: String(localized: "播放全部"), symbol: "play.fill", fontSize: 12.5,
                                                 horizontalPadding: 14, verticalPadding: 7, shadowOpacity: 0)
     private var stateKey: String?
@@ -193,16 +193,10 @@ final class RecentsViewController: NSViewController, StackPageRevealing {
         title = String(localized: "最近播放")
         list.source = .none
         list.context = .recents
-        picker.segmentCount = RecentsModel.Mode.allCases.count
-        for mode in RecentsModel.Mode.allCases {
-            picker.setLabel(mode.title, forSegment: mode.rawValue)
-        }
-        picker.trackingMode = .selectOne
         picker.selectedSegment = model.mode.rawValue
         picker.target = self
         picker.action = #selector(modeChanged)
         picker.translatesAutoresizingMaskIntoConstraints = false
-        picker.widthAnchor.constraint(lessThanOrEqualToConstant: 270).isActive = true
         playAll.onPress = { [weak self] in self?.model.playAll() }
         list.setHeader(headerStack, insets: NSEdgeInsets(top: 12, left: 0, bottom: 16, right: 0))
         model.onChange = { [weak self] in PageTransition.whenIdle(self) { self?.refresh() } }

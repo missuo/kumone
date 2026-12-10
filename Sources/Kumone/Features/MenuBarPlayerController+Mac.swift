@@ -119,7 +119,10 @@ final class MenuBarPlayerController: NSObject, NSPopoverDelegate {
 /// `comments:<song id>` (the comments sheet), `comments-sort:<0|1|2>`,
 /// `comments-floor` (the first thread with replies), `comments-share` (the
 /// first comment's card), `snapshot-sheet:<path>` (the frontmost sheet),
-/// `open-url:<url>`. `KUMONE_DEBUG_HOOKS_CHANNEL=<name>` listens on
+/// `open-url:<url>`; `segment:<accessibility id>:<index>[:slow]` (a
+/// `GlassSegmentedControl` click; `slow` plays the slide at 1/10 speed),
+/// `scrollers` (prints scroll views that show a horizontal scroller).
+/// `KUMONE_DEBUG_HOOKS_CHANNEL=<name>` listens on
 /// `app.kumone.debug.<name>` instead, so parallel dev instances stay apart.
 @MainActor
 enum MacShellDebugHooks {
@@ -255,6 +258,23 @@ enum MacShellDebugHooks {
             let maxY = max(0, (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height)
             scroll.contentView.scroll(to: NSPoint(x: 0, y: min(y, maxY)))
             scroll.reflectScrolledClipView(scroll.contentView)
+        case "segment":
+            // segment:<accessibility id>:<index>[:slow] — selects a segment of
+            // a GlassSegmentedControl as a click would; `slow` runs its slide
+            // at a tenth of the speed so a capture can catch it mid-way.
+            guard parts.count == 3 else { return }
+            let args = parts[2].split(separator: ":")
+            func find(_ view: NSView) -> GlassSegmentedControl? {
+                if let control = view as? GlassSegmentedControl, control.accessibilityIdentifier() == parts[1] {
+                    return control
+                }
+                for subview in view.subviews { if let found = find(subview) { return found } }
+                return nil
+            }
+            let roots = NSApp.windows.compactMap(\.contentView)
+            guard let index = args.first.flatMap({ Int($0) }),
+                  let control = roots.lazy.compactMap(find).first else { return }
+            control.debugSelect(index, slow: args.last == "slow")
         case "scrollers":
             // scrollers — every scroll view in the main window with a
             // horizontal scroller (none of the shelves may have one).

@@ -16,7 +16,7 @@ final class ArtistSongsViewController: NSViewController {
 
     private let list = TrackListController(style: .compact)
     private let header = NSStackView()
-    private let picker: NSSegmentedControl
+    private let picker: GlassSegmentedControl
     private let countLabel = NSTextField.label(font: .systemFont(ofSize: 12), color: .secondaryLabelColor)
     private let playAll = GradientCapsuleButton(title: String(localized: "播放全部"), symbol: "play.fill",
                                                fontSize: 12.5, horizontalPadding: 14, verticalPadding: 7,
@@ -29,8 +29,7 @@ final class ArtistSongsViewController: NSViewController {
     init(artistID: Int, name: String) {
         model = ArtistSongsModel(artistID: artistID)
         artistName = name
-        picker = NSSegmentedControl(labels: MusicAPI.ArtistSongOrder.allCases.map(\.displayName),
-                                    trackingMode: .selectOne, target: nil, action: nil)
+        picker = GlassSegmentedControl(titles: MusicAPI.ArtistSongOrder.allCases.map(\.displayName))
         super.init(nibName: nil, bundle: nil)
     }
 

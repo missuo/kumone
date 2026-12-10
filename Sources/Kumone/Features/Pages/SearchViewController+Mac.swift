@@ -565,22 +565,22 @@ private final class SearchTabsItem: NSCollectionViewItem {
 
 /// The 综合/单曲/歌手/专辑/歌单 segmented picker.
 private final class SearchTabsBar: NSView {
-    private let control = NSSegmentedControl()
+    private let control = GlassSegmentedControl(titles: SearchViewModel.Tab.allCases.map(\.title))
     private var onSelect: ((SearchViewModel.Tab) -> Void)?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        let container = self
-        control.segmentCount = SearchViewModel.Tab.allCases.count
-        for tab in SearchViewModel.Tab.allCases {
-            control.setLabel(tab.title, forSegment: tab.rawValue)
-        }
-        control.trackingMode = .selectOne
-        control.segmentDistribution = .fillEqually
         control.target = self
         control.action = #selector(changed)
         control.setAccessibilityIdentifier("searchTabs")
-        container.addPinned(control)
+        // As wide as its labels, at the leading edge.
+        control.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(control)
+        NSLayoutConstraint.activate([
+            control.leadingAnchor.constraint(equalTo: leadingAnchor),
+            control.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+            control.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
     }
 
     @available(*, unavailable)

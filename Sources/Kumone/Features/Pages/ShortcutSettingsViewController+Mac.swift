@@ -10,8 +10,7 @@ import Combine
 final class ShortcutSettingsViewController: NSViewController {
     private let manager = ShortcutManager.shared
     private var bag = CancellableBag()
-    private let scope = NSSegmentedControl(labels: [String(localized: "应用内"), String(localized: "全局")],
-                                           trackingMode: .selectOne, target: nil, action: nil)
+    private let scope = GlassSegmentedControl(titles: [String(localized: "应用内"), String(localized: "全局")])
     private var recorders: [ShortcutAction: ShortcutRecorderButton] = [:]
     private var isGlobal: Bool { scope.selectedSegment == 1 }
 
@@ -20,7 +19,6 @@ final class ShortcutSettingsViewController: NSViewController {
         scope.selectedSegment = 0
         scope.target = self
         scope.action = #selector(scopeChanged)
-        scope.segmentStyle = .automatic
         scope.setAccessibilityLabel(String(localized: "作用范围"))
         scope.translatesAutoresizingMaskIntoConstraints = false
 
@@ -64,7 +62,7 @@ final class ShortcutSettingsViewController: NSViewController {
         NSLayoutConstraint.activate([
             scope.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
             scope.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
-            scope.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
+            scope.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -16),
             form.topAnchor.constraint(equalTo: scope.bottomAnchor, constant: 16),
             form.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             form.trailingAnchor.constraint(equalTo: root.trailingAnchor),

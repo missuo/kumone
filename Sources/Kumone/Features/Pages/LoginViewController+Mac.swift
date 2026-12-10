@@ -12,7 +12,7 @@ final class LoginViewController: NSViewController {
     private let root = FlippedView()
     private let stack = NSStackView()
     private let toasts = ToastOverlayView()
-    private let modePicker = NSSegmentedControl()
+    private let modePicker = GlassSegmentedControl(titles: LoginModel.Mode.allCases.map(\.title))
     private let synced = SyncedLoginButtonsView()
 
     // QR
@@ -62,13 +62,6 @@ final class LoginViewController: NSViewController {
         // Title and mode picker.
         let title = NSTextField.label(String(localized: "登录账号"),
                                       font: .systemFont(ofSize: NSFont.preferredFont(forTextStyle: .title3).pointSize, weight: .semibold))
-        modePicker.segmentCount = LoginModel.Mode.allCases.count
-        for (index, mode) in LoginModel.Mode.allCases.enumerated() {
-            modePicker.setLabel(mode.title, forSegment: index)
-            modePicker.setWidth(0, forSegment: index)
-        }
-        modePicker.segmentDistribution = .fillEqually
-        modePicker.trackingMode = .selectOne
         modePicker.selectedSegment = 0
         modePicker.target = self
         modePicker.action = #selector(modeChanged)

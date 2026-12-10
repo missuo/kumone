@@ -2,7 +2,8 @@
 import UIKit
 
 /// 歌词 | 评论 above the regular Now Playing page's right column (SwiftUI
-/// `RegularColumnSwitch`): two capsule segments on a faint white track.
+/// `RegularColumnSwitch`): on iOS 26 the system segmented control (Liquid
+/// Glass, dark); earlier, two capsule segments on a faint white track.
 /// The column under it shows the lyrics, or
 /// `SongCommentsViewController(track:style: .embedded)` with `isActive` set
 /// while the comments are selected.
@@ -16,9 +17,25 @@ final class RegularColumnSwitchView: UIView {
     private let pages: [RegularColumnPage] = [.lyrics, .comments]
     private var buttons: [UIButton] = []
     private let indicator = UIView()
+    /// iOS 26: the system segmented control, which draws as Liquid Glass.
+    private var segmented: UISegmentedControl?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        accessibilityIdentifier = "regularColumnSwitch"
+        if #available(iOS 26.0, *) {
+            let control = UISegmentedControl(items: pages.map(\.title))
+            control.selectedSegmentIndex = 0
+            control.addAction(UIAction { [weak self, weak control] _ in
+                guard let self, let control, self.pages.indices.contains(control.selectedSegmentIndex) else { return }
+                self.select(self.pages[control.selectedSegmentIndex])
+            }, for: .valueChanged)
+            // Always on the dark now-playing backdrop.
+            overrideUserInterfaceStyle = .dark
+            addPinnedSubview(control, insets: .zero)
+            segmented = control
+            return
+        }
         backgroundColor = UIColor.white.withAlphaComponent(0.1)
         indicator.backgroundColor = UIColor.white.withAlphaComponent(0.18)
         indicator.isUserInteractionEnabled = false
@@ -27,7 +44,7 @@ final class RegularColumnSwitchView: UIView {
         stack.spacing = 2
         for page in pages {
             var configuration = UIButton.Configuration.plain()
-            configuration.title = page == .lyrics ? String(localized: "歌词") : String(localized: "评论")
+            configuration.title = page.title
             configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)
             configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
                 var attributes = attributes
@@ -40,7 +57,6 @@ final class RegularColumnSwitchView: UIView {
             stack.addArrangedSubview(button)
         }
         addPinnedSubview(stack, insets: UIEdgeInsets(top: 3, left: 3, bottom: 3, right: 3))
-        accessibilityIdentifier = "regularColumnSwitch"
         updateSelection(animated: false)
     }
 
@@ -55,6 +71,7 @@ final class RegularColumnSwitchView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        guard segmented == nil else { return }
         layer.cornerRadius = bounds.height / 2
         placeIndicator()
     }
@@ -67,6 +84,10 @@ final class RegularColumnSwitchView: UIView {
     }
 
     private func updateSelection(animated: Bool) {
+        if let segmented {
+            segmented.selectedSegmentIndex = pages.firstIndex(of: selection) ?? 0
+            return
+        }
         for (page, button) in zip(pages, buttons) {
             let selected = page == selection
             button.configuration?.baseForegroundColor = UIColor.white.withAlphaComponent(selected ? 0.95 : 0.55)
@@ -80,5 +101,9 @@ final class RegularColumnSwitchView: UIView {
             self.placeIndicator()
         }
     }
+}
+
+private extension RegularColumnPage {
+    var title: String { self == .lyrics ? String(localized: "歌词") : String(localized: "评论") }
 }
 #endif

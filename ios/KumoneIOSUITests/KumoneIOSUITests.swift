@@ -139,6 +139,43 @@ private struct ShellTour {
             app.swipeDown(velocity: .fast)
             sleep(1)
         }
+        if steps.contains("shelves") {
+            // Shelves never show a scroll indicator: fling each band of the
+            // page sideways and capture it while it is still moving.
+            func fling(_ name: String, rows: [CGFloat]) {
+                for (index, dy) in rows.enumerated() {
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: dy))
+                        .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: dy)),
+                               withVelocity: .fast, thenHoldForDuration: 0)
+                    shot("\(name)-\(index)")
+                }
+            }
+            func open(_ link: String) {
+                XCUIDevice.shared.system.open(URL(string: link)!)
+                let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+                let open = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch
+                if open.waitForExistence(timeout: 5) { open.tap() }
+                sleep(6)
+            }
+            tapTab(["推荐", "Home"])
+            sleep(4)
+            fling("60-shelf-home", rows: [0.4, 0.7])
+            app.swipeUp(velocity: .slow)
+            sleep(1)
+            fling("61-shelf-home-lower", rows: [0.35, 0.65])
+            tapTab(["精选", "Explore"])
+            sleep(4)
+            fling("62-shelf-explore", rows: [0.16, 0.2, 0.24])
+            open("kumone://album/32311")
+            for _ in 0..<3 { app.swipeUp(velocity: .fast) }
+            sleep(2)
+            fling("63-shelf-album", rows: [0.55, 0.7])
+            open("kumone://artist/6452")
+            app.swipeUp(velocity: .slow)
+            sleep(2)
+            fling("64-shelf-artist", rows: [0.35, 0.6])
+            searchTour(query: "周杰伦", flingShelves: true)
+        }
         if steps.contains("openurl") {
             // A kumone:// link opens the page it names (#160).
             XCUIDevice.shared.system.open(URL(string: "kumone://playlist/3778678")!)
@@ -280,7 +317,7 @@ private struct ShellTour {
     /// The search page: empty state, suggestions while typing, results by
     /// tab, then a song's comments, their order, a reply thread and the
     /// share picture.
-    private func searchTour(query: String) {
+    private func searchTour(query: String, flingShelves: Bool = false) {
         if app.tabBars.count > 0 || app.buttons.matching(NSPredicate(format: "label IN %@", ["搜索", "Search"])).count > 0 {
             tapTab(["搜索", "Search"])
         }
@@ -295,6 +332,16 @@ private struct ShellTour {
         field.typeText("\n")
         sleep(6)
         shot("32-search-all")
+        if flingShelves {
+            // 综合's artist and album shelves, mid-fling.
+            for (index, dy) in [0.3, 0.45, 0.6, 0.75].enumerated() {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: dy))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: dy)),
+                           withVelocity: .fast, thenHoldForDuration: 0)
+                shot("65-shelf-search-\(index)")
+            }
+            return
+        }
         app.swipeUp(velocity: .slow)
         sleep(2)
         shot("32b-search-all-scrolled")

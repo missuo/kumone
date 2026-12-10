@@ -25,8 +25,7 @@ final class PodcastRadioViewController: NSViewController {
     private let episodesBar = NSStackView()
     private let episodesTitle = NSTextField.label(String(localized: "节目"), font: SectionHeaderView.titleFont)
     private let countLabel = NSTextField.label(font: .systemFont(ofSize: 12), color: .secondaryLabelColor)
-    private let orderPicker = NSSegmentedControl(labels: PodcastText.orderTitles, trackingMode: .selectOne,
-                                                 target: nil, action: nil)
+    private let orderPicker = GlassSegmentedControl(titles: PodcastText.orderTitles)
     private let stateSlot = FlippedView()
     private var stateView: NSView?
     private var stateKey: String?
