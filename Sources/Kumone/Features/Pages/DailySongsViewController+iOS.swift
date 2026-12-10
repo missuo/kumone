@@ -14,7 +14,10 @@ final class DailySongsViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        title = String(localized: "每日推荐")
+        // The header below already reads 每日推荐 in large type; a large
+        // navigation title on top of it showed the name twice.
+        navigationItem.largeTitleDisplayMode = .never
+        navigationItem.backButtonTitle = String(localized: "每日推荐")
         // SwiftUI padded these library lists `contentInset - 10` on phones too.
         list.rowInsetOverride = Theme.Layout.contentInset - 10
         list.source = .daily

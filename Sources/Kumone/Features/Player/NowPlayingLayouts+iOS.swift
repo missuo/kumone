@@ -194,6 +194,7 @@ final class NowPlayingImmersiveLayout: NowPlayingLayoutView {
         ])
 
         miniLyrics.addAction(UIAction { [weak self] _ in self?.host?.setPage(lyrics: true, queue: false) }, for: .touchUpInside)
+        miniLyrics.onPreferredHeightChange = { [weak self] in self?.setNeedsLayout() }
         if isVinyl {
             installTurntable()
             lyrics.onTapBackground = { [weak self] in self?.host?.setPage(lyrics: false, queue: false) }
@@ -300,9 +301,22 @@ final class NowPlayingImmersiveLayout: NowPlayingLayoutView {
         super.layoutSubviews()
         // `min(w − 112, h × 0.3, 250)`; the vinyl disc `min(w − 64, h × 0.42, 320)`.
         let width = bounds.width, height = bounds.height
-        let dimension = isVinyl
+        var dimension = isVinyl
             ? max(min(width - 64, height * 0.42, 320), 80)
             : max(min(width - 112, height * 0.3, 250), 60)
+        // Never more than the space between the header and the controls
+        // can hold together with the three lyric lines below: on a phone the
+        // turntable (1.26 × as tall as wide) plus the lines used not to fit,
+        // and Auto Layout dropped the gap so the lines sat on the record.
+        // The three lyric lines get the room they need at the lyric size.
+        let linesHeight = max(isVinyl ? 70 : 96, miniLyrics.preferredHeight)
+        if miniLyricsHeight.constant != linesHeight { miniLyricsHeight.constant = linesHeight }
+        let available = expanded.bounds.height
+        if available > 0 {
+            let reserved = (isVinyl ? 4 + 12 : 8 + 18) + miniLyricsHeight.constant
+            let fit = isVinyl ? (available - reserved) / 1.2584 - 48 : available - reserved
+            dimension = max(min(dimension, fit.rounded(.down)), isVinyl ? 80 : 60)
+        }
         if isVinyl {
             // The stage is the disc plus the tonearm overhang.
             let stage = dimension + 48
