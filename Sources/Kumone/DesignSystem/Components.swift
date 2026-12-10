@@ -269,6 +269,8 @@ final class MarqueeTextView: PlatformView {
     /// version ever did.
     private var laidOutFor: CGSize = .zero
     private var needsMarquee: Bool { textWidth > bounds.width + 1 }
+    /// The text shown (native callers size the view from it).
+    var currentText: String { text }
 
     /// `NSView.layer` is optional (needs `wantsLayer`); `UIView.layer` is not.
     /// A single optional accessor lets the shared setup code work on both.

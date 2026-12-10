@@ -150,7 +150,7 @@ struct OutputDevicePicker: View {
 /// The popover body. Hover and the arrow keys share one highlight, the way a
 /// native menu does; Return / Space picks the highlighted row, Esc closes
 /// (the popover's own behaviour), and any pick closes it.
-private struct OutputDevicePanel: View {
+struct OutputDevicePanel: View {
     @ObservedObject var controller: AudioOutputController
     let dismiss: () -> Void
 

@@ -1,3 +1,5 @@
+// iPad's SwiftUI sidebar. macOS uses `SidebarViewController`.
+#if os(iOS)
 import SwiftUI
 
 struct SidebarView: View {
@@ -411,3 +413,4 @@ private struct SidebarPlaylistRow: View {
         }
     }
 }
+#endif

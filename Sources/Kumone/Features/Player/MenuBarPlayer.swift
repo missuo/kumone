@@ -1,11 +1,12 @@
 #if os(macOS)
 import SwiftUI
 
+/// The menu bar popover's content (`MenuBarPlayerController` hosts it).
 struct MenuBarPlayer: View {
-    @Environment(\.dismiss) private var dismiss
+    /// Closes the popover.
+    var dismiss: () -> Void = {}
     @EnvironmentObject private var player: PlayerService
     @EnvironmentObject private var account: AccountStore
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(spacing: 8) {
@@ -79,8 +80,7 @@ struct MenuBarPlayer: View {
 
                     Button(String(localized: "设置…")) {
                         dismiss()
-                        openSettings()
-                        NSApp.activate(ignoringOtherApps: true)
+                        AppRouter.shared.presentSettings()
                     }
 
                     Divider()
@@ -110,19 +110,6 @@ struct MenuBarPlayer: View {
 }
 
 // MARK: - Subviews
-
-struct MenuBarPlayerLabel: View {
-    @State private var tooltip = "Kumone"
-
-    var body: some View {
-        Image(nsImage: MenuBarIcon.image)
-            .accessibilityLabel("Kumone")
-            .help(tooltip)
-            .onReceive(PlayerService.shared.$currentTrack) { track in
-                tooltip = track.map { "\($0.name) — \($0.artistNames)" } ?? "Kumone"
-            }
-    }
-}
 
 private struct MenuBarPlaybackTime: View {
     @ObservedObject var clock: PlaybackClock

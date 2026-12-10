@@ -705,3 +705,29 @@
 "取消点赞" = "Unlike";
 "无法识别这首歌曲" = "Unable to identify this song";
 "无法识别这条评论" = "Unable to identify this comment";
+
+/* Native macOS main menu and shell */
+"关于 Kumone" = "About Kumone";
+"服务" = "Services";
+"隐藏 Kumone" = "Hide Kumone";
+"隐藏其他" = "Hide Others";
+"全部显示" = "Show All";
+"文件" = "File";
+"编辑" = "Edit";
+"撤销" = "Undo";
+"重做" = "Redo";
+"剪切" = "Cut";
+"拷贝" = "Copy";
+"粘贴" = "Paste";
+"粘贴并匹配样式" = "Paste and Match Style";
+"删除" = "Delete";
+"显示" = "View";
+"进入全屏幕" = "Enter Full Screen";
+"退出全屏幕" = "Exit Full Screen";
+"窗口" = "Window";
+"最小化" = "Minimize";
+"缩放" = "Zoom";
+"前置全部窗口" = "Bring All to Front";
+"帮助" = "Help";
+"边栏" = "Sidebar";
+"播放进度" = "Playback Position";

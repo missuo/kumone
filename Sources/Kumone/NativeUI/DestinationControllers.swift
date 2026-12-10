@@ -1,36 +1,36 @@
 import Foundation
 
 /// Maps a navigation destination to the page controller that shows it.
-/// While a page is still SwiftUI it is hosted through `SwiftUIBridge`;
+/// While a page is still SwiftUI it is hosted through `SwiftUIBridge.page`;
 /// porting a page means replacing its case with the native controller.
 @MainActor
 enum DestinationControllers {
     static func make(_ destination: Destination) -> PlatformViewController {
         switch destination {
         case .downloaded:
-            return SwiftUIBridge.controller(DownloadedMusicView())
+            return SwiftUIBridge.page(DownloadedMusicView())
         case .downloadTasks:
-            return SwiftUIBridge.controller(DownloadTasksView())
+            return SwiftUIBridge.page(DownloadTasksView())
         case .playlist(let id):
-            return SwiftUIBridge.controller(PlaylistDetailView(playlistID: id))
+            return SwiftUIBridge.page(PlaylistDetailView(playlistID: id))
         case .radarPlaylist(let id):
-            return SwiftUIBridge.controller(PlaylistDetailView(playlistID: id, recommendationContext: .radar))
+            return SwiftUIBridge.page(PlaylistDetailView(playlistID: id, recommendationContext: .radar))
         case .album(let id):
-            return SwiftUIBridge.controller(AlbumDetailView(albumID: id))
+            return SwiftUIBridge.page(AlbumDetailView(albumID: id))
         case .artist(let id):
-            return SwiftUIBridge.controller(ArtistDetailView(artistID: id))
+            return SwiftUIBridge.page(ArtistDetailView(artistID: id))
         case .daily:
-            return SwiftUIBridge.controller(DailySongsView())
+            return SwiftUIBridge.page(DailySongsView())
         case .toplists:
-            return SwiftUIBridge.controller(ToplistsView())
+            return SwiftUIBridge.page(ToplistsView())
         case .recents:
-            return SwiftUIBridge.controller(RecentsView())
+            return SwiftUIBridge.page(RecentsView())
         case .collections:
-            return SwiftUIBridge.controller(CollectionsView())
+            return SwiftUIBridge.page(CollectionsView())
         case .cloud:
-            return SwiftUIBridge.controller(CloudView())
+            return SwiftUIBridge.page(CloudView())
         case .search(let query):
-            return SwiftUIBridge.controller(SearchView(query: query))
+            return SwiftUIBridge.page(SearchView(query: query))
         }
     }
 }

@@ -34,6 +34,31 @@ The rewrite is incremental so the app builds and runs at every step:
 - Shared native building blocks go in `Sources/Kumone/NativeUI/`
   (`NativeUI/Mac/…`, `NativeUI/iOS/…` for platform-only ones).
 
+## macOS shell (native)
+
+- Entry: `KumoneApp.main()` → `AppDelegate` (`KumoneApp.swift`); menus in
+  `MainMenu+Mac.swift`; menu bar player / Settings window in
+  `MenuBarPlayerController+Mac.swift`.
+- Window: `MainWindowController` (toolbar: sidebar toggle + search) →
+  `MainRootViewController` (first-launch gate) → `MainShellViewController`
+  (sidebar panel, page column, now-playing overlay, toasts, alerts).
+- Pages live in `PageStackController`; the root comes from the sidebar
+  selection, pushes from `AppRouter.shared.open(_:)` via
+  `DestinationControllers.make`. Bridged pages go through
+  `SwiftUIBridge.page(_:)`, which forwards `NavigationLink(value:)` pushes to
+  the router and bridges `navigationTitle` to the window title for the band.
+  A native page sets `title` instead.
+- Scrollable pages start below the 52pt title band (the stack's frame does
+  that) and still need the player-chrome clearance at the bottom.
+- Reusable AppKit pieces: `NativeUI/Mac/` (`ArtworkImageView`,
+  `GlassBackgroundView`, `PressableControl` / `IconButton`, `BadgeLabel`,
+  `CapsuleSearchField`, `MacViewSupport`), plus `ScrubberView` in
+  `PlayerBarView+Mac.swift` and `AvatarView` in `SidebarViewController+Mac.swift`.
+- DEBUG builds launched with `KUMONE_DEBUG_HOOKS=1` accept distributed
+  notifications (`app.kumone.debug`, see `MacShellDebugHooks`) to drive the
+  shell and snapshot windows without clicks; `KUMONE_DEBUG_MATERIALS=1`
+  swaps Liquid Glass for materials so offscreen snapshots show content.
+
 ## State and updates
 
 - Services stay as they are (`PlayerService.shared`, `AccountStore.shared`,

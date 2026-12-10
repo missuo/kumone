@@ -1,0 +1,439 @@
+#if os(macOS)
+import AppKit
+import Combine
+
+/// The page column's navigation stack: a root page chosen by the sidebar
+/// and the `Destination`s pushed over it (`DestinationControllers`). Only the
+/// top page is in the view hierarchy; covered pages keep their state.
+///
+/// Push slides the new page in from the trailing edge over a fading one, pop
+/// reverses it (Core Animation transforms, so the hosted pages are not laid
+/// out per frame). Back: ⌘[ (View menu), the band's chevron, the mouse's back
+/// button, and a two-finger swipe to the right that tracks the fingers.
+///
+/// Titles: the top page names the window (SwiftUI pages bridge their
+/// `navigationTitle`; native ones set `title`), and `PageTitleBand` draws it.
+@MainActor
+final class PageStackController: NSViewController {
+    private struct Entry {
+        let destination: Destination?
+        let controller: NSViewController
+    }
+
+    var onTopChange: (() -> Void)?
+    private var entries: [Entry] = []
+    private var eventMonitor: Any?
+    private var titleObservation: NSKeyValueObservation?
+    private var isSwiping = false
+
+    var canGoBack: Bool { entries.count > 1 }
+    var topController: NSViewController? { entries.last?.controller }
+
+    override func loadView() {
+        let view = FlippedView()
+        view.wantsLayer = true
+        view.layer?.masksToBounds = true
+        self.view = view
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        installEventMonitor()
+        updateTitleBridging()
+    }
+
+    override func viewDidDisappear() {
+        super.viewDidDisappear()
+        if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
+        eventMonitor = nil
+    }
+
+    // MARK: Stack operations
+
+    func setRoot(_ controller: NSViewController) {
+        for entry in entries {
+            entry.controller.view.removeFromSuperview()
+            entry.controller.removeFromParent()
+        }
+        entries = [Entry(destination: nil, controller: controller)]
+        show(controller)
+        updateTitleBridging()
+        onTopChange?()
+    }
+
+    func push(_ destination: Destination) {
+        guard entries.last?.destination != destination else { return }
+        let controller = DestinationControllers.make(destination)
+        let previous = entries.last?.controller
+        entries.append(Entry(destination: destination, controller: controller))
+        show(controller)
+        updateTitleBridging()
+        onTopChange?()
+        guard let previous else { return }
+        animateTransition(incoming: controller.view, outgoing: previous.view, forward: true) {
+            previous.view.removeFromSuperview()
+        }
+    }
+
+    func pop(animated: Bool = true) {
+        guard entries.count > 1 else { return }
+        let leaving = entries.removeLast().controller
+        let revealed = entries[entries.count - 1].controller
+        show(revealed, below: leaving.view)
+        updateTitleBridging()
+        onTopChange?()
+        let finish = {
+            leaving.view.removeFromSuperview()
+            leaving.removeFromParent()
+        }
+        if animated {
+            animateTransition(incoming: revealed.view, outgoing: leaving.view, forward: false, completion: finish)
+        } else {
+            finish()
+        }
+    }
+
+    private func show(_ controller: NSViewController, below sibling: NSView? = nil) {
+        if controller.parent !== self { addChild(controller) }
+        let pageView = controller.view
+        pageView.frame = view.bounds
+        pageView.autoresizingMask = [.width, .height]
+        pageView.wantsLayer = true
+        if pageView.superview !== view {
+            if let sibling, sibling.superview === view {
+                view.addSubview(pageView, positioned: .below, relativeTo: sibling)
+            } else {
+                view.addSubview(pageView)
+            }
+        }
+        pageView.layer?.transform = CATransform3DIdentity
+        pageView.layer?.opacity = 1
+    }
+
+    private func animateTransition(incoming: NSView, outgoing: NSView, forward: Bool,
+                                   completion: @escaping () -> Void) {
+        guard !MacMotion.reduceMotion, let inLayer = incoming.layer, let outLayer = outgoing.layer else {
+            completion()
+            return
+        }
+        let width = view.bounds.width
+        let duration = 0.3
+        let timing = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.3, 1)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock(completion)
+        // Forward: the new page enters from the trailing edge over the old,
+        // which drifts back and fades. Back: the mirror image.
+        let movingLayer = forward ? inLayer : outLayer
+        let slide = CABasicAnimation(keyPath: "transform.translation.x")
+        slide.fromValue = forward ? width * 0.35 : 0
+        slide.toValue = forward ? 0 : width * 0.35
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = forward ? 0 : 1
+        fade.toValue = forward ? 1 : 0
+        let group = CAAnimationGroup()
+        group.animations = [slide, fade]
+        group.duration = duration
+        group.timingFunction = timing
+        group.fillMode = .both
+        group.isRemovedOnCompletion = true
+        movingLayer.add(group, forKey: "pageTransition")
+
+        let settledLayer = forward ? outLayer : inLayer
+        let drift = CABasicAnimation(keyPath: "transform.translation.x")
+        drift.fromValue = forward ? 0 : -width * 0.08
+        drift.toValue = forward ? -width * 0.08 : 0
+        let dim = CABasicAnimation(keyPath: "opacity")
+        dim.fromValue = forward ? 1 : 0
+        dim.toValue = forward ? 0 : 1
+        let settle = CAAnimationGroup()
+        settle.animations = [drift, dim]
+        settle.duration = duration
+        settle.timingFunction = timing
+        settle.fillMode = .both
+        settle.isRemovedOnCompletion = true
+        settledLayer.add(settle, forKey: "pageTransition")
+        CATransaction.commit()
+    }
+
+    // MARK: Titles
+
+    private func updateTitleBridging() {
+        titleObservation = nil
+        for (index, entry) in entries.enumerated() {
+            (entry.controller as? WindowTitleBridging)?.bridgesWindowTitle = index == entries.count - 1
+        }
+        guard let top = topController, !(top is WindowTitleBridging) else { return }
+        titleObservation = top.observe(\.title, options: [.initial, .new]) { [weak self] controller, _ in
+            MainActor.assumeIsolated {
+                self?.view.window?.title = controller.title ?? ""
+            }
+        }
+    }
+
+    // MARK: Back gestures
+
+    private func installEventMonitor() {
+        guard eventMonitor == nil else { return }
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseUp, .scrollWheel, .swipe]) { [weak self] event in
+            nonisolated(unsafe) let event = event
+            let consumed = MainActor.assumeIsolated { self.map { $0.handle(event) == nil } ?? false }
+            return consumed ? nil : event
+        }
+    }
+
+    private func isInsidePages(_ event: NSEvent) -> Bool {
+        guard let window = view.window, event.window === window, window.attachedSheet == nil,
+              !PlayerService.shared.showNowPlaying else { return false }
+        let point = view.convert(event.locationInWindow, from: nil)
+        return view.bounds.contains(point)
+    }
+
+    private func handle(_ event: NSEvent) -> NSEvent? {
+        switch event.type {
+        case .otherMouseUp:
+            // The mouse's back button.
+            guard event.buttonNumber == 3, canGoBack, isInsidePages(event) else { return event }
+            pop()
+            return nil
+        case .swipe:
+            // Three-finger (legacy) swipes.
+            guard event.deltaX > 0, canGoBack, isInsidePages(event) else { return event }
+            pop()
+            return nil
+        case .scrollWheel:
+            return trackSwipe(event) ? nil : event
+        default:
+            return event
+        }
+    }
+
+    /// Two-finger swipe right pops, following the fingers. Horizontal
+    /// scrollers that can still scroll back keep the gesture.
+    private func trackSwipe(_ event: NSEvent) -> Bool {
+        guard event.phase == .began, !isSwiping, canGoBack,
+              NSEvent.isSwipeTrackingFromScrollEventsEnabled,
+              abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY),
+              event.scrollingDeltaX > 0, isInsidePages(event) else { return false }
+        if let superview = view.superview,
+           let hit = view.hitTest(superview.convert(event.locationInWindow, from: nil)),
+           let scroller = hit.enclosingScrollView, scroller.documentVisibleRect.minX > 0.5 {
+            return false
+        }
+        guard let top = topController, entries.count > 1 else { return false }
+        let below = entries[entries.count - 2].controller
+        let width = view.bounds.width
+        isSwiping = true
+        var revealed = false
+        event.trackSwipeEvent(options: [.lockDirection, .clampGestureAmount],
+                              dampenAmountThresholdMin: 0, max: 1) { [weak self] amount, phase, isComplete, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if !revealed {
+                    revealed = true
+                    self.show(below, below: top.view)
+                }
+                let progress = max(0, min(1, amount))
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                top.view.layer?.transform = CATransform3DMakeTranslation(progress * width, 0, 0)
+                below.view.layer?.transform = CATransform3DMakeTranslation(-(1 - progress) * width * 0.08, 0, 0)
+                below.view.layer?.opacity = Float(0.4 + 0.6 * progress)
+                CATransaction.commit()
+                guard isComplete else { return }
+                self.isSwiping = false
+                if phase == .ended, self.topController === top {
+                    self.pop(animated: false)
+                } else {
+                    top.view.layer?.transform = CATransform3DIdentity
+                    below.view.removeFromSuperview()
+                }
+                below.view.layer?.transform = CATransform3DIdentity
+                below.view.layer?.opacity = 1
+            }
+        }
+        return true
+    }
+}
+
+/// The toolbar band over the page column: the back chevron (when the stack
+/// can go back) and the page title, at the page's leading edge or after the
+/// sidebar toggle when the page runs under it. The page scrolls only up to
+/// the band; the band shows the window background (and ambient tint) above.
+@MainActor
+final class PageTitleBand: FlippedView {
+    var onBack: (() -> Void)?
+    var canGoBack = false { didSet { if canGoBack != oldValue { backButton.isHidden = !canGoBack; needsLayout = true } } }
+    var leadingInset: CGFloat = SidebarMetrics.titleInset { didSet { if leadingInset != oldValue { needsLayout = true } } }
+
+    private let backButton = BandBackButton()
+    private let titleLabel = NSTextField.label(font: .systemFont(ofSize: 15, weight: .bold))
+    private var titleObservation: NSKeyValueObservation?
+    private var keyObservers = CancellableBag()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        backButton.isHidden = true
+        backButton.onPress = { [weak self] in self?.onBack?() }
+        addSubview(backButton)
+        titleLabel.translatesAutoresizingMaskIntoConstraints = true
+        titleLabel.setAccessibilityElement(false)
+        addSubview(titleLabel)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Clicks in the band fall through to the toolbar on Sequoia; only the
+    /// back button takes them.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self || hit === titleLabel ? nil : hit
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        windowDidChange()
+    }
+
+    func windowDidChange() {
+        guard let window else { return }
+        if titleObservation == nil {
+            titleObservation = window.observe(\.title, options: [.initial, .new]) { [weak self] window, _ in
+                let title = window.title
+                MainActor.assumeIsolated { self?.setTitle(title) }
+            }
+        }
+        titleLabel.textColor = window.isKeyWindow || window.isMainWindow ? .labelColor : .tertiaryLabelColor
+    }
+
+    private func setTitle(_ title: String) {
+        // The window's own title is "Kumone" until a page names it.
+        let text = title == "Kumone" ? "" : title
+        guard titleLabel.stringValue != text else { return }
+        titleLabel.stringValue = text
+        titleLabel.invalidateIntrinsicContentSize()
+        layoutTitle()
+    }
+
+    override func layout() {
+        super.layout()
+        layoutTitle()
+    }
+
+    private func layoutTitle() {
+        var x = leadingInset
+        if canGoBack {
+            backButton.frame = NSRect(x: x, y: (bounds.height - 28) / 2, width: 24, height: 28)
+            x += 24 + 12
+        }
+        let font = titleLabel.font ?? .systemFont(ofSize: 15, weight: .bold)
+        let textWidth = ceil((titleLabel.stringValue as NSString).size(withAttributes: [.font: font]).width) + 4
+        let height = ceil(font.ascender - font.descender + font.leading) + 1
+        // Clear of the search field at the trailing end.
+        let maxWidth = max(0, bounds.width - x - 240)
+        titleLabel.frame = NSRect(x: x - 2, y: ((bounds.height - height) / 2).rounded(),
+                                  width: min(textWidth, maxWidth), height: height)
+    }
+}
+
+/// The band's back chevron. macOS 26's window toolbar claims every click in
+/// its band, so a button the page draws there sees the pointer hover but
+/// never a click (Sequoia lets the click through). This one catches the
+/// clicks over its own frame before the toolbar does — only when nothing
+/// else (a sheet, the now-playing page) lies over it; hover, VoiceOver and
+/// ⌘[ stay ordinary.
+private final class BandBackButton: PressableControl {
+    private let icon = NSImageView()
+    private var monitor: Any?
+    private var isTracking = false
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        pressScale = 1
+        pressedOpacity = 0.8
+        icon.image = NSImage.symbol("chevron.backward", pointSize: 14, weight: .regular)
+        icon.contentTintColor = .labelColor
+        icon.imageScaling = .scaleNone
+        addSubview(icon)
+        layer?.cornerRadius = Theme.Radius.standard
+        layer?.cornerCurve = .continuous
+        toolTip = String(localized: "返回")
+        setAccessibilityLabel(String(localized: "返回"))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        icon.frame = bounds
+    }
+
+    override func hoverDidChange() { updateFill(animated: true) }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateFill(animated: false)
+    }
+
+    private func updateFill(animated: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        CATransaction.setAnimationDuration(MacMotion.quick.duration)
+        layer?.backgroundColor = resolvedCGColor(isHovering || isTracking ? .primary(0.06) : .clear)
+        CATransaction.commit()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stopMonitoring()
+        guard window != nil else { return }
+        if #available(macOS 26.0, *) {
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+                nonisolated(unsafe) let event = event
+                let consumed = MainActor.assumeIsolated { self.map { $0.handle(event) == nil } ?? false }
+            return consumed ? nil : event
+            }
+        }
+    }
+
+    private func stopMonitoring() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        isTracking = false
+    }
+
+    private func isInside(_ event: NSEvent) -> Bool {
+        guard let window, event.window === window, !isHiddenOrHasHiddenAncestor,
+              let content = window.contentView, let frameView = content.superview else { return false }
+        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return false }
+        // Only when this button is what the content would hit there.
+        let hit = content.hitTest(frameView.convert(event.locationInWindow, from: nil))
+        return hit === self || hit?.isDescendant(of: self) == true
+    }
+
+    private func handle(_ event: NSEvent) -> NSEvent? {
+        switch event.type {
+        case .leftMouseDown:
+            // A sheet over the window owns its clicks.
+            guard window?.attachedSheet == nil, isEnabled, isInside(event) else { return event }
+            isTracking = true
+            layer?.opacity = 0.8
+            return nil
+        case .leftMouseDragged:
+            guard isTracking else { return event }
+            layer?.opacity = bounds.contains(convert(event.locationInWindow, from: nil)) ? 0.8 : 1
+            return nil
+        case .leftMouseUp:
+            guard isTracking else { return event }
+            isTracking = false
+            layer?.opacity = 1
+            // Released outside, like any button: nothing happens.
+            if bounds.contains(convert(event.locationInWindow, from: nil)) { performPress() }
+            return nil
+        default:
+            return event
+        }
+    }
+}
+#endif
