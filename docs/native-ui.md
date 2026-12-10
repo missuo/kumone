@@ -181,6 +181,35 @@ for any page showing playlists, albums or artists (e.g. search results):
 - Song lists on these pages (artist 热门单曲, 全部歌曲) are the shared
   `TrackListController`, with the page chrome as its header / footer.
 
+## Song lists (both platforms)
+
+Every page that lists songs uses `TrackListController` (`NativeUI/Mac/TrackList+Mac.swift`,
+`NativeUI/iOS/TrackList+iOS.swift`, same API; the doc comment at the top of
+each file is the reference). It is a diffable `NSTableView` / `UICollectionView`
+whose first row is the page's header view and last row its footer
+(`setHeader(_:insets:)`, `setFooter(_:insets:)`, `headerDidChange()`), with
+the player-chrome clearance after the footer. Give it the songs
+(`setTracks(_:queue:)`), `source`/`context` for playback, `privileges`
+(greyed rows) and the optional `removableFromPlaylistID` / `onRemoved`,
+`onRecommendationReplaced`, `trailingTexts`, `isSelecting` (multi-select
+mode). Rows, hover/selection, the song context menu (`TrackMenuBuilder`,
+data in `NativeUI/TrackListSupport.swift`), download buttons
+(`TrackDownloadControl`, `CollectionDownloadControl`, logic in
+`NativeUI/DownloadControlModels.swift`), 收藏到歌单 (`AddToPlaylistController`)
+and share links (`ShareLinks`, `presentShare`) come with it. Page logic
+(loading, play-all, subscribe) for the playlist, album, daily, recents and
+downloads pages lives in `Features/Detail/DetailPageModels.swift`.
+macOS page pieces: `NativeUI/Mac/PageComponents+Mac.swift` (state views,
+skeletons, capsule buttons, `ListSearchField`) and `DetailHeader+Mac.swift`.
+
+DEBUG hooks for lists (macOS): `push:page:<daily|recents|cloud|downloaded|tasks>`,
+`push:radar:<id>`, `scroll:<y>`, `tracklist:<select|menu:<row>|play:<row>|hover:<row>|rows:<row>|add:<row>>`.
+`KUMONE_DEBUG_CHANNEL=<name>` makes an instance listen on `app.kumone.debug.<name>`
+so parallel dev instances don't receive each other's commands.
+iOS (DEBUG): launch with `KUMONE_DEBUG_OPEN=playlist:<id>` (or `album:`, `radar:`,
+`daily`, `recents`, `cloud`, `downloaded`, `tasks`) to open that page, plus
+`KUMONE_DEBUG_SEARCH=<text>` to reveal its in-list search (`IOSDebugLaunch`).
+
 ## State and updates
 
 - Services stay as they are (`PlayerService.shared`, `AccountStore.shared`,

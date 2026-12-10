@@ -124,7 +124,7 @@ enum MacShellDebugHooks {
 
     static func install() {
         guard ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS"] == "1", observer == nil else { return }
-        let channel = ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS_CHANNEL"].map { ".\($0)" } ?? ""
+        let channel = (ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS_CHANNEL"] ?? ProcessInfo.processInfo.environment["KUMONE_DEBUG_CHANNEL"]).map { ".\($0)" } ?? ""
         observer = DistributedNotificationCenter.default().addObserver(
             forName: .init("app.kumone.debug" + channel), object: nil, queue: .main) { note in
             guard var command = note.object as? String else { return }
@@ -174,6 +174,11 @@ enum MacShellDebugHooks {
             case "artistsongs": Int(value).map { AppRouter.shared.open(.artistSongs(id: $0, name: "")) }
             case "toplists": AppRouter.shared.open(.toplists)
             case "collections": AppRouter.shared.open(.collections)
+            case "radar": Int(value).map { AppRouter.shared.open(.radarPlaylist($0)) }
+            case "page":
+                let pages: [String: Destination] = ["daily": .daily, "recents": .recents, "cloud": .cloud,
+                                                    "downloaded": .downloaded, "tasks": .downloadTasks]
+                pages[value].map { AppRouter.shared.open($0) }
             default: break
             }
         case "snapshot-front":
@@ -238,6 +243,18 @@ enum MacShellDebugHooks {
         case "np":
             NowPlayingDebugHooks.run(command.split(separator: ":").dropFirst().map(String.init))
         case "gate": AppDelegate.shared?.mainWindowController?.debugRoot.debugAnswerGate()
+        case "scroll":
+            // scroll:<y> — scrolls the first scroll view of the top page.
+            guard let y = Double(parts.last ?? ""), let content = AppDelegate.shared?.mainWindow?.contentView,
+                  let page = firstSubview(of: PageStackView.self, in: content)?.subviews.last,
+                  let scroll = firstSubview(of: NSScrollView.self, in: page) else { return }
+            let maxY = max(0, (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height)
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: min(y, maxY)))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        case "tracklist":
+            // tracklist:select | tracklist:menu:<row> | tracklist:play:<row> | tracklist:hover:<row>
+            guard let page = shell?.debugTopPage, let list = trackList(in: page) else { return }
+            list.debugRun(Array(parts.dropFirst()))
         case "back": shell?.goBack()
         case "scroll":
             // scroll:<y> — scrolls the top page's main scroll view.
@@ -343,6 +360,14 @@ enum MacShellDebugHooks {
         while let current = sheet {
             if let controller = current.contentViewController as? SongCommentsViewController { return controller }
             sheet = current.attachedSheet
+        }
+        return nil
+    }
+
+    private static func trackList(in controller: NSViewController) -> TrackListController? {
+        if let list = controller as? TrackListController { return list }
+        for child in controller.children {
+            if let list = trackList(in: child) { return list }
         }
         return nil
     }

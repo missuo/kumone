@@ -89,6 +89,7 @@ public final class KumoneRootViewController: UIViewController {
         #if DEBUG
         NowPlayingDebugHooks.runIfRequested()
         if phoneShell != nil || padShell != nil { SettingsDebugHooks.run(from: self) }
+        IOSDebugLaunch.openIfRequested()
         #endif
     }
 

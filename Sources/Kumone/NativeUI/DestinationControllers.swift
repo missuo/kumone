@@ -8,29 +8,29 @@ enum DestinationControllers {
     static func make(_ destination: Destination) -> PlatformViewController {
         switch destination {
         case .downloaded:
-            return SwiftUIBridge.page(DownloadedMusicView())
+            return DownloadedMusicViewController()
         case .downloadTasks:
-            return SwiftUIBridge.page(DownloadTasksView())
+            return DownloadTasksViewController()
         case .playlist(let id):
-            return SwiftUIBridge.page(PlaylistDetailView(playlistID: id))
+            return PlaylistDetailViewController(playlistID: id)
         case .radarPlaylist(let id):
-            return SwiftUIBridge.page(PlaylistDetailView(playlistID: id, recommendationContext: .radar))
+            return PlaylistDetailViewController(playlistID: id, recommendationContext: .radar)
         case .album(let id):
-            return SwiftUIBridge.page(AlbumDetailView(albumID: id))
+            return AlbumDetailViewController(albumID: id)
         case .artist(let id):
             return ArtistDetailViewController(artistID: id)
         case .artistSongs(let id, let name):
             return ArtistSongsViewController(artistID: id, name: name)
         case .daily:
-            return SwiftUIBridge.page(DailySongsView())
+            return DailySongsViewController()
         case .toplists:
             return ToplistsViewController()
         case .recents:
-            return SwiftUIBridge.page(RecentsView())
+            return RecentsViewController()
         case .collections:
             return CollectionsViewController()
         case .cloud:
-            return SwiftUIBridge.page(CloudView())
+            return CloudViewController()
         case .search(let query):
             return SearchViewController(query: query)
         }
