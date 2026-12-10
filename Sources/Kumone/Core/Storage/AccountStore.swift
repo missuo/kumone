@@ -141,16 +141,29 @@ final class AccountStore: ObservableObject {
             ToastCenter.shared.show(String(localized: "登录后即可收藏歌曲"))
             return
         }
-        let like = !likedTrackIDs.contains(trackID)
+        do {
+            try await setLiked(!likedTrackIDs.contains(trackID), trackID: trackID)
+        } catch {
+            ToastCenter.shared.show(error.localizedDescription)
+        }
+    }
+
+    /// Likes or unlikes a track, reporting a failure to the caller instead of
+    /// toasting it (Siri speaks it). The change shows at once and is rolled
+    /// back if the server refuses it.
+    func setLiked(_ like: Bool, trackID: Int) async throws {
+        guard isLoggedIn else { throw MusicAPIError.needLogin }
         let scope = offlineScope
         // Optimistic update
         if like { likedTrackIDs.insert(trackID) } else { likedTrackIDs.remove(trackID) }
         do {
             try await MusicAPI.likeTrack(id: trackID, like: like)
         } catch {
+            // Signed out or switched accounts meanwhile: that account's set is
+            // gone, and so is the reason to report it.
             guard scope == offlineScope else { return }
             if like { likedTrackIDs.remove(trackID) } else { likedTrackIDs.insert(trackID) }
-            ToastCenter.shared.show(error.localizedDescription)
+            throw error
         }
         guard scope == offlineScope else { return }
         saveSnapshot()

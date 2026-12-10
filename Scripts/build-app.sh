@@ -56,6 +56,38 @@ if [ -n "$SDK_VERSION" ]; then
   EXTRA_FLAGS+=(-Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$SDK_VERSION")
 fi
 
+# Siri / Shortcuts (App Intents). The system finds an app's intents through
+# Contents/Resources/Metadata.appintents, which Xcode writes with
+# `appintentsmetadataprocessor` and SwiftPM never does. The processor reads
+# the compiler's constant-value dumps (*.swiftconstvalues) of the types that
+# conform to these protocols, so ask for them explicitly — Swift Build (the
+# default since Xcode 27) already emits them, the native build system only on
+# request, and the flags are harmless to the former. The list is the one
+# Xcode 27.2 passes; the path must not change between runs or every build
+# starts from scratch.
+APP_INTENTS_PROTOCOLS="$ROOT/.build/appintents-const-protocols.json"
+mkdir -p "$ROOT/.build"
+APP_INTENTS_PROTOCOL_LIST='["AnyResolverProviding","AppEntity","AppEnum","AppExtension","AppIntent","AppIntentsPackage","AppShortcutProviding","AppShortcutsProvider","AppUnionValue","AppUnionValueCasesProviding","DynamicMigration_v1","DynamicOptionsProvider","EntityQuery","ExtensionPointDefining","IntentValueQuery","Resolver","StaticMigration_v1","TransientEntity","_AssistantIntentsProvider","_GenerativeFunctionExtractable","_IntentValueRepresentable"]'
+if [ "$(cat "$APP_INTENTS_PROTOCOLS" 2>/dev/null)" != "$APP_INTENTS_PROTOCOL_LIST" ]; then
+  printf '%s' "$APP_INTENTS_PROTOCOL_LIST" > "$APP_INTENTS_PROTOCOLS"
+fi
+# Older toolchains (Xcode 26) only take the protocol list as a frontend flag;
+# probe the driver once and fall back to -Xfrontend there.
+APP_INTENTS_PROBE_DIR="$(mktemp -d)"
+printf 'let x = 1\n' > "$APP_INTENTS_PROBE_DIR/probe.swift"
+if xcrun swiftc -typecheck -emit-const-values -const-gather-protocols-list "$APP_INTENTS_PROTOCOLS" \
+     "$APP_INTENTS_PROBE_DIR/probe.swift" >/dev/null 2>&1; then
+  EXTRA_FLAGS+=(-Xswiftc -emit-const-values -Xswiftc -const-gather-protocols-list -Xswiftc "$APP_INTENTS_PROTOCOLS")
+elif xcrun swiftc -typecheck -emit-const-values -Xfrontend -const-gather-protocols-list \
+     -Xfrontend "$APP_INTENTS_PROTOCOLS" "$APP_INTENTS_PROBE_DIR/probe.swift" >/dev/null 2>&1; then
+  EXTRA_FLAGS+=(-Xswiftc -emit-const-values -Xswiftc -Xfrontend -Xswiftc -const-gather-protocols-list
+                -Xswiftc -Xfrontend -Xswiftc "$APP_INTENTS_PROTOCOLS")
+else
+  echo "warning: this Swift compiler cannot emit const values for App Intents;" >&2
+  echo "         Siri / Shortcuts metadata may be incomplete." >&2
+fi
+rm -rf "$APP_INTENTS_PROBE_DIR"
+
 # ${arr[@]+...} keeps macOS's bash 3.2 happy under set -u with empty arrays
 build_slice() { # [triple] — prints nothing; sets SLICE_BIN_PATH
   local triple_flags=()
@@ -270,6 +302,129 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+
+# App Intents metadata, the way Xcode builds it for an app that links a
+# static library with intents in it: one pass over KumoneCore (the intents,
+# the playlist entity) and one over the executable's own module (the
+# AppShortcutsProvider, which must live in the app's module), merging the
+# first. Then the same phrase validation and Siri phrase training Xcode runs.
+# Without this the app still works; Siri and Shortcuts just don't know it.
+generate_app_intents_metadata() {
+  local processor
+  if ! processor="$(xcrun --find appintentsmetadataprocessor 2>/dev/null)"; then
+    echo "warning: appintentsmetadataprocessor not found (Command Line Tools only?);" >&2
+    echo "         building without Siri / Shortcuts support." >&2
+    return 0
+  fi
+  local arch="${ARCHES%% *}"
+  [ -n "$arch" ] || arch="$(uname -m)"
+  local binary="${SLICE_BINARIES[0]}"
+  local work="$BUILD_DIR/appintents"
+  rm -rf "$work"
+  mkdir -p "$work"
+
+  # Where each module's *.swiftconstvalues land: Swift Build keeps them in
+  # per-target, per-architecture intermediates; the native build system next
+  # to the module's objects.
+  local configuration intermediates
+  configuration="$(basename "$BIN_PATH")"
+  intermediates="$(dirname "$(dirname "$BIN_PATH")")/Intermediates.noindex"
+  # Only the dumps of files that still exist are read: a stale one left by a
+  # moved or deleted source would describe a type the binary no longer has.
+  const_values_for() { # module, Swift Build target dir name -> list file
+    local list="$work/$1.constvalues" dir source name
+    : > "$list"
+    for dir in "$intermediates/Kumone.build/$configuration/$2/Objects-normal/$arch" "$BIN_PATH/$1.build"; do
+      while IFS= read -r source; do
+        name="$(basename "$source" .swift)"
+        for dump in "$dir/$name.swiftconstvalues" "$dir/$name.swift.swiftconstvalues"; do
+          [ -f "$dump" ] && echo "$dump" >> "$list"
+        done
+      done < "$work/$1.sources"
+      if [ -s "$list" ]; then
+        echo "$list"
+        return 0
+      fi
+    done
+    echo "note: no .swiftconstvalues for $1 under $intermediates or $BIN_PATH;" >&2
+    echo "       cannot write the App Intents metadata." >&2
+    return 1
+  }
+  find "$ROOT/Sources/Kumone" -name '*.swift' -not -path '*/Resources/*' > "$work/KumoneCore.sources"
+  find "$ROOT/Sources/KumoneLauncher" -name '*.swift' > "$work/KumoneLauncher.sources"
+  local core_consts app_consts
+  # A toolchain that can't emit const values (Xcode 26's driver in CI) still
+  # builds a working app; it just ships without Siri / Shortcuts metadata.
+  # Set KUMONE_REQUIRE_APP_INTENTS=1 to make that an error (releases).
+  if ! core_consts="$(const_values_for KumoneCore KumoneCore-t.build)" \
+     || ! app_consts="$(const_values_for KumoneLauncher "$APP_NAME-p.build")"; then
+    if [ "${KUMONE_REQUIRE_APP_INTENTS:-0}" = "1" ]; then exit 1; fi
+    echo "warning: building without Siri / Shortcuts metadata." >&2
+    return 0
+  fi
+
+  local common=(
+    --toolchain-dir "$(dirname "$(dirname "$(dirname "$processor")")")"
+    --sdk-root "$(xcrun --sdk macosx --show-sdk-path)"
+    --xcode-version "$(xcodebuild -version 2>/dev/null | awk '/Build version/ { print $3 }')"
+    --platform-family macOS --deployment-target 15.0
+    --target-triple "$arch-apple-macos15.0"
+    --binary-file "$binary"
+    --force --compile-time-extraction --deployment-aware-processing
+  )
+  "$processor" "${common[@]}" --module-name KumoneCore --bundle-identifier "$BUNDLE_ID" \
+    --output "$work/KumoneCore.appintents" \
+    --source-file-list "$work/KumoneCore.sources" --swift-const-vals-list "$core_consts" \
+    --no-app-shortcuts-localization >"$work/KumoneCore.log" 2>&1 \
+    || { cat "$work/KumoneCore.log" >&2; exit 1; }
+  local core_metadata="$work/KumoneCore.appintents/Metadata.appintents/extract.actionsdata"
+  if [ ! -f "$core_metadata" ]; then
+    cat "$work/KumoneCore.log" >&2
+    echo "error: no App Intents found in KumoneCore" >&2
+    exit 1
+  fi
+  echo "$core_metadata" > "$work/static-metadata.list"
+  : > "$work/metadata.list"
+  "$processor" "${common[@]}" --module-name KumoneLauncher --bundle-identifier "$BUNDLE_ID" \
+    --output "$APP_BUNDLE/Contents/Resources" \
+    --source-file-list "$work/KumoneLauncher.sources" --swift-const-vals-list "$app_consts" \
+    --metadata-file-list "$work/metadata.list" \
+    --static-metadata-file-list "$work/static-metadata.list" >"$work/app.log" 2>&1 \
+    || { cat "$work/app.log" >&2; exit 1; }
+  local metadata="$APP_BUNDLE/Contents/Resources/Metadata.appintents"
+  if [ ! -f "$metadata/extract.actionsdata" ] \
+    || ! grep -q '"autoShortcutProviderMangledName"' "$metadata/extract.actionsdata"; then
+    cat "$work/app.log" >&2
+    echo "error: $metadata is missing or has no App Shortcuts" >&2
+    exit 1
+  fi
+
+  local strings training_sources=(--source-file "$APP_BUNDLE/Contents/Info.plist")
+  for strings in "$ROOT"/Sources/Kumone/Resources/*.lproj/AppShortcuts.strings; do
+    [ -f "$strings" ] || continue
+    xcrun appshortcutstringsprocessor --source-file "$strings" --input-data-path "$metadata" \
+      --platform-family macOS --deployment-target 15.0 --metadata-file-list "$work/metadata.list" \
+      >"$work/strings.log" 2>&1 \
+      || { cat "$work/strings.log" >&2; exit 1; }
+    # It exits 0 on a key no phrase uses (a phrase edited in Swift but not
+    # here), which would silently drop that language's phrase.
+    if grep -Eq '"status" : "(warning|error)"' "$work/strings.log"; then
+      cat "$work/strings.log" >&2
+      echo "error: $strings does not match the App Shortcuts phrases" >&2
+      exit 1
+    fi
+    training_sources+=(--source-file "$strings")
+  done
+  # Flexible phrase matching (macOS 14+). Writes <lang>.lproj/nlu.appintents.
+  xcrun appintentsnltrainingprocessor --infoplist-path "$APP_BUNDLE/Contents/Info.plist" \
+    --temp-dir-path "$work/ssu" --bundle-id "$BUNDLE_ID" \
+    --product-path "$APP_BUNDLE/Contents/Resources" --extracted-metadata-path "$metadata" \
+    --metadata-file-list "$work/metadata.list" "${training_sources[@]}" --archive-ssu-assets \
+    >"$work/ssu.log" 2>&1 || { cat "$work/ssu.log" >&2; exit 1; }
+  rm -rf "$work"
+  echo "App Intents metadata: $metadata"
+}
+generate_app_intents_metadata
 
 if [ -n "${ARCHES:-}" ]; then
   echo "Binary architectures: $(lipo -archs "$APP_BUNDLE/Contents/MacOS/$APP_NAME")"

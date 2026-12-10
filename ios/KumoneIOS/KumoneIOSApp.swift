@@ -6,6 +6,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         adoptStaleWindowScenes()
+        // Siri / Shortcuts: keep the "播放歌单 <name>" phrases in step with the
+        // account's playlists. The provider is compiled into this target from
+        // Sources/KumoneLauncher/KumoneAppShortcuts.swift (see project.yml).
+        AppShortcutsRegistration.install(KumoneAppShortcuts.self)
         return true
     }
 

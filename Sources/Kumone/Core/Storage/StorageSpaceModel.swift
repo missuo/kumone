@@ -25,15 +25,18 @@ final class StorageSpaceModel: ObservableObject {
         self.accountScope = accountScope
     }
 
-    /// The song cache the player on this platform actually writes to. On
-    /// macOS that includes the temporary files playback keeps while the song
-    /// cache is off, so what the engine holds on disk is never hidden.
+    /// The song cache the player on this platform actually writes to. That
+    /// includes the temporary files the engine keeps while the song cache is
+    /// off, so what it holds on disk is never hidden. iOS has `AVPlayer`'s
+    /// cache too, beside the AutoMix engine's (#222).
     static var musicCacheDirectories: [URL] {
         #if os(macOS)
         [KumoneDirectories.caches(EngineAudioCache.cacheSubdirectory),
          KumoneDirectories.caches(EngineAudioCache.temporarySubdirectory)]
         #else
-        [AudioCache.shared.directory]
+        [AudioCache.shared.directory,
+         KumoneDirectories.caches(EngineAudioCache.cacheSubdirectory),
+         KumoneDirectories.caches(EngineAudioCache.temporarySubdirectory)]
         #endif
     }
 
@@ -71,6 +74,7 @@ final class StorageSpaceModel: ObservableObject {
                 await EngineAudioCache.shared.removeAll()
                 try? await AudioCache.shared.clear()
                 #else
+                await EngineAudioCache.shared.removeAll()
                 try await AudioCache.shared.clear()
                 #endif
                 await DownloadManager.shared.refreshCachedTracks()

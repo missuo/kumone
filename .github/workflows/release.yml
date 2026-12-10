@@ -74,7 +74,7 @@ jobs:
       - name: Build app (universal)
         run: |
           MARKETING_VERSION="$VERSION" BUILD_NUMBER="$BUILD_NUMBER" \
-            ARCHES="arm64 x86_64" FETCH_MLX_METALLIB=1 \
+            ARCHES="arm64 x86_64" FETCH_MLX_METALLIB=1 KUMONE_REQUIRE_APP_INTENTS=1 \
             Scripts/build-app.sh release
 
       - name: Preserve crash symbols

@@ -123,7 +123,8 @@ struct PodcastTests {
         let program = try #require(
             try APIFixture.decode(MusicAPI.RadioProgramsResponse.self, "program-byradio").programs.first)
         let track = try #require(program.track)
-        let resolution = await UnblockService.resolve(track, enabledSources: [.kugou, .kuwo], excluding: [])
+        let providers: [any AudioSourceProvider] = [KugouAudioSourceProvider(), KuwoAudioSourceProvider()]
+        let resolution = await UnblockService.resolve(track, providers: providers, excluding: [])
         #expect(resolution.source == nil)
         #expect(resolution.attemptedSources.isEmpty)
     }

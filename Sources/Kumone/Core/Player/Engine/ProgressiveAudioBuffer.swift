@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 /// Encoded bytes waiting for the streaming decoder. The cache mirror is also
@@ -67,4 +66,3 @@ final class ProgressiveAudioBuffer {
         return mirrorsCache ? Int64(byteCount) : nil
     }
 }
-#endif

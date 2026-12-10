@@ -78,7 +78,7 @@ let package = Package(
             name: "KumoneCore",
             dependencies: [
                 .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS])),
-                .target(name: "KumoneObjC", condition: .when(platforms: [.macOS])),
+                "KumoneObjC",
                 "KumoneAudioDSP",
             ],
             path: "Sources/Kumone",
@@ -87,8 +87,9 @@ let package = Package(
                 .swiftLanguageMode(.v5),
             ]
         ),
-        // Objective-C exception catching for the playback engine (macOS only):
-        // AVFAudio reports some failures as NSExceptions Swift cannot catch.
+        // Objective-C exception catching for the playback engine (macOS, and
+        // iOS when AutoMix is on): AVFAudio reports some failures as
+        // NSExceptions Swift cannot catch.
         .target(
             name: "KumoneObjC",
             path: "Sources/KumoneObjC"
@@ -159,7 +160,7 @@ let package = Package(
             dependencies: [
                 "KumoneCore",
                 "KumoneAudioDSP",
-                .target(name: "KumoneObjC", condition: .when(platforms: [.macOS])),
+                "KumoneObjC",
             ],
             path: "Tests/KumoneCoreTests",
             resources: [.copy("Fixtures")],

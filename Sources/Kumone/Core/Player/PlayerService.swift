@@ -1,9 +1,11 @@
 // macOS player: the dual-deck `PlaybackEngine` with AutoMix, stems and the
-// output-device picker. iOS never gets AutoMix and keeps the original
-// AVPlayer-based `PlayerService` in PlayerServiceIOS.swift (kept identical to
-// the pre-AutoMix file). Exactly one of the two compiles per platform, so
-// every call site sees a single `PlayerService`; anything shared UI calls on
-// it must exist in both, or be guarded with `#if os(macOS)` at the call site.
+// output-device picker. iOS keeps its AVPlayer-based `PlayerService` in
+// PlayerServiceIOS.swift, which hands playback to the same engine through
+// `AutoMixPlaybackBackend` while AutoMix is on (#222); the seam rules both
+// players follow live in `AutoMixPlanning`. Exactly one of the two compiles
+// per platform, so every call site sees a single `PlayerService`; anything
+// shared UI calls on it must exist in both, or be guarded with
+// `#if os(macOS)` at the call site.
 #if os(macOS)
 import AppKit
 import Combine
@@ -1241,11 +1243,12 @@ final class PlayerService: ObservableObject {
         }
         // The service refused — try third-party sources (unblock-style).
         // #104 made the source list configurable; resolve through the enabled
-        // sources (single-shot here, so nothing is excluded).
+        // sources, built-in and imported custom ones, in the user's order
+        // (single-shot here, so nothing is excluded).
         if url == nil || data?.freeTrialInfo != nil, SettingsManager.shared.enableUnblock {
             let resolution = await UnblockService.resolve(
                 track,
-                enabledSources: SettingsManager.shared.enabledAudioSourceIDs,
+                providers: AudioSourceLineup.current(),
                 excluding: []
             )
             if let unblocked = resolution.source {
@@ -1622,9 +1625,7 @@ final class PlayerService: ObservableObject {
     /// guarantee that a slow transfer will finish before the boundary.
     nonisolated static func gaplessPrefetchReady(position: TimeInterval,
                                                 duration: TimeInterval) -> Bool {
-        guard duration.isFinite, duration > 0, position.isFinite,
-              position >= 0, position < duration else { return false }
-        return duration - position <= min(30, duration * 0.25)
+        AutoMixPlanning.gaplessPrefetchReady(position: position, duration: duration)
     }
 
     private func updateGaplessPrefetch(at position: TimeInterval) {
@@ -1898,35 +1899,14 @@ final class PlayerService: ObservableObject {
     }
 
     /// The decision itself, without the reporting: the plan that will be armed,
-    /// and the compiler's sentence when the score was taken off it.
+    /// and the compiler's sentence when the score was taken off it. Shared
+    /// with iOS — see `AutoMixPlanning.vettingScore`.
     static func vettingScore(
         _ planned: PlannedTransition, outgoing: TrackAnalysis?,
         incoming: TrackAnalysis?, outgoingURL: URL?
     ) -> (planned: PlannedTransition, refusal: String?) {
-        guard let score = planned.style.score else { return (planned, nil) }
-        func strip(_ why: String) -> (PlannedTransition, String?) {
-            var style = planned.style
-            style.score = nil
-            // The **aim stays**, and deliberately. Its arithmetic is already in
-            // the plan's entry and cannot be taken back out here; more to the
-            // point it is still true — the incoming deck is entered so that the
-            // drop falls on the hand-over, which under a blend is the predev's
-            // own aimed-blend geometry (§2.3: overlap end on T) rather than an
-            // orphan. Keeping it means the panel says "aimed at the drop, score
-            // refused" instead of quietly showing an entry nothing explains.
-            return (PlannedTransition(plan: planned.plan, style: style,
-                                      rideDB: planned.rideDB), why)
-        }
-        guard let outgoing, let incoming else {
-            return strip("乐谱要按两侧的小节网格落点，这次转场手里没有分析。")
-        }
-        let compiled = ScoreCompiler.compile(
-            score, planned: planned, outgoing: outgoing, incoming: incoming,
-            outgoingURL: outgoingURL)
-        guard compiled.didCompile else {
-            return strip(compiled.refusalReason ?? "编译器没有给出理由。")
-        }
-        return (planned, nil)
+        AutoMixPlanning.vettingScore(planned, outgoing: outgoing, incoming: incoming,
+                                     outgoingURL: outgoingURL)
     }
 
     /// The seam a `score refused:` line has already been written for.
@@ -2776,7 +2756,8 @@ final class PlayerService: ObservableObject {
     /// without a player.
     static func analysisWanted(master: Bool, transitions: Bool,
                                order: Bool, loudness: Bool) -> Bool {
-        master && (transitions || order || loudness)
+        AutoMixPlanning.analysisWanted(master: master, transitions: transitions,
+                                       order: order, loudness: loudness)
     }
 
     /// Whether a seam may be anything other than gapless. The master switch

@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 /// Persists the service's timed lyrics as a plain `.lrc` next to the cached audio.
@@ -79,4 +78,3 @@ enum LyricsSidecar {
         write(embedded.text, for: audio)
     }
 }
-#endif
