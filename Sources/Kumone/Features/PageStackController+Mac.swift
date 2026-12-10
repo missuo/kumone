@@ -152,7 +152,9 @@ final class PageStackController: NSViewController {
         let duration = 0.3
         let timing = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.3, 1)
         PageTransition.begin()
+        #if DEBUG
         FramePacingProbe.shared.measure(forward ? "push" : "pop", in: view, duration: duration - 0.02)
+        #endif
         CATransaction.begin()
         CATransaction.setCompletionBlock {
             completion()

@@ -289,8 +289,10 @@ final class PlayerPanelHost: FlippedView {
             completion?()
             return
         }
+        #if DEBUG
         FramePacingProbe.shared.measure(inward ? "panel-in" : "panel-out", in: view,
                                         duration: MacMotion.standard.duration - 0.02)
+        #endif
         CATransaction.begin()
         CATransaction.setCompletionBlock(completion)
         let move = CABasicAnimation(keyPath: "transform.translation.x")
