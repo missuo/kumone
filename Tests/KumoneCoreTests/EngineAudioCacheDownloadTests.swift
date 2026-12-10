@@ -47,7 +47,9 @@ struct EngineAudioCacheDownloadTests {
     private let remote = URL(fileURLWithPath: "/held-audio")
 
     private func waitUntil(_ condition: () async -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        // Polls, so a healthy run returns at once; the bound only has to
+        // survive a loaded CI runner, where 3 s proved too short.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(20))
         while !(await condition()), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(1))
         }
