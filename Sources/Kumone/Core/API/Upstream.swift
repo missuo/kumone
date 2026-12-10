@@ -106,6 +106,9 @@ enum Upstream {
     /// Suffix every audio CDN host ends with, leading dot included.
     static var cdnSuffix: String? { hosts.map { ".music.\($0.cdn).net" } }
 
+    /// Host of the short links the service's share sheet hands out (#160).
+    static var shortLinkHost: String? { hosts.map { "\($0.api)cn.tv" } }
+
     static func webURL(_ pathAndQuery: String) -> URL? {
         webHost.flatMap { URL(string: "https://\($0)\(pathAndQuery)") }
     }
