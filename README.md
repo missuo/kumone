@@ -15,7 +15,7 @@
 
 **雲の音 — A native music player for macOS and iOS**
 
-Built with SwiftUI · No third-party server · Sparkle auto-updates
+Built with AppKit & UIKit · No third-party server · Sparkle auto-updates
 
 [![Platform](https://img.shields.io/badge/platform-macOS%2015%2B-blue?logo=apple)](#building)
 [![Swift](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](Package.swift)
@@ -199,7 +199,7 @@ below, but their design and implementation ideas were referenced extensively:
 - [YesPlayMusic](https://github.com/qier222/YesPlayMusic) (MIT, © qier222) — feature design, and a reference for their API design conventions
 - [kaset](https://github.com/sozercan/kaset) (MIT, © sozercan) — UI design system, motion, and SwiftPM packaging approach
 - The open-source gray-track unblock server project (LGPL-3.0-only) — a reference for their API design conventions and source matching strategy (`UnblockService.swift` is an independent Swift reimplementation)
-- [LyricsX](https://github.com/ddddxxx/LyricsX) (MPL-2.0, © ddddxxx) — desktop lyrics window design reference (window configuration, screen-factor positioning; `DesktopLyrics.swift` is an independent SwiftUI implementation)
+- [LyricsX](https://github.com/ddddxxx/LyricsX) (MPL-2.0, © ddddxxx) — desktop lyrics window design reference (window configuration, screen-factor positioning; `DesktopLyrics.swift` is an independent AppKit implementation)
 
 ## License
 

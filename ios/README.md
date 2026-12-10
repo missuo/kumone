@@ -19,7 +19,7 @@ These rules files are **starting points** - feel free to:
 - ✅ **Update them** as new iOS APIs become available
 
 ### What Makes These Rules Opinionated
-- **No ViewModels**: Embraces pure SwiftUI state management patterns
+- **Native UI**: UIKit view controllers over shared services (see `docs/native-ui.md`)
 - **Swift 6+ Concurrency**: Enforces modern async/await over legacy patterns
 - **Latest APIs**: Recommends iOS 18+ features with optional iOS 26 guidelines
 - **Testing First**: Promotes Swift Testing framework over XCTest

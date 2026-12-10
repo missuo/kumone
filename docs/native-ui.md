@@ -1,26 +1,19 @@
-# Native UI (AppKit / UIKit) — conventions for the SwiftUI rewrite
+# Native UI (AppKit / UIKit)
 
-Goal: the app ships with **zero SwiftUI**. macOS UI is AppKit, iOS UI is UIKit.
-Look and behaviour stay as close as possible to the SwiftUI version they
-replace (same metrics, colors, fonts, corner radii, spacing, animations,
-copy, accessibility labels). No jank, no overlapping views, no layout loops.
+The app contains **no SwiftUI**: macOS UI is AppKit, iOS UI is UIKit.
+`grep -rn "import SwiftUI" Sources ios` must stay empty, and so must any
+`NSHostingView` / `NSHostingController` / `UIHostingController`. The look and
+behaviour are the ones the SwiftUI version had (metrics, colors, fonts,
+corner radii, spacing, animations, copy, accessibility labels); comments
+that name a SwiftUI view (`CoverCardBody`, `RegularColumnSwitch`, …) point at
+the original in git history (`origin/main` before the rewrite) for
+reference. No jank, no overlapping views, no layout loops.
 
-## Migration model
-
-The rewrite is incremental so the app builds and runs at every step:
-
-1. The native shells (macOS window controller, iOS scene/tab bar) replace the
-   SwiftUI `App`/`Scene` code first.
-2. Pages not yet ported are hosted through `NativeUI/SwiftUIBridge.swift`
-   (`SwiftUIBridge.controller(SomeView())`), which injects every environment
-   object and environment closure the SwiftUI views expect.
-3. Porting a page = write the native controller(s), switch its case in
-   `NativeUI/DestinationControllers.swift` (or wherever the shell hosts it),
-   delete the SwiftUI file(s) once nothing references them.
-4. When the last SwiftUI view is gone, `SwiftUIBridge.swift` is deleted and
-   `import SwiftUI` must not appear anywhere in `Sources/` or `ios/`
-   (Core files that only borrowed SwiftUI types such as `ColorScheme`,
-   `Color`, `KeyboardShortcut` switch to their own or platform types).
+Core types never borrow UI framework types for state: `AppAppearance` maps to
+`nsAppearance` / `userInterfaceStyle`, shortcuts expose
+`UserShortcut.menuKeyEquivalent` for `NSMenuItem`s, `LayoutSizeClass` has its
+own size-class enum, and `Theme` holds metrics while colors are `NativeTheme`
+and motion is `AppAnimation` (curves and springs as numbers).
 
 ## File layout
 
@@ -44,15 +37,14 @@ The rewrite is incremental so the app builds and runs at every step:
   (sidebar panel, page column, now-playing overlay, toasts, alerts).
 - Pages live in `PageStackController`; the root comes from the sidebar
   selection, pushes from `AppRouter.shared.open(_:)` via
-  `DestinationControllers.make`. Bridged pages go through
-  `SwiftUIBridge.page(_:)`, which forwards `NavigationLink(value:)` pushes to
-  the router and bridges `navigationTitle` to the window title for the band.
-  A native page sets `title` instead.
+  `DestinationControllers.make`. A page sets `title`; the stack mirrors the
+  top page's title into the window title, which the shell draws in its band.
 - Scrollable pages start below the 52pt title band (the stack's frame does
   that) and still need the player-chrome clearance at the bottom.
 - Reusable AppKit pieces: `NativeUI/Mac/` (`ArtworkImageView`,
   `GlassBackgroundView`, `PressableControl` / `IconButton`, `BadgeLabel`,
-  `CapsuleSearchField`, `MacViewSupport`, `KaraokeLineView` →
+  `CapsuleSearchField`, `MacViewSupport` (incl. `setDropShadow`, below),
+  `MarqueeTextView` (`NativeUI/`, shared with the iPad bar), `KaraokeLineView` →
   `NativeKaraokeLineView`: a lyric line with furigana, optional romaji above /
   translation below, and the karaoke wipe as mask rectangles over a
   pre-rendered line, driven by `progress` 0…1 or its own display link via
@@ -69,10 +61,12 @@ The rewrite is incremental so the app builds and runs at every step:
   hold, click-to-seek, `lyricsFontScale`; `LyricsFeed` is the lyrics + cursor
   source it and the panels share), `NowPlayingControls+Mac.swift`
   (`NowPlayingCircleButton`, `NowPlayingPlayButton`, `NowPlayingRouteButton`,
-  `NowPlayingScrubberView`, `TrackLinksView`, `ColumnSwitchView`,
-  `NSTextField.textSize`), the vinyl `TurntableView`
-  (`Vinyl/VinylTurntableView+Mac.swift`, bitmaps from the platform-neutral
-  `Vinyl/VinylDrawing.swift`), and the right-hand panels
+  `NowPlayingScrubberView`, `TrackLinksView`, `NSTextField.textSize`), the
+  歌词|评论 `RegularColumnSwitchView` over the embedded
+  `SongCommentsViewController` (`NowPlayingCommentsColumn+Mac.swift`), the
+  vinyl `TurntableView` (`Vinyl/VinylTurntableView+Mac.swift`, bitmaps from
+  the platform-neutral `Vinyl/VinylDrawing.swift`; the UIKit twin is
+  `Vinyl/VinylTurntableView+iOS.swift`), and the right-hand panels
   `LyricsPanelViewController` / `QueuePanelViewController(style:)`
   (`Panels+Mac.swift`; `.popover` is the page's queue button, #187).
   `np:<command>` debug hooks (`NowPlayingDebugHooks`) drive it — demo
@@ -96,21 +90,19 @@ The rewrite is incremental so the app builds and runs at every step:
   keep it that way, #187/#234), AutoMix debug window
   (`AutoMixDebugViewController`, DEBUG).
 - DEBUG builds launched with `KUMONE_DEBUG_HOOKS=1` accept distributed
-  notifications (`app.kumone.debug`, or `app.kumone.debug.<name>` with
-  `KUMONE_DEBUG_HOOKS_CHANNEL=<name>` — use your own when several dev
-  instances run on one Mac, or they all obey one command) to drive the
-  shell and snapshot windows without clicks (including `snapshot-menubar:`,
-  `snapshot-lyrics:`, `lyrics-demo:`, `devices-open`, `snapshot-class:`,
-  `automix-open`, `front-size:`, the search/comments hooks — see the list on
-  `MacShellDebugHooks`; `KUMONE_DEBUG_HOOKS_CHANNEL=<name>` keeps parallel dev
-  instances from answering each other's notifications);
-
-  `automix-open`, `front-size:`, `settings-push:storage|shortcuts|source`,
-  `settings-scroll:<y>`, `source-import:<path.js>`, `login-mode:` — see the
-  list on `MacShellDebugHooks`; `snapshot-class:SettingsWindow:<png>` grabs
-  the Settings window);
-  `KUMONE_DEBUG_MATERIALS=1`
-  swaps Liquid Glass for materials so offscreen snapshots show content.
+  notifications to drive the shell and snapshot windows without clicks —
+  the full command list is the doc comment on `MacShellDebugHooks`
+  (`MenuBarPlayerController+Mac.swift`): `select:`/`push:` pages, `snapshot:`,
+  `snapshot-class:<window class>:<png>` (e.g. `SettingsWindow`, `Popover`),
+  `snapshot-menubar:`, `snapshot-lyrics:`, `snapshot-sheet:`, `appearance:`,
+  `front-size:<w>:<h>`, `scroll:<y>`, `settings-push:…`, `login-mode:`, the
+  search / comments / list hooks, and `np:<command>` for Now Playing.
+  Several dev instances can run at once: `KUMONE_DEBUG_HOOKS_CHANNEL=<name>`
+  makes one listen on `app.kumone.debug.<name>` instead of `app.kumone.debug`,
+  and `KUMONE_DEBUG_HOOKS_ID=<id>` makes it obey only commands prefixed
+  `<id>@`. `KUMONE_DEBUG_MATERIALS=1` swaps Liquid Glass for materials so
+  offscreen (`cacheDisplay`) snapshots show content; real window captures
+  (`screencapture -x -o -l <window id>`) need neither.
 
 ## Search, links and comments (native)
 
@@ -122,8 +114,11 @@ The rewrite is incremental so the app builds and runs at every step:
   `SearchSubmission.submit(_:openSearch:)`: a pasted link opens instead (#160),
   other text is remembered and searched. macOS: the 单曲 tab embeds the shared
   `TrackListController`; 综合/grids use the minimal `Search*Item`s in
-  `NativeUI/Mac/SearchResultViews+Mac.swift` (to be unified with the browse
-  cards).
+  `NativeUI/Mac/SearchResultViews+Mac.swift` (rows and section headers); the
+  albums / playlists / podcasts / artists are the browse cards
+  (`CoverCardItem`, `CenteredCoverCardItem`, `ArtistCardItem`, iOS
+  `CoverCardCell` / `ArtistCardCell`) without play buttons, as the SwiftUI
+  search showed them.
 - Suggestions (#238): macOS `SearchSuggestionsController`
   (`NativeUI/Mac/SearchSuggestionsPanel+Mac.swift`) hangs a never-key child
   panel under `CapsuleSearchField` (↑/↓/Return/Esc through the field's
@@ -145,13 +140,6 @@ The rewrite is incremental so the app builds and runs at every step:
   歌词|评论 switch is `RegularColumnSwitchView`. The share card is drawn by
   `CommentShareCard.render(_:scale:)` (Core Graphics, whole-point height so the
   last pixel row is painted); `CommentSharePresenter` shows it.
-
-  `automix-open`, `front-size:`, `scroll:<y>` — see the list on
-  `MacShellDebugHooks`). Several dev instances may run at once: launch with
-  `KUMONE_DEBUG_HOOKS_ID=<id>` and prefix commands `<id>@` so only yours
-  answers;
-  `KUMONE_DEBUG_MATERIALS=1`
-  swaps Liquid Glass for materials so offscreen snapshots show content.
 
 ## Podcasts (native, #133)
 
@@ -191,14 +179,17 @@ for any page showing playlists, albums or artists (e.g. search results):
   `HorizontalScrollView` (hands vertical wheel gestures to the page),
   `CardGridLayout` (adaptive `CardGrid` columns for `NSCollectionView`),
   `ChipBar`, `PageScrollView` (a vertical stack page with the player
-  clearance), `ShimmerView`, `StateMessageView`, `GradientCapsuleButton`,
-  `SoftCapsuleButton`.
+  clearance), `ShimmerView`, `StateMessageView`, `GradientCapsuleButton`
+  (every accent capsule: 播放全部, 开始漫游, and `.form(title:)` for the login
+  button — flat grey while disabled, `isBusy` spinner), `SoftCapsuleButton`.
 - iOS (`NativeUI/iOS/`): `CoverCardCell`, `ArtistCardCell`,
   `FeatureCardCell`, `ChipCell`, `SectionHeaderView` (supplementary),
   `BrowseLayout.shelf/grid/single` (compositional sections; orthogonal
   shelves), `IOSPageMetrics` (bottom clearance, safe-area pinning so shelves
-  clip at the content edge), `ShimmerView`, `StateMessageView(Cell)`,
-  `GradientCapsuleButton`, `SoftCapsuleButton`.
+  clip at the content edge, `BrowseLayout.isCompact` = `LayoutSizeClass`),
+  `ShimmerView`, `StateMessageView(Cell)`, `CoverCardControl` (a cover card
+  in a plain stack, e.g. the album page's 更多专辑), `GradientCapsuleButton`
+  (with `.form(title:)` for login and the updater), `SoftCapsuleButton`.
 - Song lists on these pages (artist 热门单曲, 全部歌曲) are the shared
   `TrackListController`, with the page chrome as its header / footer.
 
@@ -223,10 +214,11 @@ downloads pages lives in `Features/Detail/DetailPageModels.swift`.
 macOS page pieces: `NativeUI/Mac/PageComponents+Mac.swift` (state views,
 skeletons, capsule buttons, `ListSearchField`) and `DetailHeader+Mac.swift`.
 
+A text field in the header (the in-list search) keeps editing, with its
+selection, while `setTracks` filters the list.
+
 DEBUG hooks for lists (macOS): `push:page:<daily|recents|cloud|downloaded|tasks>`,
 `push:radar:<id>`, `scroll:<y>`, `tracklist:<select|menu:<row>|play:<row>|hover:<row>|rows:<row>|add:<row>>`.
-`KUMONE_DEBUG_CHANNEL=<name>` makes an instance listen on `app.kumone.debug.<name>`
-so parallel dev instances don't receive each other's commands.
 iOS (DEBUG): launch with `KUMONE_DEBUG_OPEN=playlist:<id>` (or `album:`, `radar:`,
 `daily`, `recents`, `cloud`, `downloaded`, `tasks`) to open that page, plus
 `KUMONE_DEBUG_SEARCH=<text>` to reveal its in-list search (`IOSDebugLaunch`).
@@ -263,9 +255,10 @@ iOS (DEBUG): launch with `KUMONE_DEBUG_OPEN=playlist:<id>` (or `album:`, `radar:
   lists) on iOS. Cells are reused; image loads are cancelled on reuse.
 - Images go through `ImageCache.shared` (decode off the main thread; cached
   callback first). Use one reusable `ArtworkImageView` (NativeUI) everywhere.
-- Scrollable pages leave room for the floating player chrome exactly as the
-  SwiftUI `PlayerClearanceSpacer` did (`Theme.Layout.playerChromeClearance +
-  scrollBreathingMargin` on macOS; iOS uses the tab bar/accessory safe area).
+- Scrollable pages leave room for the floating player chrome
+  (`Theme.Layout.playerChromeClearance + scrollBreathingMargin` on macOS; iOS
+  uses the tab bar/accessory safe area plus
+  `Theme.Layout.FloatingChrome.extraPadding` before iOS 26).
 - Respect Dynamic Type on iOS where the SwiftUI version used text styles.
 - Dark/light: use dynamic system colors or resolve per appearance
   (`viewDidChangeEffectiveAppearance` / `traitCollectionDidChange` or
@@ -279,6 +272,18 @@ iOS (DEBUG): launch with `KUMONE_DEBUG_OPEN=playlist:<id>` (or `album:`, `radar:
   SwiftUI `.ultraThinMaterial` looked). Sidebars use `.sidebar` material.
 - iOS 26+: `UIVisualEffectView(effect: UIGlassEffect())`; earlier:
   `UIBlurEffect(style: .systemUltraThinMaterial)`.
+
+## Shadows (macOS)
+
+Never set `layer.shadowColor/Opacity/Radius/Offset` on a view's backing
+layer: AppKit re-applies them from `NSView.shadow` whenever the view joins a
+superview, so a shadow set in `init` silently disappears. Use
+`view.setDropShadow(color, opacity:radius:x:y:)` (SwiftUI's
+`.shadow(color:radius:x:y:)`, `y` > 0 downwards) and, for hover lifts,
+`setLiftShadow(_:opacity:radius:y:duration:)`. Flipped views (`FlippedView`,
+`PressableControl`, `NSStackView`) have geometry-flipped layers where y runs
+down — the helper accounts for it; for shadows on your own sublayers of a
+flipped view use a positive y. `layer.shadowPath` from `layout()` is fine.
 
 ## Animation
 
@@ -341,17 +346,16 @@ in-app snapshots show content.
 - iPhone: `IOSPhoneShellController` (system tab bar + bottom accessory on iOS
   26, floating `GlassTabBarView` + mini player before, with
   `additionalSafeAreaInsets` so pages clear it). iPad:
-  `IOSSplitShellController` (native `SidebarViewController`, the SwiftUI
-  `PlayerBar`/panels hosted over the detail column for now).
-- Pages push with `UINavigationController.pushDestination(_:)`; inside hosted
-  SwiftUI pages use `DestinationLink(value:)` (not `NavigationLink(value:)`,
-  which needs a SwiftUI `NavigationStack`).
+  `IOSSplitShellController` (native `SidebarViewController`, the
+  `IPadPlayerBarView` and the `IPadPlayerPanelView` lyrics/queue panels over
+  the detail column). Without a 搜索 tab (#110) the iPhone 推荐 page gets a
+  magnifying glass in its navigation bar (`home-search-button`).
+- Pages push with `UINavigationController.pushDestination(_:)` (or
+  `AppRouter.shared.open(_:)` from anywhere).
 - Now Playing: `NowPlayingCardController` — a full-screen card presented over
   everything, pulled down from anywhere (scroll views only when at their top)
   or swiped in from the left edge.
-- Shared UIKit pieces in `NativeUI/iOS/`: `ArtworkImageView`,
-  `GlassSurfaceView`, `IconButton`, `Haptics`, `ToastOverlayView` /
-  `PassthroughView`, and `UIView+Layout` helpers.
+
 - DEBUG launch hook: `SIMCTL_CHILD_KUMONE_DEBUG_START=<tab>[/<page>]`
   (`home/artist:6452`, `home/artistsongs:6452`, `home/toplists`,
   `library/collections`, `explore`, `fm`) opens a page at launch, so
@@ -359,9 +363,12 @@ in-app snapshots show content.
   simulator skips the first-launch sums with
   `simctl spawn <udid> defaults write sb.moe.kumone-ios upstream.hosts -data 7b22617069223a3136332c2263646e223a3132367d`.
 
+- Shared UIKit pieces in `NativeUI/iOS/`: `ArtworkImageView`,
   `GlassSurfaceView`, `IconButton`, `Haptics` (silent when
   `SettingsManager.hapticsEnabled` is off), `ToastOverlayView` /
-  `PassthroughView`, `NativeKaraokeLineView`, and `UIView+Layout` helpers.
+  `PassthroughView`, `NativeKaraokeLineView`, and `UIView+Layout` helpers
+  (`addPinnedSubview`, `embed`, `topmostPresented`, `owningViewController`,
+  `UILabel.make(_:font:…)` / `make(_:style:…)`).
 - Screenshot tour: `TEST_RUNNER_KUMONE_SHOT_DIR=<dir>
   [TEST_RUNNER_KUMONE_TOUR=tabs,library,settings,push,play,nowplaying,scroll,edge,ipad,browse]
   xcodebuild test … -only-testing:KumoneIOSUITests/KumoneIOSUITests/testShellTour`.
@@ -378,5 +385,11 @@ in-app snapshots show content.
   regular classic, landscape karaoke); lyrics are `NowPlayingLyricsView`
   (hand-laid, recycled `NativeKaraokeLineView`s — the UIKit twin of the Mac
   view in `NativeUI/iOS/KaraokeLineView+iOS.swift`, wipe on a 120 Hz
-  `CADisplayLink`). The iPad bar and side panels are `IPadPlayerBarView` /
+  `CADisplayLink`). The vinyl stage is the UIKit `TurntableView`; the
+  iPhone lyrics swipe to the song's comments (`NowPlayingLyricsPagerView`
+  hosting the embedded `SongCommentsViewController`), the regular layout's
+  right column switches with `RegularColumnSwitchView`; menu sheets are
+  `AddToPlaylistController` / `SongCommentsPresenter` with `style: .dark`.
+  Episodes show their podcast after the host and open it (#133), here and in
+  the iPad bar. The iPad bar and side panels are `IPadPlayerBarView` /
   `IPadPlayerPanelView`.

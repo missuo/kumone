@@ -38,6 +38,9 @@ actor CustomSourceRuntime {
     private var entries: [String: Entry] = [:]
     private var cooldowns: [String: Cooldown] = [:]
     private var unresponsive: [String: String] = [:]
+    /// The log of a script that was stopped because it failed to start or
+    /// stopped responding, so the diagnostics still explain why (#82).
+    private var lastLogs: [String: [CustomSourceScript.LogEntry]] = [:]
 
     init(
         configuration: CustomSourceScript.Configuration = .standard,
@@ -71,6 +74,7 @@ actor CustomSourceRuntime {
         } catch {
             if entries[record.id]?.host === host {
                 entries[record.id] = nil
+                lastLogs[record.id] = host.diagnostics
                 host.shutdown()
                 if case CustomSourceError.scriptUnresponsive = error {
                     unresponsive[record.id] = record.contentHash
@@ -105,6 +109,7 @@ actor CustomSourceRuntime {
             if entries[record.id]?.host === host {
                 entries[record.id] = nil
                 unresponsive[record.id] = record.contentHash
+                lastLogs[record.id] = host.diagnostics
                 host.shutdown()
             }
             let error = CustomSourceError.scriptUnresponsive
@@ -116,9 +121,10 @@ actor CustomSourceRuntime {
         }
     }
 
-    /// Console and error output of the running script, if it runs.
+    /// Console and error output of the running script — or of the last run
+    /// that failed to start or stopped responding.
     func diagnostics(for id: String) -> [CustomSourceScript.LogEntry] {
-        entries[id]?.host.diagnostics ?? []
+        entries[id]?.host.diagnostics ?? lastLogs[id] ?? []
     }
 
     /// Stops a script (removed, disabled or replaced) and forgets its
@@ -127,12 +133,14 @@ actor CustomSourceRuntime {
         entries.removeValue(forKey: id)?.host.shutdown()
         cooldowns[id] = nil
         unresponsive[id] = nil
+        lastLogs[id] = nil
     }
 
     func evictAll() {
         for id in Array(entries.keys) { evict(id: id) }
         cooldowns.removeAll()
         unresponsive.removeAll()
+        lastLogs.removeAll()
     }
 
     private func host(for record: CustomSourceRecord) throws -> CustomSourceScript {
@@ -163,6 +171,7 @@ actor CustomSourceRuntime {
             }
         )
         entries[id] = Entry(contentHash: record.contentHash, host: host)
+        lastLogs[id] = nil
         return host
     }
 

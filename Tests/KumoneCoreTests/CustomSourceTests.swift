@@ -579,6 +579,18 @@ struct CustomSourceRuntimeTests {
             #expect(message.contains("boom"))
         }
     }
+
+    @Test func aFailedStartKeepsItsDiagnostics() async throws {
+        let script = "/**\n * @name broken\n */\nconsole.log('starting');\nthrow new Error('boom')"
+        let record = try record(script: script)
+        let runtime = CustomSourceRuntime(configuration: CustomSourceFixture.configuration(), loader: { _ in script })
+
+        await #expect(throws: CustomSourceError.self) { try await runtime.capabilities(for: record) }
+        let log = await runtime.diagnostics(for: record.id).map(\.message).joined(separator: "\n")
+        #expect(log.contains("starting"))
+        await runtime.evict(id: record.id)
+        #expect(await runtime.diagnostics(for: record.id).isEmpty)
+    }
 }
 
 @Suite("Custom source store")

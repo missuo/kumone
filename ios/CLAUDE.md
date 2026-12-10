@@ -1,12 +1,17 @@
 # Project Overview
 
-This is a native **iOS application** built with **Swift 6.1+** and **SwiftUI**. The codebase targets **iOS 18.0 and later**, allowing full use of modern Swift and iOS APIs. All concurrency is handled with **Swift Concurrency** (async/await, actors, @MainActor isolation) ensuring thread-safe code.
+> **The app's UI is UIKit (iOS) and AppKit (macOS) — it contains no SwiftUI.**
+> Read `docs/native-ui.md` for the architecture, components and verification
+> recipes. The SwiftUI guidance further down this file is a generic template
+> left from the project scaffold; it does not apply to this codebase.
 
-- **Frameworks & Tech:** SwiftUI for UI, Swift Concurrency with strict mode, Swift Package Manager for modular architecture
-- **Architecture:** Model-View (MV) pattern using pure SwiftUI state management. We avoid MVVM and instead leverage SwiftUI's built-in state mechanisms (@State, @Observable, @Environment, @Binding)
+This is a native **iOS application** built with **Swift 6.1+** and **UIKit**, sharing its code with the macOS app through the root Swift package. All concurrency is handled with **Swift Concurrency** (async/await, actors, @MainActor isolation).
+
+- **Frameworks & Tech:** UIKit for UI, Swift Concurrency with strict mode, Swift Package Manager for modular architecture
+- **Architecture:** native view controllers over shared `ObservableObject` services and page models, observed with Combine (`NativeUI/Observation.swift`)
 - **Testing:** Swift Testing framework with modern @Test macros and #expect/#require assertions
 - **Platform:** iOS (Simulator and Device)
-- **Accessibility:** Full accessibility support using SwiftUI's accessibility modifiers
+- **Accessibility:** labels, identifiers and Dynamic Type on the UIKit views
 
 ## Project Structure
 
