@@ -693,6 +693,57 @@ enum MusicAPI {
         try await eapi(ArtistResponse.self, "/v1/artist/\(id)")
     }
 
+    /// How `artistSongs` orders an artist's songs.
+    enum ArtistSongOrder: String, CaseIterable, Identifiable {
+        /// Most popular first, as the 热门单曲 list.
+        case hot
+        /// Newest release first.
+        case time
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .hot: return String(localized: "热门")
+            case .time: return String(localized: "最新")
+            }
+        }
+    }
+
+    struct ArtistSongsResponse: Decodable {
+        let songs: [Track]
+        let more: Bool
+        /// Every song the artist has, across all pages.
+        let total: Int?
+
+        private enum CodingKeys: String, CodingKey {
+            case songs, more, total
+        }
+
+        init(songs: [Track], more: Bool, total: Int?) {
+            self.songs = songs
+            self.more = more
+            self.total = total
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            songs = try c.decodeIfPresent([Track].self, forKey: .songs) ?? []
+            more = (try? c.decode(Bool.self, forKey: .more)) ?? false
+            total = try? c.decode(Int.self, forKey: .total)
+        }
+    }
+
+    /// A page of every song by an artist (#208). `artist(id:)`'s 热门单曲 stop
+    /// at 50; this pages through all of them. Each song embeds its privilege.
+    static func artistSongs(id: Int, order: ArtistSongOrder = .hot, limit: Int = 50, offset: Int = 0,
+                            using client: MusicClient = .shared) async throws -> ArtistSongsResponse {
+        let data = try await client.eapi("/v1/artist/songs",
+                                         ["id": id, "order": order.rawValue, "offset": offset, "limit": limit,
+                                          "private_cloud": "true", "work_type": 1])
+        return try client.decoded(ArtistSongsResponse.self, from: data)
+    }
+
     struct ArtistAlbumsResponse: Decodable {
         let hotAlbums: [AlbumSummary]
         let more: Bool?
@@ -739,6 +790,8 @@ enum MusicAPI {
         case albums = 10
         case artists = 100
         case playlists = 1000
+        /// Podcasts (#133).
+        case radios = 1009
     }
 
     struct SearchResult: Decodable {
@@ -746,10 +799,28 @@ enum MusicAPI {
         let albums: [AlbumSummary]?
         let artists: [ArtistSummary]?
         let playlists: [PlaylistSummary]?
+        let djRadios: [PodcastRadio]?
         let songCount: Int?
         let albumCount: Int?
         let artistCount: Int?
         let playlistCount: Int?
+        let djRadiosCount: Int?
+
+        init(songs: [Track]? = nil, albums: [AlbumSummary]? = nil, artists: [ArtistSummary]? = nil,
+             playlists: [PlaylistSummary]? = nil, djRadios: [PodcastRadio]? = nil,
+             songCount: Int? = nil, albumCount: Int? = nil, artistCount: Int? = nil,
+             playlistCount: Int? = nil, djRadiosCount: Int? = nil) {
+            self.songs = songs
+            self.albums = albums
+            self.artists = artists
+            self.playlists = playlists
+            self.djRadios = djRadios
+            self.songCount = songCount
+            self.albumCount = albumCount
+            self.artistCount = artistCount
+            self.playlistCount = playlistCount
+            self.djRadiosCount = djRadiosCount
+        }
     }
 
     struct SearchResponse: Decodable {
@@ -757,12 +828,12 @@ enum MusicAPI {
     }
 
     static func search(_ keywords: String, type: SearchType,
-                       limit: Int = 30, offset: Int = 0) async throws -> SearchResult {
-        let resp = try await eapi(SearchResponse.self, "/cloudsearch/pc",
-                                  ["s": keywords, "type": type.rawValue,
-                                   "limit": limit, "offset": offset, "total": true])
-        return resp.result ?? SearchResult(songs: nil, albums: nil, artists: nil, playlists: nil,
-                                           songCount: nil, albumCount: nil, artistCount: nil, playlistCount: nil)
+                       limit: Int = 30, offset: Int = 0,
+                       using client: MusicClient = .shared) async throws -> SearchResult {
+        let data = try await client.eapi("/cloudsearch/pc",
+                                         ["s": keywords, "type": type.rawValue,
+                                          "limit": limit, "offset": offset, "total": true])
+        return try client.decoded(SearchResponse.self, from: data).result ?? SearchResult()
     }
 
     struct SearchSuggestResponse: Decodable {
@@ -771,13 +842,45 @@ enum MusicAPI {
             let artists: [ArtistSummary]?
             let albums: [AlbumSummary]?
             let playlists: [PlaylistSummary]?
+            /// The categories in the order to show them: "songs", "artists",
+            /// "albums", "playlists".
+            let order: [String]?
         }
 
+        /// Empty (`{}`) when nothing matches.
         let result: Body?
     }
 
-    static func searchSuggest(_ keywords: String) async throws -> SearchSuggestResponse.Body? {
-        try await eapi(SearchSuggestResponse.self, "/search/suggest/web", ["s": keywords]).result
+    /// Songs, artists, albums and playlists matching what has been typed so
+    /// far (#238). The songs come in the legacy shape: no cover art.
+    static func searchSuggest(_ keywords: String,
+                              using client: MusicClient = .shared) async throws -> SearchSuggestResponse.Body? {
+        let data = try await client.eapi("/search/suggest/web", ["s": keywords])
+        return try client.decoded(SearchSuggestResponse.self, from: data).result
+    }
+
+    struct SearchKeywordSuggestResponse: Decodable {
+        struct Body: Decodable {
+            let allMatch: [Match]?
+        }
+
+        struct Match: Decodable {
+            let keyword: String
+        }
+
+        /// Empty (`{}`) when nothing matches.
+        let result: Body?
+    }
+
+    /// Whole search terms that complete what has been typed so far, as the
+    /// mobile client suggests them (#238); the typed text itself often comes
+    /// first.
+    static func searchSuggestKeywords(_ keywords: String,
+                                      using client: MusicClient = .shared) async throws -> [String] {
+        let data = try await client.eapi("/search/suggest/keyword", ["s": keywords])
+        let matches = try client.decoded(SearchKeywordSuggestResponse.self, from: data).result?.allMatch ?? []
+        var seen: Set<String> = []
+        return matches.map(\.keyword).filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     struct SearchDefaultResponse: Decodable {
