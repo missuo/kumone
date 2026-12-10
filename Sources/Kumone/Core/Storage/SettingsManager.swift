@@ -131,6 +131,9 @@ final class SettingsManager: ObservableObject {
         static let fmMode = "settings.fmMode"
         static let unblock = "settings.enableUnblock"
         static let unblockSources = "settings.enabledUnblockSources"
+        /// Device-local, not synced: it names custom sources only this
+        /// device has.
+        static let audioSourceOrder = "settings.audioSourceOrder"
         static let autoCheckUpdates = "settings.autoCheckUpdates"
         static let desktopLyrics = "settings.showDesktopLyrics"
         static let showHotSearch = "settings.showHotSearch"
@@ -268,6 +271,8 @@ final class SettingsManager: ObservableObject {
     }
 
     /// Built-in third-party sources eligible for gray-track resolution.
+    /// Custom sources keep their own switch (`CustomSourceStore`), since
+    /// this set syncs to devices that do not have them.
     @Published var enabledAudioSourceIDs: Set<AudioSourceID> {
         didSet {
             UserDefaults.standard.set(
@@ -277,8 +282,17 @@ final class SettingsManager: ObservableObject {
         }
     }
 
+    /// The order unblock asks sources in, built-in and custom
+    /// (`custom:<id>`) alike. Sources missing from it follow in default
+    /// order; see `AudioSourceOrdering.effectiveOrder`.
+    @Published var audioSourceOrder: [AudioSourceID] {
+        didSet {
+            UserDefaults.standard.set(audioSourceOrder.map(\.rawValue), forKey: Keys.audioSourceOrder)
+        }
+    }
+
     var canResolveUnblockedTracks: Bool {
-        enableUnblock && !enabledAudioSourceIDs.isEmpty
+        enableUnblock && (!enabledAudioSourceIDs.isEmpty || CustomSourceStore.shared.hasEnabledSources)
     }
 
     /// The 热搜 list on the search page; off hides it (#101).
@@ -525,10 +539,12 @@ final class SettingsManager: ObservableObject {
         verbatimLyrics = defaults.object(forKey: Keys.verbatimLyrics) as? Bool ?? true
         enableUnblock = defaults.object(forKey: Keys.unblock) as? Bool ?? true
         if let rawSourceIDs = defaults.stringArray(forKey: Keys.unblockSources) {
-            enabledAudioSourceIDs = Set(rawSourceIDs.compactMap(AudioSourceID.init))
+            enabledAudioSourceIDs = Set(rawSourceIDs.compactMap(AudioSourceID.init).filter(\.isBuiltIn))
         } else {
-            enabledAudioSourceIDs = Set(AudioSourceID.allCases)
+            enabledAudioSourceIDs = Set(AudioSourceID.builtIns)
         }
+        audioSourceOrder = (defaults.stringArray(forKey: Keys.audioSourceOrder) ?? [])
+            .compactMap(AudioSourceID.init(rawValue:))
         autoCheckUpdates = defaults.object(forKey: Keys.autoCheckUpdates) as? Bool ?? true
         showDesktopLyrics = defaults.object(forKey: Keys.desktopLyrics) as? Bool ?? false
         showHotSearch = defaults.object(forKey: Keys.showHotSearch) as? Bool ?? true

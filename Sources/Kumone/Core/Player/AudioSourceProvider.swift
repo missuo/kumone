@@ -1,16 +1,102 @@
 import Foundation
 
-enum AudioSourceID: String, CaseIterable, Hashable {
-    case pyncmd
-    case kugou
-    case kuwo
+/// Identifies a third-party audio source used to rescue gray tracks.
+///
+/// Built-in sources have fixed raw values (`pyncmd`, `kugou`, `kuwo`). A
+/// custom source imported by the user (an LX Music source script, see
+/// `CustomSourceStore`) is `custom:<script id>`. The raw value is what
+/// settings persist, so it must stay stable.
+struct AudioSourceID: RawRepresentable, Hashable, Sendable {
+    let rawValue: String
 
-    var displayName: String {
-        switch self {
-        case .pyncmd: return "pyncmd"
-        case .kugou: return String(localized: "酷狗音乐")
-        case .kuwo: return String(localized: "酷我音乐")
+    /// Accepts a built-in raw value or `custom:<id>`; anything else is a
+    /// source this build does not know.
+    init?(rawValue: String) {
+        if Self.builtIns.contains(where: { $0.rawValue == rawValue }) {
+            self.rawValue = rawValue
+        } else if rawValue.hasPrefix(Self.customPrefix),
+                  rawValue.count > Self.customPrefix.count {
+            self.rawValue = rawValue
+        } else {
+            return nil
         }
+    }
+
+    private init(builtIn rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    static let pyncmd = AudioSourceID(builtIn: "pyncmd")
+    static let kugou = AudioSourceID(builtIn: "kugou")
+    static let kuwo = AudioSourceID(builtIn: "kuwo")
+
+    /// Built-in sources in their default order.
+    static let builtIns: [AudioSourceID] = [.pyncmd, .kugou, .kuwo]
+
+    /// The built-in sources, kept under this name for code that listed the
+    /// sources when they were an enum.
+    static var allCases: [AudioSourceID] { builtIns }
+
+    private static let customPrefix = "custom:"
+
+    /// The source backed by the custom script with this id.
+    static func custom(_ scriptID: String) -> AudioSourceID {
+        AudioSourceID(builtIn: customPrefix + scriptID)
+    }
+
+    var isBuiltIn: Bool { Self.builtIns.contains(self) }
+
+    /// The custom script's id, or nil for a built-in source.
+    var customScriptID: String? {
+        guard rawValue.hasPrefix(Self.customPrefix) else { return nil }
+        return String(rawValue.dropFirst(Self.customPrefix.count))
+    }
+
+    /// The name of a built-in source. A custom source's own name lives in
+    /// its script's metadata (`CustomSourceItem.metadata.name`).
+    var displayName: String {
+        switch rawValue {
+        case Self.pyncmd.rawValue: return "pyncmd"
+        case Self.kugou.rawValue: return String(localized: "酷狗音乐")
+        case Self.kuwo.rawValue: return String(localized: "酷我音乐")
+        default: return String(localized: "自定义音源")
+        }
+    }
+}
+
+/// The order unblock asks sources in, built-in and custom alike.
+enum AudioSourceOrdering {
+    /// `stored` with sources that no longer exist dropped and duplicates
+    /// removed, followed by any built-in source it misses (default order)
+    /// and any custom source it misses (in `customIDs` order). A newly
+    /// imported source therefore starts last.
+    static func effectiveOrder(stored: [AudioSourceID], customIDs: [AudioSourceID]) -> [AudioSourceID] {
+        let known = Set(AudioSourceID.builtIns).union(customIDs)
+        var seen = Set<AudioSourceID>()
+        var order: [AudioSourceID] = []
+        for id in stored where known.contains(id) && seen.insert(id).inserted {
+            order.append(id)
+        }
+        for id in AudioSourceID.builtIns + customIDs where seen.insert(id).inserted {
+            order.append(id)
+        }
+        return order
+    }
+
+    /// Reorders only the custom sources: `customOrder` is written into the
+    /// slots custom sources already hold, so built-in positions stay put.
+    static func reorderingCustom(_ order: [AudioSourceID], to customOrder: [AudioSourceID]) -> [AudioSourceID] {
+        var remaining = customOrder[...]
+        var result: [AudioSourceID] = []
+        for id in order {
+            if id.isBuiltIn {
+                result.append(id)
+            } else if let next = remaining.popFirst() {
+                result.append(next)
+            }
+        }
+        result.append(contentsOf: remaining)
+        return result
     }
 }
 
@@ -20,7 +106,7 @@ struct ResolvedAudioSource {
     let url: URL
 }
 
-protocol AudioSourceProvider {
+protocol AudioSourceProvider: Sendable {
     var id: AudioSourceID { get }
     var displayName: String { get }
 
