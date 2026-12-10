@@ -1,24 +1,27 @@
 #if os(macOS)
 import AppKit
 import Combine
-import SwiftUI // TRANSITIONAL: Now Playing and the right-hand panels are still SwiftUI.
+import SwiftUI // TRANSITIONAL: `ArtworkColors` are SwiftUI colours (`NSColor(_:)`).
 
 // MARK: - Now Playing
 
-/// Presents the immersive `NowPlayingView` over the whole window — the
-/// toolbar's band included, so it rises with nothing of the page showing
+/// Presents the immersive `NowPlayingViewController` over the whole window —
+/// the toolbar's band included, so it rises with nothing of the page showing
 /// above it — sliding up from the bottom while fading in (0.35s ease in/out)
-/// and back down to close. The page is put away while the window is off
-/// screen (miniaturised or ordered out): its vinyl, lyrics and cover add up
-/// to tens of megabytes, and rebuilding it is a single frame when the window
-/// comes back. The player state is untouched.
+/// and back down to close. A closed page is kept (detached) for the next
+/// opening, so reopening costs no measuring or drawing; it is let go while
+/// the window is off screen (miniaturised or ordered out): its vinyl, lyrics
+/// and cover add up to megabytes, and rebuilding it when the window comes
+/// back is a single frame. The player state is untouched.
 @MainActor
 final class NowPlayingOverlay {
     var onOpenDestination: ((Destination) -> Void)?
     var chromeWindow: (() -> NSWindow?)?
 
     private let container = NowPlayingContainerView()
-    private var host: NSViewController?
+    private var host: NowPlayingViewController?
+    /// The last page, detached while closed, for the next opening.
+    private var parked: NowPlayingViewController?
     private var isDismissing = false
     private var wantsPresented = false
     private var dismissalHandlers: [() -> Void] = []
@@ -28,6 +31,31 @@ final class NowPlayingOverlay {
         MainWindowVisibility.shared.$isOnScreen
             .sinkDistinctOnMain { [weak self] onScreen in self?.windowOnScreenChanged(onScreen) }
             .store(in: &bag)
+        PlayerService.shared.$currentTrack
+            .map { $0 != nil }
+            .sinkDistinctOnMain { [weak self] hasTrack in if hasTrack { self?.schedulePrebuild() } }
+            .store(in: &bag)
+    }
+
+    /// Builds the page ahead of its first opening, once the app has settled:
+    /// loading and laying it out takes a few dozen milliseconds the opening
+    /// slide would otherwise wait on.
+    private func schedulePrebuild() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, self.host == nil, self.parked == nil, PlayerService.shared.hasCurrentTrack,
+                  MainWindowVisibility.shared.isOnScreen, self.container.bounds.width > 0 else { return }
+            let controller = NowPlayingViewController()
+            controller.view.frame = self.container.bounds
+            // In and straight back out of the window (nothing is drawn in
+            // between): the first attach builds the layer tree and the
+            // bitmaps, which is most of the cost of a first opening.
+            controller.view.isHidden = true
+            self.container.addSubview(controller.view)
+            controller.view.layoutSubtreeIfNeeded()
+            controller.view.removeFromSuperview()
+            controller.view.isHidden = false
+            self.parked = controller
+        }
     }
 
     func install(in view: NSView) {
@@ -37,7 +65,9 @@ final class NowPlayingOverlay {
     }
 
     func layout(in bounds: NSRect) {
+        let firstLayout = container.bounds.width == 0 && bounds.width > 0
         container.frame = bounds
+        if firstLayout { schedulePrebuild() }
         host?.view.frame = container.bounds
     }
 
@@ -62,9 +92,10 @@ final class NowPlayingOverlay {
 
     private func windowOnScreenChanged(_ onScreen: Bool) {
         if onScreen {
-            if wantsPresented { present(animated: false) }
-        } else if host != nil {
-            dismiss(animated: false)
+            if wantsPresented { present(animated: false) } else { schedulePrebuild() }
+        } else {
+            if host != nil { dismiss(animated: false) }
+            parked = nil
         }
     }
 
@@ -77,27 +108,40 @@ final class NowPlayingOverlay {
             return
         }
         guard host == nil else { return }
-        let controller = SwiftUIBridge.controller(
-            NowPlayingView(onOpenDestination: { [weak self] in self?.onOpenDestination?($0) }))
-        // The page is always dark.
-        controller.view.appearance = NSAppearance(named: .darkAqua)
+        let buildStart = CACurrentMediaTime()
+        let reused = parked != nil
+        let controller = parked ?? NowPlayingViewController()
+        parked = nil
+        controller.onOpenDestination = { [weak self] in self?.onOpenDestination?($0) }
         controller.view.frame = container.bounds
         controller.view.autoresizingMask = [.width, .height]
         controller.view.wantsLayer = true
         container.addSubview(controller.view)
+        // Lay the page out now, before the slide starts: the animation then
+        // begins from a finished first frame instead of waiting on it.
+        controller.view.layoutSubtreeIfNeeded()
         host = controller
         container.isActive = true
         container.window?.invalidateCursorRects(for: container)
         animate(controller.view, up: true, animated: animated)
+        controller.view.window?.makeFirstResponder(controller.view)
+        #if DEBUG
+        FramePacingProbe.shared.report(build: CACurrentMediaTime() - buildStart, reused: reused)
+        FramePacingProbe.shared.measure("present", in: container)
+        #endif
     }
 
     private func dismiss(animated: Bool) {
         guard let host, !isDismissing else { return }
         isDismissing = true
+        #if DEBUG
+        if animated { FramePacingProbe.shared.measure("dismiss", in: container) }
+        #endif
         animate(host.view, up: false, animated: animated) { [weak self] in
             guard let self, self.isDismissing, self.host === host else { return }
             host.view.removeFromSuperview()
             self.host = nil
+            if MainWindowVisibility.shared.isOnScreen { self.parked = host }
             self.isDismissing = false
             self.container.isActive = false
             self.container.window?.invalidateCursorRects(for: self.container)
@@ -211,8 +255,8 @@ final class PlayerPanelHost: FlippedView {
 
     private func makeController(_ panel: RightPanel) -> NSViewController {
         switch panel {
-        case .lyrics: return SwiftUIBridge.controller(LyricsPanel())
-        case .queue: return SwiftUIBridge.controller(QueuePanel())
+        case .lyrics: return LyricsPanelViewController()
+        case .queue: return QueuePanelViewController(style: .panel)
         }
     }
 

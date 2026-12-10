@@ -138,15 +138,19 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 /// `snapshot-class:<window class substring>:<path>` (e.g. `Popover`);
 /// `lyrics:on|off`, `lyrics-demo:<progress 0…1|none>:<text>[|<translation>]`,
 /// `lyrics-clear`, `snapshot-lyrics:<path>` (the desktop lyrics box);
-/// `automix-open` (the AutoMix debug window), `front-size:<w>:<h>`.
+/// `automix-open` (the AutoMix debug window), `front-size:<w>:<h>`;
+/// `np:<command>` drives the now-playing page (`NowPlayingDebugHooks`).
 @MainActor
 enum MacShellDebugHooks {
     private static var observer: NSObjectProtocol?
 
     static func install() {
         guard ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS"] == "1", observer == nil else { return }
+        // `KUMONE_DEBUG_HOOKS_CHANNEL` picks another notification name, so
+        // several dev instances on one Mac don't all obey one command.
+        let channel = ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS_CHANNEL"] ?? "app.kumone.debug"
         observer = DistributedNotificationCenter.default().addObserver(
-            forName: .init("app.kumone.debug"), object: nil, queue: .main) { note in
+            forName: .init(channel), object: nil, queue: .main) { note in
             guard let command = note.object as? String else { return }
             MainActor.assumeIsolated { run(command) }
         }
@@ -245,6 +249,8 @@ enum MacShellDebugHooks {
             guard parts.count == 3, let width = Double(parts[1]), let height = Double(parts[2]),
                   let window = NSApp.orderedWindows.first(where: { $0.isVisible }) else { return }
             window.setContentSize(NSSize(width: width, height: height))
+        case "np":
+            NowPlayingDebugHooks.run(command.split(separator: ":").dropFirst().map(String.init))
         case "gate": AppDelegate.shared?.mainWindowController?.debugRoot.debugAnswerGate()
         case "back": shell?.goBack()
         case "settings": AppRouter.shared.presentSettings()

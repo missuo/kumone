@@ -60,12 +60,32 @@ The rewrite is incremental so the app builds and runs at every step:
   `PlayerBarView+Mac.swift`, `AvatarView` in `SidebarViewController+Mac.swift`,
   `OutputDevicePanelController.present(relativeTo:)` (the output-device
   popover) and `ClosureMenuItem` (`MenuBarPlayerViewController+Mac.swift`).
+- Now Playing (native): `NowPlayingViewController` (`Features/Player/
+  NowPlayingViewController+Mac.swift`), presented by `NowPlayingOverlay`
+  (`MainWindowOverlays+Mac.swift`), which prebuilds the page once the app
+  settles and keeps a closed page parked for the next opening. Its pieces:
+  `LyricsListView` (`LyricsListView+Mac.swift` — the virtualised synced
+  lyrics list, `Metrics.nowPlaying` / `.panel`, karaoke wipe, user-scroll
+  hold, click-to-seek, `lyricsFontScale`; `LyricsFeed` is the lyrics + cursor
+  source it and the panels share), `NowPlayingControls+Mac.swift`
+  (`NowPlayingCircleButton`, `NowPlayingPlayButton`, `NowPlayingRouteButton`,
+  `NowPlayingScrubberView`, `TrackLinksView`, `ColumnSwitchView`,
+  `NSTextField.textSize`), the vinyl `TurntableView`
+  (`Vinyl/VinylTurntableView+Mac.swift`, bitmaps from the platform-neutral
+  `Vinyl/VinylDrawing.swift`), and the right-hand panels
+  `LyricsPanelViewController` / `QueuePanelViewController(style:)`
+  (`Panels+Mac.swift`; `.popover` is the page's queue button, #187).
+  `np:<command>` debug hooks (`NowPlayingDebugHooks`) drive it — demo
+  lyrics, active line, paused playhead, mode, column, queue, size, Esc —
+  and every open prints `PACING build …` (main-thread cost before the slide).
 - Native macOS extras: menu bar popover (`MenuBarPlayerViewController`),
   desktop lyrics (`DesktopLyrics.swift`, a nonactivating `KeylessPanel` —
   keep it that way, #187/#234), AutoMix debug window
   (`AutoMixDebugViewController`, DEBUG).
 - DEBUG builds launched with `KUMONE_DEBUG_HOOKS=1` accept distributed
-  notifications (`app.kumone.debug`, see `MacShellDebugHooks`) to drive the
+  notifications (`app.kumone.debug`, or the name in
+  `KUMONE_DEBUG_HOOKS_CHANNEL` — use your own when several dev instances
+  run on one Mac, or they all obey one command; see `MacShellDebugHooks`) to drive the
   shell and snapshot windows without clicks (including `snapshot-menubar:`,
   `snapshot-lyrics:`, `lyrics-demo:`, `devices-open`, `snapshot-class:`,
   `automix-open`, `front-size:` — see the list on `MacShellDebugHooks`);

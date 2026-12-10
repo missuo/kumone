@@ -736,3 +736,9 @@
 // Artist songs (#208)
 "热门" = "Popular";
 "最新" = "Latest";
+
+/* Native now-playing page: lyrics size menu (#187) */
+"歌词字号" = "Lyrics Size";
+"放大歌词" = "Larger Lyrics";
+"缩小歌词" = "Smaller Lyrics";
+"恢复默认字号" = "Default Size";
