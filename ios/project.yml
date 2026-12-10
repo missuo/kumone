@@ -24,6 +24,12 @@ targets:
     platform: iOS
     sources:
       - KumoneIOS
+      # The App Shortcuts provider (Siri phrases) has to be compiled into the
+      # app target itself: the App Intents metadata processor merges intents
+      # in from KumoneCore but only takes App Shortcuts from the app's own
+      # module. The macOS executable compiles the same file.
+      - path: ../Sources/KumoneLauncher/KumoneAppShortcuts.swift
+        buildPhase: sources
       - path: ../Sources/Kumone/Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
       - path: ../Sources/Kumone/Resources

@@ -10,6 +10,10 @@ StemSetup.install()
 // the full-lane provider too.
 MainActor.assumeIsolated {
     StemModelDownloader.shared.onInstalled = { StemSetup.install() }
+    // Siri / Shortcuts: keep the "播放歌单 <name>" phrases in step with the
+    // account's playlists. The provider lives in this module; see
+    // KumoneAppShortcuts.swift.
+    AppShortcutsRegistration.install(KumoneAppShortcuts.self)
 }
 KumoneApp.main()
 #endif

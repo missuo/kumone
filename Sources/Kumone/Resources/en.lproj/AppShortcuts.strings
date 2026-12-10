@@ -1,0 +1,42 @@
+/* Siri phrases (App Shortcuts). Keys are the source phrases in
+   Sources/KumoneLauncher/KumoneAppShortcuts.swift; ${applicationName} is the
+   app's name and ${playlist} a playlist name. */
+
+// Play a song
+"用${applicationName}播放歌曲" = "Play a song in ${applicationName}";
+"用${applicationName}放一首歌" = "Play a song with ${applicationName}";
+"在${applicationName}里点歌" = "Find a song in ${applicationName}";
+
+// Play a playlist
+"用${applicationName}播放歌单${playlist}" = "Play the playlist ${playlist} in ${applicationName}";
+"用${applicationName}播放${playlist}" = "Play ${playlist} in ${applicationName}";
+"用${applicationName}播放歌单" = "Play a playlist in ${applicationName}";
+
+// Daily recommendations
+"用${applicationName}播放每日推荐" = "Play my daily recommendations in ${applicationName}";
+"用${applicationName}听每日推荐" = "Play daily recommendations with ${applicationName}";
+"${applicationName}每日推荐" = "${applicationName} daily recommendations";
+
+// Liked songs
+"用${applicationName}播放我喜欢的音乐" = "Play my liked songs in ${applicationName}";
+"用${applicationName}听我喜欢的歌" = "Play my favorite songs in ${applicationName}";
+"用${applicationName}播放我的红心歌曲" = "Play my liked songs with ${applicationName}";
+
+// Personal FM
+"用${applicationName}播放私人漫游" = "Play Personal FM in ${applicationName}";
+"用${applicationName}开始漫游" = "Start Personal FM in ${applicationName}";
+"用${applicationName}播放私人FM" = "Play my radio in ${applicationName}";
+
+// Like the current song
+"用${applicationName}收藏这首歌" = "Like this song in ${applicationName}";
+"在${applicationName}里喜欢这首歌" = "Add this song to my liked songs in ${applicationName}";
+
+// Transport
+"暂停${applicationName}" = "Pause ${applicationName}";
+"用${applicationName}暂停播放" = "Pause the music in ${applicationName}";
+"继续播放${applicationName}" = "Resume ${applicationName}";
+"用${applicationName}继续播放" = "Resume the music in ${applicationName}";
+"${applicationName}下一首" = "Next song in ${applicationName}";
+"用${applicationName}播放下一首" = "Skip to the next song in ${applicationName}";
+"${applicationName}上一首" = "Previous song in ${applicationName}";
+"用${applicationName}播放上一首" = "Go back a song in ${applicationName}";

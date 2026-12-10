@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		37A7A8CCC1891436A0367530 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = AFE2C8AFE097D6A514E82AA7 /* Localizable.strings */; };
+		3D2B7C1DE70936C11AC7AA28 /* KumoneAppShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E8E9269B400B1C5D2A037E /* KumoneAppShortcuts.swift */; };
+		608AB4FA2FDBF9836C07A710 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 2D0248A5139E382C790F3FFA /* AppShortcuts.strings */; };
 		69F9DF0E863EFB197513936E /* KumoneIOSUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A9033A23C5610F19ABA3774 /* KumoneIOSUITests.swift */; };
 		912D4F61C71BE306BABD494B /* KumoneIOSFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 2D74B41A7A94ABA39956EC55 /* KumoneIOSFeature */; };
 		C2D27A1CAB9C74AB85AE8166 /* KumoneIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A494667EB444A90236506102 /* KumoneIOSApp.swift */; };
@@ -40,6 +42,9 @@
 		7A9033A23C5610F19ABA3774 /* KumoneIOSUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KumoneIOSUITests.swift; sourceTree = "<group>"; };
 		8B9C6A5A61A6330586810260 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A494667EB444A90236506102 /* KumoneIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KumoneIOSApp.swift; sourceTree = "<group>"; };
+		D4E8E9269B400B1C5D2A037E /* KumoneAppShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KumoneAppShortcuts.swift; sourceTree = "<group>"; };
+		DF200678E9811A5923B63FC9 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
+		E2DABDAF8255027135A57193 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/AppShortcuts.strings"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -102,6 +107,14 @@
 			path = Kumone;
 			sourceTree = "<group>";
 		};
+		978B0FE7CA8FC5BFE26A2CD4 /* KumoneLauncher */ = {
+			isa = PBXGroup;
+			children = (
+				D4E8E9269B400B1C5D2A037E /* KumoneAppShortcuts.swift */,
+			);
+			path = KumoneLauncher;
+			sourceTree = "<group>";
+		};
 		9C2BFF3109E01BC79A4469A4 /* KumoneIOS */ = {
 			isa = PBXGroup;
 			children = (
@@ -116,6 +129,7 @@
 			isa = PBXGroup;
 			children = (
 				7BB1794256A15BBEBBB7BE10 /* Kumone */,
+				978B0FE7CA8FC5BFE26A2CD4 /* KumoneLauncher */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -141,6 +155,7 @@
 			isa = PBXGroup;
 			children = (
 				07C790DFE6D836026CD01D00 /* PrivacyInfo.xcprivacy */,
+				2D0248A5139E382C790F3FFA /* AppShortcuts.strings */,
 				AFE2C8AFE097D6A514E82AA7 /* Localizable.strings */,
 			);
 			path = Resources;
@@ -235,6 +250,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				608AB4FA2FDBF9836C07A710 /* AppShortcuts.strings in Resources */,
 				C777A61B1DD211B6FF64D88B /* Assets.xcassets in Resources */,
 				37A7A8CCC1891436A0367530 /* Localizable.strings in Resources */,
 				EC74DAC7ED94A1CFD01A6BB9 /* PrivacyInfo.xcprivacy in Resources */,
@@ -256,6 +272,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3D2B7C1DE70936C11AC7AA28 /* KumoneAppShortcuts.swift in Sources */,
 				C2D27A1CAB9C74AB85AE8166 /* KumoneIOSApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -271,6 +288,15 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
+		2D0248A5139E382C790F3FFA /* AppShortcuts.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				DF200678E9811A5923B63FC9 /* en */,
+				E2DABDAF8255027135A57193 /* zh-Hans */,
+			);
+			name = AppShortcuts.strings;
+			sourceTree = "<group>";
+		};
 		AFE2C8AFE097D6A514E82AA7 /* Localizable.strings */ = {
 			isa = PBXVariantGroup;
 			children = (
