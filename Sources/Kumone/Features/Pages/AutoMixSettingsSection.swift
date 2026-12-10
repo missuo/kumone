@@ -10,6 +10,18 @@ struct AutoMixSettingsSection: View {
             Text("让歌曲丝滑衔接，让听感更流畅")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if !settings.automixEnabled {
+                Toggle(isOn: $settings.spatialAudioPlaybackEnabled) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("空间音频")
+                        Text("使用系统播放器，支持 AirPods 空间音频；歌曲之间不再无缝衔接。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityLabel("空间音频")
+                .accessibilityHint("使用系统播放器，支持 AirPods 空间音频；歌曲之间不再无缝衔接。")
+            }
             if settings.automixEnabled {
                 Toggle("自动过渡", isOn: $settings.automixTransitionsEnabled)
                 Toggle(isOn: $settings.automixOrderEnabled) {
