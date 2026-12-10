@@ -4,6 +4,14 @@ import KumoneIOSFeature
 @main
 struct KumoneIOSApp: App {
     @UIApplicationDelegateAdaptor(DownloadAppDelegate.self) private var downloadDelegate
+
+    init() {
+        // Siri / Shortcuts: keep the "播放歌单 <name>" phrases in step with the
+        // account's playlists. The provider is compiled into this target from
+        // Sources/KumoneLauncher/KumoneAppShortcuts.swift (see project.yml).
+        AppShortcutsRegistration.install(KumoneAppShortcuts.self)
+    }
+
     var body: some Scene {
         WindowGroup {
             IOSMainWindow()

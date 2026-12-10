@@ -708,6 +708,45 @@
 "无法识别这首歌曲" = "Unable to identify this song";
 "无法识别这条评论" = "Unable to identify this comment";
 
+// Siri & Shortcuts (Sources/Kumone/Intents). Spoken aloud, so keep them short.
+"播放歌曲" = "Play Song";
+"歌名" = "Song";
+"播放每日推荐" = "Play Daily Recommendations";
+"播放我喜欢的音乐" = "Play Liked Songs";
+"播放私人漫游" = "Play Personal FM";
+"播放歌单" = "Play Playlist";
+"暂停播放" = "Pause";
+"喜欢当前歌曲" = "Like Current Song";
+"在 Kumone 中搜索一首歌并播放最匹配的结果。" = "Searches Kumone for a song and plays the best match.";
+"在 Kumone 中播放今天的每日推荐。" = "Plays today's daily recommendations in Kumone.";
+"在 Kumone 中播放「我喜欢的音乐」歌单。" = "Plays your Liked Songs playlist in Kumone.";
+"在 Kumone 中开始私人漫游（私人 FM）。" = "Starts Personal FM in Kumone.";
+"在 Kumone 中播放你创建或收藏的歌单。" = "Plays a playlist you created or saved in Kumone.";
+"暂停 Kumone 正在播放的音乐。" = "Pauses the music playing in Kumone.";
+"从暂停的地方继续播放。" = "Resumes playback where it paused.";
+"跳到下一首歌。" = "Skips to the next song.";
+"回到上一首歌。" = "Goes back to the previous song.";
+"把正在播放的歌加入「我喜欢的音乐」。" = "Adds the song that's playing to your Liked Songs.";
+"你想听哪首歌？" = "Which song would you like to hear?";
+"你想听哪个歌单？" = "Which playlist would you like to hear?";
+"播放 ${query}" = "Play ${query}";
+"播放歌单 ${playlist}" = "Play playlist ${playlist}";
+"正在播放%@，%@" = "Now playing %@ by %@";
+"正在播放每日推荐" = "Playing your daily recommendations";
+"正在播放我喜欢的音乐" = "Playing your liked songs";
+"开始私人漫游" = "Starting Personal FM";
+"正在播放歌单「%@」" = "Playing the playlist “%@”";
+"已把%@加入我喜欢的音乐" = "Added %@ to your liked songs";
+"%@已经在我喜欢的音乐里了" = "%@ is already in your liked songs";
+"请先打开 Kumone 完成首次设置。" = "Open Kumone first to finish setting it up.";
+"你还没有登录 Kumone，请先打开 App 登录。" = "You're not signed in to Kumone. Open the app to sign in first.";
+"没有找到“%@”。" = "I couldn't find “%@”.";
+"“%@”暂时无法播放。" = "“%@” can't be played right now.";
+"没有找到这个歌单。" = "I couldn't find that playlist.";
+"这里暂时没有可以播放的歌曲。" = "There's nothing to play there yet.";
+"Kumone 现在没有在播放音乐。" = "Kumone isn't playing anything right now.";
+"网络好像有问题，请稍后再试。" = "There seems to be a network problem. Try again later.";
+"网易云音乐暂时没有响应，请稍后再试。" = "NetEase Cloud Music isn't responding. Try again later.";
 // Artist songs (#208)
 "热门" = "Popular";
 "最新" = "Latest";

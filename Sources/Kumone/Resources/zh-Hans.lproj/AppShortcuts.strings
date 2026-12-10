@@ -1,0 +1,41 @@
+/* Siri 短语（App Shortcuts）。键是 Sources/KumoneLauncher/KumoneAppShortcuts.swift
+   中的源短语，${applicationName} 是 App 名称，${playlist} 是歌单名。 */
+
+// 播放歌曲
+"用${applicationName}播放歌曲" = "用${applicationName}播放歌曲";
+"用${applicationName}放一首歌" = "用${applicationName}放一首歌";
+"在${applicationName}里点歌" = "在${applicationName}里点歌";
+
+// 播放歌单
+"用${applicationName}播放歌单${playlist}" = "用${applicationName}播放歌单${playlist}";
+"用${applicationName}播放${playlist}" = "用${applicationName}播放${playlist}";
+"用${applicationName}播放歌单" = "用${applicationName}播放歌单";
+
+// 每日推荐
+"用${applicationName}播放每日推荐" = "用${applicationName}播放每日推荐";
+"用${applicationName}听每日推荐" = "用${applicationName}听每日推荐";
+"${applicationName}每日推荐" = "${applicationName}每日推荐";
+
+// 我喜欢的音乐
+"用${applicationName}播放我喜欢的音乐" = "用${applicationName}播放我喜欢的音乐";
+"用${applicationName}听我喜欢的歌" = "用${applicationName}听我喜欢的歌";
+"用${applicationName}播放我的红心歌曲" = "用${applicationName}播放我的红心歌曲";
+
+// 私人漫游
+"用${applicationName}播放私人漫游" = "用${applicationName}播放私人漫游";
+"用${applicationName}开始漫游" = "用${applicationName}开始漫游";
+"用${applicationName}播放私人FM" = "用${applicationName}播放私人FM";
+
+// 喜欢当前歌曲
+"用${applicationName}收藏这首歌" = "用${applicationName}收藏这首歌";
+"在${applicationName}里喜欢这首歌" = "在${applicationName}里喜欢这首歌";
+
+// 播放控制
+"暂停${applicationName}" = "暂停${applicationName}";
+"用${applicationName}暂停播放" = "用${applicationName}暂停播放";
+"继续播放${applicationName}" = "继续播放${applicationName}";
+"用${applicationName}继续播放" = "用${applicationName}继续播放";
+"${applicationName}下一首" = "${applicationName}下一首";
+"用${applicationName}播放下一首" = "用${applicationName}播放下一首";
+"${applicationName}上一首" = "${applicationName}上一首";
+"用${applicationName}播放上一首" = "用${applicationName}播放上一首";
