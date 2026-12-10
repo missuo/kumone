@@ -2,19 +2,34 @@
 // `CardGridLayout` — the SwiftUI `CardGrid` / `ToplistGrid` columns for an
 // `NSCollectionView`: `GridItem(.adaptive(minimum:maximum:))` columns with
 // fixed spacing, as many as fit the width, each at most `maxColumnWidth`
-// wide and left-aligned. Rows are `itemHeight` tall. Supports the flow
-// layout's header/footer (`headerReferenceSize` / `footerReferenceSize`),
-// whose widths follow the collection view.
+// wide and left-aligned. Rows are `itemHeight` tall. Supports a section
+// header/footer (`headerReferenceSize` / `footerReferenceSize`, the names
+// the flow layout used), whose widths follow the collection view.
 import AppKit
 
-final class CardGridLayout: NSCollectionViewFlowLayout {
+final class CardGridLayout: NSCollectionViewLayout {
     var minColumnWidth: CGFloat { didSet { invalidateLayout() } }
     var maxColumnWidth: CGFloat { didSet { invalidateLayout() } }
     var itemHeight: CGFloat { didSet { invalidateLayout() } }
     var columnSpacing: CGFloat { didSet { invalidateLayout() } }
     var horizontalInset: CGFloat { didSet { invalidateLayout() } }
+    /// Space between rows.
+    var minimumLineSpacing: CGFloat { didSet { invalidateLayout() } }
+    /// Only `top` and `bottom` are used: the sides are `horizontalInset`.
+    var sectionInset = NSEdgeInsetsZero { didSet { invalidateLayout() } }
+    /// Header and footer heights (widths follow the collection view).
+    var headerReferenceSize = NSSize.zero { didSet { invalidateLayout() } }
+    var footerReferenceSize = NSSize.zero { didSet { invalidateLayout() } }
+
+    // Every frame is computed here from the current width — rows are simply
+    // index / columns. (A flow layout used to break the rows and a modulo
+    // placed the columns; after the page width changed the two disagreed and
+    // cards overlapped or landed in the wrong column.)
+    private var items: [IndexPath: NSCollectionViewLayoutAttributes] = [:]
+    private var headers: [IndexPath: NSCollectionViewLayoutAttributes] = [:]
+    private var footers: [IndexPath: NSCollectionViewLayoutAttributes] = [:]
+    private var contentSize = NSSize.zero
     private var preparedWidth: CGFloat = -1
-    private var columnCount = 1
 
     init(minColumnWidth: CGFloat = Theme.Layout.cardSize, maxColumnWidth: CGFloat = Theme.Layout.cardSize + 40,
          itemHeight: CGFloat, columnSpacing: CGFloat = 20, rowSpacing: CGFloat = 24,
@@ -24,10 +39,8 @@ final class CardGridLayout: NSCollectionViewFlowLayout {
         self.itemHeight = itemHeight
         self.columnSpacing = columnSpacing
         self.horizontalInset = horizontalInset
+        self.minimumLineSpacing = rowSpacing
         super.init()
-        scrollDirection = .vertical
-        minimumInteritemSpacing = columnSpacing
-        minimumLineSpacing = rowSpacing
     }
 
     @available(*, unavailable)
@@ -40,52 +53,81 @@ final class CardGridLayout: NSCollectionViewFlowLayout {
         return (count, max(1, floor(column)))
     }
 
-    override func prepare() {
-        if let collectionView {
-            let width = collectionView.bounds.width - 2 * horizontalInset
-            let columns = Self.columns(width: width, minimum: minColumnWidth, maximum: maxColumnWidth,
-                                       spacing: columnSpacing)
-            minimumInteritemSpacing = columnSpacing
-            columnCount = columns.count
-            itemSize = NSSize(width: columns.width, height: itemHeight)
-            // Left-aligned like the SwiftUI grid: what the columns leave over
-            // goes to the trailing inset, so the flow layout cannot spread it.
-            let used = CGFloat(columns.count) * columns.width + CGFloat(columns.count - 1) * columnSpacing
-            let spare = max(0, width - used)
-            sectionInset = NSEdgeInsets(top: sectionInset.top, left: horizontalInset,
-                                        bottom: sectionInset.bottom, right: horizontalInset + spare)
-            preparedWidth = collectionView.bounds.width
-            if headerReferenceSize.height > 0 {
-                headerReferenceSize = NSSize(width: collectionView.bounds.width, height: headerReferenceSize.height)
-            }
-            if footerReferenceSize.height > 0 {
-                footerReferenceSize = NSSize(width: collectionView.bounds.width, height: footerReferenceSize.height)
-            }
-        }
-        super.prepare()
+    /// The width the grid lays out for: the visible width of the scroll
+    /// view, which follows a resize at once (the document view's own frame
+    /// can lag a pass behind).
+    private var layoutWidth: CGFloat {
+        guard let collectionView else { return 0 }
+        return collectionView.enclosingScrollView?.contentView.bounds.width ?? collectionView.bounds.width
     }
 
-    // A short last row stays left-aligned (the flow layout would spread it).
-    override func layoutAttributesForElements(in rect: NSRect) -> [NSCollectionViewLayoutAttributes] {
-        let attributes = super.layoutAttributesForElements(in: rect)
-        for item in attributes where item.representedElementCategory == .item {
-            if let indexPath = item.indexPath { item.frame.origin.x = columnX(for: indexPath.item) }
+    override func prepare() {
+        super.prepare()
+        items.removeAll(keepingCapacity: true)
+        headers.removeAll(keepingCapacity: true)
+        footers.removeAll(keepingCapacity: true)
+        guard let collectionView else { contentSize = .zero; return }
+        let width = layoutWidth
+        let columns = Self.columns(width: width - 2 * horizontalInset, minimum: minColumnWidth,
+                                   maximum: maxColumnWidth, spacing: columnSpacing)
+        var y: CGFloat = 0
+        for section in 0..<collectionView.numberOfSections {
+            if headerReferenceSize.height > 0 {
+                let path = IndexPath(item: 0, section: section)
+                let attributes = NSCollectionViewLayoutAttributes(
+                    forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader, with: path)
+                attributes.frame = NSRect(x: 0, y: y, width: width, height: headerReferenceSize.height)
+                headers[path] = attributes
+                y += headerReferenceSize.height
+            }
+            y += sectionInset.top
+            let count = collectionView.numberOfItems(inSection: section)
+            for item in 0..<count {
+                let path = IndexPath(item: item, section: section)
+                let row = item / columns.count, column = item % columns.count
+                let attributes = NSCollectionViewLayoutAttributes(forItemWith: path)
+                attributes.frame = NSRect(x: horizontalInset + CGFloat(column) * (columns.width + columnSpacing),
+                                          y: y + CGFloat(row) * (itemHeight + minimumLineSpacing),
+                                          width: columns.width, height: itemHeight)
+                items[path] = attributes
+            }
+            let rows = (count + columns.count - 1) / columns.count
+            if rows > 0 { y += CGFloat(rows) * itemHeight + CGFloat(rows - 1) * minimumLineSpacing }
+            y += sectionInset.bottom
+            if footerReferenceSize.height > 0 {
+                let path = IndexPath(item: 0, section: section)
+                let attributes = NSCollectionViewLayoutAttributes(
+                    forSupplementaryViewOfKind: NSCollectionView.elementKindSectionFooter, with: path)
+                attributes.frame = NSRect(x: 0, y: y, width: width, height: footerReferenceSize.height)
+                footers[path] = attributes
+                y += footerReferenceSize.height
+            }
         }
-        return attributes
+        contentSize = NSSize(width: width, height: y)
+        preparedWidth = width
+    }
+
+    override var collectionViewContentSize: NSSize { contentSize }
+
+    override func layoutAttributesForElements(in rect: NSRect) -> [NSCollectionViewLayoutAttributes] {
+        (Array(headers.values) + Array(items.values) + Array(footers.values)).filter { $0.frame.intersects(rect) }
     }
 
     override func layoutAttributesForItem(at indexPath: IndexPath) -> NSCollectionViewLayoutAttributes? {
-        let attributes = super.layoutAttributesForItem(at: indexPath)
-        attributes?.frame.origin.x = columnX(for: indexPath.item)
-        return attributes
+        items[indexPath]
     }
 
-    private func columnX(for index: Int) -> CGFloat {
-        horizontalInset + CGFloat(index % max(1, columnCount)) * (itemSize.width + columnSpacing)
+    override func layoutAttributesForSupplementaryView(ofKind elementKind: NSCollectionView.SupplementaryElementKind,
+                                                       at indexPath: IndexPath) -> NSCollectionViewLayoutAttributes? {
+        switch elementKind {
+        case NSCollectionView.elementKindSectionHeader: return headers[indexPath]
+        case NSCollectionView.elementKindSectionFooter: return footers[indexPath]
+        default: return nil
+        }
     }
 
     override func shouldInvalidateLayout(forBoundsChange newBounds: NSRect) -> Bool {
-        abs(newBounds.width - preparedWidth) > 0.5 || super.shouldInvalidateLayout(forBoundsChange: newBounds)
+        abs(layoutWidth - preparedWidth) > 0.5
     }
 }
 

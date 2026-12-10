@@ -54,6 +54,10 @@ final class MainShellViewController: NSViewController {
 
     private(set) var isSidebarOpen = true
     private var isSliding = false
+    /// While the sidebar slides, the page's content keeps the wider of its
+    /// start and end widths (the column clips it), so it is laid out once
+    /// instead of reflowing every frame — that reflow cost 9–18 ms a frame.
+    private var slideContentWidth: CGFloat?
     private var slideEnd: DispatchWorkItem?
     private var toggleTrailingEdge: CGFloat = 0
     private var selection: SidebarItem = .home
@@ -144,7 +148,8 @@ final class MainShellViewController: NSViewController {
     private func layoutPageColumn() {
         let bounds = pageColumn.bounds
         let band = bandHeight
-        stack.view.frame = NSRect(x: 0, y: band, width: bounds.width, height: max(0, bounds.height - band))
+        let contentWidth = slideContentWidth.map { max($0, bounds.width) } ?? bounds.width
+        stack.view.frame = NSRect(x: 0, y: band, width: contentWidth, height: max(0, bounds.height - band))
         ambient.frame = bounds
         self.band.frame = NSRect(x: 0, y: 0, width: bounds.width, height: band)
         updateBandTitleInset()
@@ -182,6 +187,9 @@ final class MainShellViewController: NSViewController {
                             height: view.bounds.height)
         if isSidebarOpen { sidebarPanel.isHidden = false }
         sidebarPanel.alphaValue = 1
+        slideContentWidth = max(pageColumn.frame.width, target.width)
+        layoutPageColumn()
+        stack.view.layoutSubtreeIfNeeded()
         #if DEBUG
         FramePacingProbe.shared.measure("sidebar", in: view, duration: SidebarMetrics.slideDuration - 0.02)
         #endif
@@ -199,6 +207,8 @@ final class MainShellViewController: NSViewController {
             guard let self else { return }
             self.isSliding = false
             self.pageColumn.isSliding = false
+            self.slideContentWidth = nil
+            self.layoutPageColumn()
             // Covered by the page while hidden; out of the way once it is.
             self.sidebarPanel.alphaValue = self.isSidebarOpen ? 1 : 0
             self.sidebarPanel.allowsInteraction = self.isSidebarOpen
