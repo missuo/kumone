@@ -106,6 +106,20 @@ private struct ShellTour {
             app.swipeDown(velocity: .fast)
             sleep(1)
         }
+        if steps.contains("openurl") {
+            // A kumone:// link opens the page it names (#160).
+            XCUIDevice.shared.system.open(URL(string: "kumone://playlist/3778678")!)
+            let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            let open = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch
+            if open.waitForExistence(timeout: 5) { open.tap() }
+            sleep(6)
+            shot("50-openurl-playlist")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            sleep(2)
+        }
+        if steps.contains("search") {
+            searchTour(query: ProcessInfo.processInfo.environment["KUMONE_SEARCH_QUERY"] ?? "周杰伦")
+        }
         if steps.contains("ipad") {
             let sidebarExplore = app.cells.matching(NSPredicate(format: "label IN %@", ["精选", "Explore"])).firstMatch
             if sidebarExplore.waitForExistence(timeout: 3) { sidebarExplore.tap() }
@@ -181,6 +195,82 @@ private struct ShellTour {
         }
     }
 
+    /// The search page: empty state, suggestions while typing, results by
+    /// tab, then a song's comments, their order, a reply thread and the
+    /// share picture.
+    private func searchTour(query: String) {
+        if app.tabBars.count > 0 || app.buttons.matching(NSPredicate(format: "label IN %@", ["搜索", "Search"])).count > 0 {
+            tapTab(["搜索", "Search"])
+        }
+        sleep(3)
+        shot("30-search-empty")
+        let field = app.searchFields.firstMatch
+        guard field.waitForExistence(timeout: 5) else { shot("30-no-search-field"); return }
+        field.tap()
+        field.typeText(query)
+        sleep(4)
+        shot("31-search-suggestions")
+        field.typeText("\n")
+        sleep(6)
+        shot("32-search-all")
+        app.swipeUp(velocity: .slow)
+        sleep(2)
+        shot("32b-search-all-scrolled")
+        app.swipeDown(velocity: .fast)
+        sleep(1)
+        let picker = app.segmentedControls["searchTabPicker"]
+        if picker.waitForExistence(timeout: 3) {
+            picker.buttons.element(boundBy: 4).tap()
+            sleep(5)
+            shot("33-search-playlists")
+            picker.buttons.element(boundBy: 1).tap()
+            sleep(5)
+            shot("34-search-songs")
+        }
+        let row = app.collectionViews["searchResults"].cells.element(boundBy: 1)
+        guard row.waitForExistence(timeout: 5) else { return }
+        row.press(forDuration: 1.2)
+        sleep(2)
+        shot("35-song-menu")
+        let comments = app.buttons.matching(NSPredicate(format: "label IN %@", ["查看评论", "View Comments"])).firstMatch
+        guard comments.waitForExistence(timeout: 3) else { return }
+        comments.tap()
+        sleep(6)
+        shot("36-comments-medium")
+        // Drag the sheet's grabber up to the large detent.
+        let grabber = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.485))
+        grabber.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)))
+        sleep(3)
+        shot("37-comments-large")
+        let sort = app.segmentedControls["songCommentsSort"]
+        if sort.waitForExistence(timeout: 3) {
+            sort.buttons.element(boundBy: 1).tap()
+            sleep(5)
+            shot("38-comments-hot")
+        }
+        let replies = app.buttons["songCommentRepliesButton"].firstMatch
+        if replies.waitForExistence(timeout: 5) {
+            replies.tap()
+            sleep(5)
+            shot("39-comment-floor")
+            let back = app.buttons["commentFloorBack"].firstMatch
+            if back.exists { back.tap(); sleep(2) }
+        }
+        let comment = app.cells["songCommentRow"].firstMatch
+        if comment.waitForExistence(timeout: 3) {
+            comment.press(forDuration: 1.2)
+            sleep(2)
+            let share = app.buttons.matching(NSPredicate(format: "label IN %@", ["分享评论", "Share Comment"])).firstMatch
+            if share.waitForExistence(timeout: 3) {
+                share.tap()
+                sleep(6)
+                shot("40-comment-share")
+                app.swipeDown(velocity: .fast)
+                sleep(2)
+            }
+        }
+    }
+
     private func tapTab(_ labels: [String]) {
         let predicate = NSPredicate(format: "label IN %@", labels)
         let candidates = [app.tabBars.buttons.matching(predicate).firstMatch,
@@ -210,6 +300,16 @@ private struct ShellTour {
 
     private func shot(_ name: String) {
         let url = URL(fileURLWithPath: directory).appendingPathComponent("\(name).png")
+        // A busy host can time out XCUIScreen; `KUMONE_HOST_SHOTS=1` asks the
+        // host instead (it watches for `<name>.request` and writes the PNG
+        // with `simctl io screenshot`).
+        if ProcessInfo.processInfo.environment["KUMONE_HOST_SHOTS"] == "1" {
+            let request = URL(fileURLWithPath: directory).appendingPathComponent("\(name).request")
+            try? Data().write(to: request)
+            let deadline = Date().addingTimeInterval(120)
+            while !FileManager.default.fileExists(atPath: url.path), Date() < deadline { usleep(200_000) }
+            return
+        }
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
     }
 }

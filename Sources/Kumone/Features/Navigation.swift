@@ -161,8 +161,8 @@ struct DestinationsModifier: ViewModifier {
                     CollectionsView()
                 case .cloud:
                     CloudView()
-                case .search(let query):
-                    SearchView(query: query)
+                case .search:
+                    NativeDestinationView(destination: destination)
                 }
             }
             .playerContentInset()
@@ -215,4 +215,28 @@ struct PlayerClearanceSpacer: View {
         )
         #endif
     }
+}
+
+/// A native page shown inside a SwiftUI navigation stack (the legacy
+/// SwiftUI window), for destinations that are no longer SwiftUI views.
+struct NativeDestinationView: View {
+    let destination: Destination
+
+    var body: some View {
+        Host(destination: destination).ignoresSafeArea()
+    }
+
+    #if os(macOS)
+    private struct Host: NSViewControllerRepresentable {
+        let destination: Destination
+        func makeNSViewController(context: Context) -> NSViewController { DestinationControllers.make(destination) }
+        func updateNSViewController(_ controller: NSViewController, context: Context) {}
+    }
+    #else
+    private struct Host: UIViewControllerRepresentable {
+        let destination: Destination
+        func makeUIViewController(context: Context) -> UIViewController { DestinationControllers.make(destination) }
+        func updateUIViewController(_ controller: UIViewController, context: Context) {}
+    }
+    #endif
 }

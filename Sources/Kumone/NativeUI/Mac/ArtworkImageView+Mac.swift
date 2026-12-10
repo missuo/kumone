@@ -19,6 +19,10 @@ final class ArtworkImageView: NSView {
     /// `.primary.opacity(x)` hairline border, nil for none.
     var borderOpacity: CGFloat? { didSet { updateColors() } }
     var showsPlaceholderGlyph = true { didSet { glyphView.isHidden = !showsPlaceholderGlyph || image != nil } }
+    /// The placeholder's SF Symbol (`person.fill` for avatars).
+    var placeholderSymbol = "music.note" { didSet { needsLayout = true } }
+    /// The placeholder glyph's largest point size.
+    var placeholderSymbolSize: CGFloat = 20 { didSet { needsLayout = true } }
 
     private(set) var image: NSImage?
     private let imageLayer = CALayer()
@@ -62,8 +66,8 @@ final class ArtworkImageView: NSView {
         imageLayer.frame = bounds
         layer?.cornerRadius = isCircular ? min(bounds.width, bounds.height) / 2 : cornerRadius
         CATransaction.commit()
-        let glyphSize = min(20, bounds.height * 0.5)
-        glyphView.image = NSImage.symbol("music.note", pointSize: max(8, glyphSize), weight: .medium)
+        let glyphSize = min(placeholderSymbolSize, bounds.height * 0.5)
+        glyphView.image = NSImage.symbol(placeholderSymbol, pointSize: max(8, glyphSize), weight: .medium)
         glyphView.frame = bounds
     }
 

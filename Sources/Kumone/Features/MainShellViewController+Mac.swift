@@ -257,7 +257,7 @@ final class MainShellViewController: NSViewController {
         case .home: return SwiftUIBridge.page(HomeView())
         case .explore: return SwiftUIBridge.page(ExploreView())
         case .fm: return SwiftUIBridge.page(FMView())
-        case .search: return SwiftUIBridge.page(SearchView(query: ""))
+        case .search: return SearchViewController(query: "")
         case .likedSongs:
             if let playlist = account.likedSongsPlaylist {
                 likedSongsRootID = playlist.id

@@ -20,11 +20,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     var shell: MainShellViewController? { root.shell }
     #if DEBUG
     var debugRoot: MainRootViewController { root }
+    var debugSuggestions: SearchSuggestionsController { suggestions }
     #endif
 
     private let toggleButton = IconButton(symbol: "sidebar.leading", size: 15, side: 32, height: 28,
                                           help: String(localized: "显示或隐藏边栏 (⌃⌘S)"))
     private let searchField = CapsuleSearchField()
+    private lazy var suggestions = SearchSuggestionsController(field: searchField)
     private var toolbarItemsFaded = false
     private var toolbarItemsHidden = false
     private var bag = CancellableBag()
@@ -66,9 +68,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         toggleButton.hoverFill = .primary(0.06)
         toggleButton.pressScale = 1
         toggleButton.postsFrameChangedNotifications = true
-        searchField.onSubmit = { [weak self] query in
-            self?.shell?.openDestination(.search(query))
+        // A pasted share link opens its page (#160); other text is searched
+        // and remembered. The dropdown suggests as you type (#238).
+        let search: (String) -> Void = { [weak self] text in
+            SearchSubmission.submit(text) { self?.shell?.openDestination(.search($0)) }
         }
+        searchField.onSubmit = search
+        suggestions.onSearch = search
 
         window.contentViewController = root
         window.setContentSize(NSSize(width: Theme.Layout.defaultWindowWidth,

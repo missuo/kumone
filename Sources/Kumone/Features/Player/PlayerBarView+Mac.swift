@@ -126,7 +126,7 @@ final class PlayerBarView: FlippedView {
         // Keeps the song it was tapped for, so the sheet can't retarget when
         // playback moves on under it.
         guard let track, let presenter = window?.contentViewController else { return }
-        presenter.presentAsSheet(SwiftUIBridge.sizedController(AddToPlaylistSheet(track: track)))
+        AddToPlaylistController.present(tracks: [track], from: presenter)
     }
 
     private func showOutputDevices() {

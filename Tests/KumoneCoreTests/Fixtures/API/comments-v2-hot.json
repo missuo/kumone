@@ -1,0 +1,100 @@
+{
+ "code": 200,
+ "message": "",
+ "data": {
+  "comments": [
+   {
+    "commentId": 4956438,
+    "content": "高一听的，那时候遇到了孩儿他妈，然后就这么幸福下来了",
+    "time": 1413530574252,
+    "likedCount": 823317,
+    "liked": false,
+    "ipLocation": {
+     "location": ""
+    },
+    "beReplied": null,
+    "replyCount": 14,
+    "showFloorComment": {
+     "replyCount": 14,
+     "comments": null,
+     "showReplyCount": true,
+     "topCommentIds": null,
+     "target": null
+    },
+    "parentCommentId": 0,
+    "status": 0,
+    "timeStr": "2014-10-17",
+    "user": {
+     "userId": 1001,
+     "nickname": "听众1",
+     "avatarUrl": "https://p1.music.2.net/avatar1==/10995111.jpg",
+     "userType": 0
+    },
+    "threadId": "R_SO_4_186016"
+   },
+   {
+    "commentId": 5453734,
+    "content": "老子要听一辈子周杰伦！！！",
+    "time": 1415092759779,
+    "likedCount": 400140,
+    "liked": false,
+    "ipLocation": {
+     "location": ""
+    },
+    "beReplied": null,
+    "replyCount": 2,
+    "showFloorComment": {
+     "replyCount": 2,
+     "comments": null,
+     "showReplyCount": true,
+     "topCommentIds": null,
+     "target": null
+    },
+    "parentCommentId": 0,
+    "status": 0,
+    "timeStr": "2014-11-04",
+    "user": {
+     "userId": 1002,
+     "nickname": "听众2",
+     "avatarUrl": "https://p1.music.2.net/avatar2==/10995112.jpg",
+     "userType": 0
+    },
+    "threadId": "R_SO_4_186016"
+   },
+   {
+    "commentId": 129011021,
+    "content": "现在想来 我们这波第一批老去的90后还是挺幸运的 在我们最好的年龄遇到了最好的华语乐坛（周杰伦巅峰 林俊杰 SHE  潘玮柏 蔡依林…）遇到了巅峰的星爷 遇到了最好的西科东艾北卡南麦 动画城陪我们成长 周杰伦陪我们成熟 我们看着星爷老去 见证科比退役 或许我们不是最好的一代 但一定是最精彩的一代",
+    "time": 1457830064634,
+    "likedCount": 370337,
+    "liked": false,
+    "ipLocation": {
+     "location": ""
+    },
+    "beReplied": null,
+    "replyCount": 0,
+    "showFloorComment": {
+     "replyCount": 0,
+     "comments": null,
+     "showReplyCount": false,
+     "topCommentIds": null,
+     "target": null
+    },
+    "parentCommentId": 0,
+    "status": 0,
+    "timeStr": "2016-03-13",
+    "user": {
+     "userId": 1003,
+     "nickname": "听众3",
+     "avatarUrl": "https://p1.music.2.net/avatar3==/10995113.jpg",
+     "userType": 0
+    },
+    "threadId": "R_SO_4_186016"
+   }
+  ],
+  "totalCount": 1969799,
+  "hasMore": true,
+  "cursor": "normalHot#5",
+  "sortType": 2,
+  "commentsTitle": "全部评论"
+ }
+}

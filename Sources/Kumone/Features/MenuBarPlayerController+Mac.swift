@@ -140,17 +140,22 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 /// `lyrics-clear`, `snapshot-lyrics:<path>` (the desktop lyrics box);
 /// `automix-open` (the AutoMix debug window), `front-size:<w>:<h>`;
 /// `np:<command>` drives the now-playing page (`NowPlayingDebugHooks`).
+/// search and comments: `search-type:<text>` (the toolbar field's suggestions),
+/// `search-down`, `snapshot-suggestions:<path>`, `hot-search:on|off`,
+/// `comments:<song id>` (the comments sheet), `comments-sort:<0|1|2>`,
+/// `comments-floor` (the first thread with replies), `comments-share` (the
+/// first comment's card), `snapshot-sheet:<path>` (the frontmost sheet),
+/// `open-url:<url>`. `KUMONE_DEBUG_HOOKS_CHANNEL=<name>` listens on
+/// `app.kumone.debug.<name>` instead, so parallel dev instances stay apart.
 @MainActor
 enum MacShellDebugHooks {
     private static var observer: NSObjectProtocol?
 
     static func install() {
         guard ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS"] == "1", observer == nil else { return }
-        // `KUMONE_DEBUG_HOOKS_CHANNEL` picks another notification name, so
-        // several dev instances on one Mac don't all obey one command.
-        let channel = ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS_CHANNEL"] ?? "app.kumone.debug"
+        let channel = ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS_CHANNEL"].map { ".\($0)" } ?? ""
         observer = DistributedNotificationCenter.default().addObserver(
-            forName: .init(channel), object: nil, queue: .main) { note in
+            forName: .init("app.kumone.debug" + channel), object: nil, queue: .main) { note in
             guard let command = note.object as? String else { return }
             MainActor.assumeIsolated { run(command) }
         }
@@ -178,6 +183,7 @@ enum MacShellDebugHooks {
             let items: [String: SidebarItem] = [
                 "home": .home, "explore": .explore, "fm": .fm, "liked": .likedSongs, "daily": .daily,
                 "recents": .recents, "collections": .collections, "cloud": .cloud, "downloaded": .downloaded,
+                "search": .search,
             ]
             if let item = items[parts.last ?? ""] { shell?.debugSelect(item) }
         case "push":
@@ -256,8 +262,76 @@ enum MacShellDebugHooks {
         case "settings": AppRouter.shared.presentSettings()
         case "login": AppRouter.shared.openLogin()
         case "toast": ToastCenter.shared.show(parts.dropFirst().joined(separator: ":"))
+        case "search-type":
+            guard let suggestions = AppDelegate.shared?.mainWindowController?.debugSuggestions else { return }
+            suggestions.debugType(parts.dropFirst().joined(separator: ":"))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { suggestions.debugShow() }
+        case "search-tab":
+            Int(parts.last ?? "").map { SearchViewController.debugCurrent?.debugSelect(tab: $0) }
+        case "search-scroll":
+            Double(parts.last ?? "").map { SearchViewController.debugCurrent?.debugScroll(to: $0) }
+        case "search-submit":
+            SearchSubmission.submit(parts.dropFirst().joined(separator: ":")) { AppRouter.shared.open(.search($0)) }
+        case "search-down":
+            AppDelegate.shared?.mainWindowController?.debugSuggestions.debugMove(down: true)
+        case "snapshot-suggestions":
+            guard parts.count > 1, let panel = AppDelegate.shared?.mainWindowController?.debugSuggestions.debugPanel
+            else { return }
+            snapshot(panel, to: parts[1...].joined(separator: ":"))
+        case "hot-search": SettingsManager.shared.showHotSearch = parts.last == "on"
+        case "comments":
+            guard let id = Int(parts.last ?? "") else { return }
+            Task { @MainActor in
+                guard let track = try? await MusicAPI.songDetails(ids: [id]).songs.first else { return }
+                SongCommentsPresenter.present(track: track)
+            }
+        case "comments-embedded":
+            // A stand-in for the now-playing column: switch + embedded comments on a dark backdrop.
+            guard let id = Int(parts.last ?? "") else { return }
+            Task { @MainActor in
+                guard let track = try? await MusicAPI.songDetails(ids: [id]).songs.first else { return }
+                let host = NSViewController()
+                host.view = FlippedView(frame: NSRect(x: 0, y: 0, width: 460, height: 700))
+                host.view.wantsLayer = true
+                host.view.layer?.backgroundColor = NSColor(red: 0.18, green: 0.12, blue: 0.14, alpha: 1).cgColor
+                let toggle = RegularColumnSwitchView()
+                toggle.selection = .comments
+                toggle.frame = NSRect(origin: NSPoint(x: 24, y: 12), size: toggle.intrinsicContentSize)
+                host.view.addSubview(toggle)
+                let comments = SongCommentsViewController(track: track, style: .embedded)
+                host.addChild(comments)
+                comments.view.frame = NSRect(x: 8, y: 52, width: 444, height: 648)
+                host.view.addSubview(comments.view)
+                comments.isActive = true
+                let window = NSWindow(contentViewController: host)
+                window.title = "embedded-comments"
+                window.setContentSize(NSSize(width: 460, height: 700))
+                window.makeKeyAndOrderFront(nil)
+            }
+        case "comments-sort":
+            guard let sort = Int(parts.last ?? "").flatMap(SongCommentsContent.Sort.init(rawValue:)) else { return }
+            Task { await topComments?.content.setSort(sort) }
+        case "comments-floor": topComments?.debugOpenFirstFloor()
+        case "comments-share": topComments?.debugShareFirst()
+        case "snapshot-sheet":
+            guard parts.count > 1, var sheet = AppDelegate.shared?.mainWindow?.attachedSheet else { return }
+            while let next = sheet.attachedSheet { sheet = next }
+            snapshot(sheet, to: parts[1...].joined(separator: ":"))
+        case "open-url":
+            guard let url = URL(string: parts.dropFirst().joined(separator: ":")) else { return }
+            MusicLinkOpener.open(url: url)
         default: break
         }
+    }
+
+    /// The comments sheet on top of the main window, if any.
+    private static var topComments: SongCommentsViewController? {
+        var sheet = AppDelegate.shared?.mainWindow?.attachedSheet
+        while let current = sheet {
+            if let controller = current.contentViewController as? SongCommentsViewController { return controller }
+            sheet = current.attachedSheet
+        }
+        return nil
     }
 
     private static func firstSubview<T: NSView>(of type: T.Type, in view: NSView) -> T? {

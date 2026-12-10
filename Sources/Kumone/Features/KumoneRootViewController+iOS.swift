@@ -32,6 +32,8 @@ public final class KumoneRootViewController: UIViewController {
     /// download and playlist each time.
     private var lastForegroundRefresh: Date?
     private var didStart = false
+    /// Links opened before the shell (and so the router) was ready.
+    private var pendingURLs: [URL] = []
 
     public init() {
         super.init(nibName: nil, bundle: nil)
@@ -123,6 +125,27 @@ public final class KumoneRootViewController: UIViewController {
         }
         setNeedsStatusBarAppearanceUpdate()
         startServices()
+        openPendingURLs()
+    }
+
+    // MARK: Links (#160)
+
+    /// Opens a link handed to the app (`kumone://playlist/123`, …): the page
+    /// it names, or the song it names playing. Waits for the shell when the
+    /// app is still behind its first-launch check.
+    public func open(url: URL) {
+        pendingURLs.append(url)
+        openPendingURLs()
+    }
+
+    private func openPendingURLs() {
+        guard phoneShell != nil || padShell != nil, isViewLoaded else { return }
+        let urls = pendingURLs
+        pendingURLs = []
+        // Let a launch's first layout settle so the push lands on the shown tab.
+        DispatchQueue.main.async {
+            for url in urls { MusicLinkOpener.open(url: url) }
+        }
     }
 
     // MARK: Router

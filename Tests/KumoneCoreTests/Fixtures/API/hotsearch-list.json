@@ -1,0 +1,57 @@
+{
+ "code": 200,
+ "message": "",
+ "data": [
+  {
+   "score": 89598,
+   "iconType": 4,
+   "searchWord": "我不难过",
+   "source": 0,
+   "iconUrl": "https://p1.music.2.net/IBKnY_RCYTUAALcqWhAT6g==/109951163967994693.png",
+   "content": "",
+   "url": ""
+  },
+  {
+   "score": 57268,
+   "iconType": 0,
+   "searchWord": "Top Barry",
+   "source": 0,
+   "content": "",
+   "url": ""
+  },
+  {
+   "score": 23358,
+   "iconType": 0,
+   "searchWord": "罗生门",
+   "source": 0,
+   "content": "",
+   "url": ""
+  },
+  {
+   "score": 52066,
+   "iconType": 0,
+   "searchWord": "一眼万年",
+   "source": 0,
+   "content": "",
+   "url": ""
+  },
+  {
+   "score": 34237,
+   "iconType": 0,
+   "searchWord": "后来的我们",
+   "source": 0,
+   "content": "",
+   "url": ""
+  },
+  {
+   "score": 31402,
+   "iconType": 5,
+   "searchWord": "九张机",
+   "source": 0,
+   "iconUrl": "https://p1.music.2.net/PtgUJbcvDAY0HKWpmOB2HA==/109951163967988470.png",
+   "alg": "alg_search_rec_hotquery_base_hotquery",
+   "content": "",
+   "url": ""
+  }
+ ]
+}

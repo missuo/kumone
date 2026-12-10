@@ -83,14 +83,50 @@ The rewrite is incremental so the app builds and runs at every step:
   keep it that way, #187/#234), AutoMix debug window
   (`AutoMixDebugViewController`, DEBUG).
 - DEBUG builds launched with `KUMONE_DEBUG_HOOKS=1` accept distributed
-  notifications (`app.kumone.debug`, or the name in
-  `KUMONE_DEBUG_HOOKS_CHANNEL` — use your own when several dev instances
-  run on one Mac, or they all obey one command; see `MacShellDebugHooks`) to drive the
+  notifications (`app.kumone.debug`, or `app.kumone.debug.<name>` with
+  `KUMONE_DEBUG_HOOKS_CHANNEL=<name>` — use your own when several dev
+  instances run on one Mac, or they all obey one command) to drive the
   shell and snapshot windows without clicks (including `snapshot-menubar:`,
   `snapshot-lyrics:`, `lyrics-demo:`, `devices-open`, `snapshot-class:`,
-  `automix-open`, `front-size:` — see the list on `MacShellDebugHooks`);
+  `automix-open`, `front-size:`, the search/comments hooks — see the list on
+  `MacShellDebugHooks`; `KUMONE_DEBUG_HOOKS_CHANNEL=<name>` keeps parallel dev
+  instances from answering each other's notifications);
   `KUMONE_DEBUG_MATERIALS=1`
   swaps Liquid Glass for materials so offscreen snapshots show content.
+
+## Search, links and comments (native)
+
+- Search page: `SearchViewController` (+Mac/+iOS) over `SearchViewModel`
+  (`Features/Pages/SearchViewModel.swift`: tabs, loading, `play(_:)`),
+  `SearchHistoryStore` (UserDefaults `search.history`, 20 entries) and
+  `HotSearchStore` (`MusicAPI.hotSearches()`, hidden live by
+  `SettingsManager.showHotSearch`, #101). Submitting goes through
+  `SearchSubmission.submit(_:openSearch:)`: a pasted link opens instead (#160),
+  other text is remembered and searched. macOS: the 单曲 tab embeds the shared
+  `TrackListController`; 综合/grids use the minimal `Search*Item`s in
+  `NativeUI/Mac/SearchResultViews+Mac.swift` (to be unified with the browse
+  cards).
+- Suggestions (#238): macOS `SearchSuggestionsController`
+  (`NativeUI/Mac/SearchSuggestionsPanel+Mac.swift`) hangs a never-key child
+  panel under `CapsuleSearchField` (↑/↓/Return/Esc through the field's
+  `commandHandler`); iOS shows them in the search controller's results.
+  Both read `SearchSuggestionsModel`.
+- Links (#160): `MusicLinkOpener` (NativeUI) resolves text/URLs with
+  `MusicLinkResolver` and opens playlists/albums/artists through `AppRouter`,
+  plays songs and episodes (a podcast plays its latest episodes until it has
+  a page). `kumone://` is registered in `ios/Config/Info.plist` and in the
+  Info.plist `Scripts/build-app.sh` writes; `AppDelegate.application(_:open:)`
+  / the iOS scene delegate hand URLs to it.
+- Comments: `SongCommentsViewController(track:style:content:)` (+Mac/+iOS) over
+  `SongCommentsContent` (推荐/最热/最新, paging, likes) and
+  `CommentFloorContent` (a comment's replies). `.sheet` is the comments sheet
+  (`SongCommentsPresenter.present(track:from:)`); `.embedded` is for the
+  now-playing column/pager: add it as a child controller, one per song, set
+  `isActive = true` when it is on screen (the first page loads then), and set
+  `onShare` if the host must present the share card itself. The column's
+  歌词|评论 switch is `RegularColumnSwitchView`. The share card is drawn by
+  `CommentShareCard.render(_:scale:)` (Core Graphics, whole-point height so the
+  last pixel row is painted); `CommentSharePresenter` shows it.
 
 ## State and updates
 

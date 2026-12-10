@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// TRANSITIONAL: for SwiftUI pages that still present the offline-playback
+/// alert themselves (Now Playing). The shells present `PlayerService.offlineIssue`
+/// natively (`MainWindowAlerts`, `OfflinePlaybackAlertController`).
 struct OfflinePlaybackAlert: ViewModifier {
     @ObservedObject var player: PlayerService
     let onDownloads: () -> Void

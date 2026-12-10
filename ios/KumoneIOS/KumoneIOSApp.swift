@@ -60,6 +60,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
         connect(windowScene)
+        // Launched by opening a kumone:// link (#160).
+        for context in connectionOptions.urlContexts { root?.open(url: context.url) }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        for context in URLContexts { root?.open(url: context.url) }
     }
 
     func connect(_ windowScene: UIWindowScene) {

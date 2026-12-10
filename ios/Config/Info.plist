@@ -30,6 +30,19 @@
     <true/>
     <key>LSSupportsOpeningDocumentsInPlace</key>
     <true/>
+    <!-- Kumone's own links, kumone://playlist/123 and the like, open the page
+         they name (#160). -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>app.kumone.link</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>kumone</string>
+            </array>
+        </dict>
+    </array>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>用于把分享的评论卡片保存到相册。</string>
     <key>NSAppTransportSecurity</key>
