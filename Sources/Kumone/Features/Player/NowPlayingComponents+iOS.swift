@@ -11,16 +11,6 @@ import UIKit
 protocol NowPlayingDragExclusive: UIView {}
 
 extension UIView {
-    /// The controller whose view hierarchy holds this view.
-    var owningViewController: UIViewController? {
-        var responder: UIResponder? = self
-        while let next = responder?.next {
-            if let controller = next as? UIViewController { return controller }
-            responder = next
-        }
-        return nil
-    }
-
     /// Whether this view is part of the now-playing page.
     var isInNowPlaying: Bool {
         var responder: UIResponder? = self
@@ -37,6 +27,7 @@ extension UIView {
         owningViewController?.topmostPresented
     }
 }
+
 
 // MARK: - Circle button
 

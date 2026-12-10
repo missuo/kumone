@@ -230,8 +230,4 @@ final class NowPlayingKaraokeBackdropView: UIView {
     }
 }
 
-extension ArtworkColors {
-    var primaryColor: UIColor { UIColor(primary) }
-    var secondaryColor: UIColor { UIColor(secondary) }
-}
 #endif
