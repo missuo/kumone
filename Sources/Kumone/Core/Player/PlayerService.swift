@@ -263,6 +263,8 @@ final class PlayerService: ObservableObject {
     private var resolveGeneration = 0
     private var sourceTask: Task<Void, Never>?
     private var lyricsTask: Task<Void, Never>?
+    /// Reads a cloud upload's own lyrics when the service has none (#209).
+    private let embeddedLyrics = EmbeddedLyricsLoader()
     private var currentAnalysisTask: Task<Void, Never>?
 
     private func invalidateTrackPreparation() {
@@ -308,7 +310,12 @@ final class PlayerService: ObservableObject {
     private var transitionArmed: Bool { armedPlan != nil }
     /// The complete local file of the track now playing, when there is one —
     /// the outgoing source a stem pre-render reads.
-    private var currentLocalURL: URL? { didSet { publishCacheFilesInUse() } }
+    private var currentLocalURL: URL? {
+        didSet {
+            publishCacheFilesInUse()
+            offerLocalFileForEmbeddedLyrics()
+        }
+    }
     /// The cached file each deck was last loaded with (absent: nothing, or a
     /// stream). Kept for `EngineAudioCache`'s eviction, which must not delete a file
     /// a deck is playing — a converted (Hi-Res) deck re-opens its file by path
@@ -360,7 +367,7 @@ final class PlayerService: ObservableObject {
     @Published var offlineIssue: OfflinePlaybackIssue?
     /// Held while the active deck plays a downloaded file, so the download
     /// cannot be deleted from under it.
-    private var offlinePlaybackLease: OfflinePlaybackLease?
+    private var offlinePlaybackLease: OfflinePlaybackLease? { didSet { offerLocalFileForEmbeddedLyrics() } }
     private var offlineScan: Task<Void, Never>?
     private var offlineScanID = UUID()
     private var networkState = DownloadNetworkState.unknown
@@ -545,6 +552,9 @@ final class PlayerService: ObservableObject {
             forName: NSApplication.willTerminateNotification, object: nil, queue: nil
         ) { _ in
             EngineAudioCache.shared.removeTemporaryFilesNow()
+        }
+        embeddedLyrics.onFound = { [weak self] trackID, found in
+            self?.applyEmbeddedLyrics(found, trackID: trackID)
         }
     }
 
@@ -1160,6 +1170,7 @@ final class PlayerService: ObservableObject {
 
         scrobbleIfNeeded(completed: false)
         currentTrack = track
+        embeddedLyrics.reset(trackID: track.id)
         playbackAccountID = AccountStore.shared.profile?.userId
         progress = resumeAt
         duration = track.duration
@@ -1320,6 +1331,7 @@ final class PlayerService: ObservableObject {
         let key = resolved.key
         currentCacheKey = resolved.isTrial ? nil : key
         currentRemoteURL = resolved.url
+        embeddedLyrics.offer(remoteURL: resolved.url, trackID: track.id)
 
         if usesAVPlayerBackend {
             disarmTransition()
@@ -1740,7 +1752,7 @@ final class PlayerService: ObservableObject {
             // AutoMix uses words/analysis to plan future seams. Plain gapless
             // needs only the audio; its displayed lyrics load after adoption.
             async let lyrics: Void = autoMix
-                ? LyricsSidecar.fetchAndWrite(trackID: target.id, for: local) : ()
+                ? LyricsSidecar.fetchAndWrite(trackID: target.id, for: local, isCloud: target.isCloud) : ()
             if autoMix { AutoMixDebugModel.shared.setNextStage(.analyzing) }
             let analysis = autoMix ? await self.analysis(for: resolved.key, fileURL: local) : nil
             guard !Task.isCancelled, generation == self.resolveGeneration,
@@ -2900,6 +2912,7 @@ final class PlayerService: ObservableObject {
         }
 
         currentTrack = next
+        embeddedLyrics.reset(trackID: next.id)
         activeDeck = deck
         deckLoaded = true
         hasLocalFile = true
@@ -2961,10 +2974,19 @@ final class PlayerService: ObservableObject {
             guard !Task.isCancelled, generation == resolveGeneration else { return }
             applyLyrics(saved)
         }
-        guard !Task.isCancelled, generation == resolveGeneration, !usesOfflineQueue else { return }
+        guard !Task.isCancelled, generation == resolveGeneration else { return }
+        guard !usesOfflineQueue else {
+            lookForEmbeddedLyricsIfNeeded(track)
+            return
+        }
         let response = try? await MusicAPI.lyric(id: track.id)
-        guard !Task.isCancelled, generation == resolveGeneration, let response else { return }
+        guard !Task.isCancelled, generation == resolveGeneration else { return }
+        guard let response else {
+            lookForEmbeddedLyricsIfNeeded(track)
+            return
+        }
         applyLyrics(response)
+        lookForEmbeddedLyricsIfNeeded(track)
         // With the song cache on the engine keeps every song it streams, so
         // each one may play offline; with it off only downloads can.
         if let scope, SettingsManager.shared.enableAudioCache || DownloadManager.shared.isDownloaded(trackID: track.id) {
@@ -2977,6 +2999,36 @@ final class PlayerService: ObservableObject {
         updateLyricsCursor(at: livePlaybackTime)
         currentLyricLRC = response.lrc?.lyric
         persistCurrentLyricsSidecar()
+    }
+
+    /// A cloud-drive upload the service has no words for may carry its own
+    /// (#209): from here the loader reads them off the first local copy — a
+    /// cache entry, a download or a temporary playback file — or, until one
+    /// exists, off the stream's first bytes.
+    private func lookForEmbeddedLyricsIfNeeded(_ track: Track) {
+        guard track.isCloud, currentTrack?.id == track.id,
+              lyrics.map({ $0.isEmpty && !$0.isInstrumental }) ?? true else { return }
+        embeddedLyrics.serviceHadNoLyrics(trackID: track.id)
+    }
+
+    private func offerLocalFileForEmbeddedLyrics() {
+        guard let track = currentTrack,
+              let file = currentLocalURL ?? offlinePlaybackLease?.url else { return }
+        embeddedLyrics.offer(localFile: file, trackID: track.id)
+    }
+
+    /// Embedded words take the server's path: timed ones go through
+    /// `applyLyrics` (parser, cursor, the `.lrc` sidecar AutoMix reads),
+    /// plain text shows as unsynced lines.
+    private func applyEmbeddedLyrics(_ found: EmbeddedLyrics, trackID: Int) {
+        guard currentTrack?.id == trackID, lyrics?.isEmpty ?? true else { return }
+        PlaybackJournal.note("embedded lyrics id=\(trackID) timed=\(found.isTimed)")
+        if let response = found.response {
+            applyLyrics(response)
+        } else {
+            lyrics = found.parsed
+            updateLyricsCursor(at: livePlaybackTime)
+        }
     }
 
     /// Write the current track's `.lrc` next to its local file once both halves
