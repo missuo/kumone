@@ -60,6 +60,18 @@ The rewrite is incremental so the app builds and runs at every step:
   `PlayerBarView+Mac.swift`, `AvatarView` in `SidebarViewController+Mac.swift`,
   `OutputDevicePanelController.present(relativeTo:)` (the output-device
   popover) and `ClosureMenuItem` (`MenuBarPlayerViewController+Mac.swift`).
+- Settings window (⌘,): `SettingsWindowController` (`Features/Pages/
+  SettingsWindowController+Mac.swift`) — a fixed 520×620 window whose
+  `SettingsNavigationController` pushes sub-pages (存储空间, 快捷键, a custom
+  source) with a toolbar back button. Grouped forms are built from
+  `NativeUI/Mac/SettingsForm+Mac.swift` (`FormScrollView`, `FormSection`,
+  `FormControlRow` / `FormCaptionRow` / `FormValueRow` / `FormNavigationRow`,
+  `FormSwitch`, `FormPopUp`, `FormButton`): SwiftUI's `.formStyle(.grouped)`
+  metrics; hide a row with `isHidden` and separators/sections follow.
+  `ShortcutRecorderButton` is the key recorder the app delegate's key
+  monitor feeds while it records. The login sheet is `LoginViewController`
+  over the shared `LoginModel`; `SyncedLoginButtonsView` and
+  `PlaybackHandoffListView` (`Features/Sync/`) are reusable.
 - Native macOS extras: menu bar popover (`MenuBarPlayerViewController`),
   desktop lyrics (`DesktopLyrics.swift`, a nonactivating `KeylessPanel` —
   keep it that way, #187/#234), AutoMix debug window
@@ -68,7 +80,10 @@ The rewrite is incremental so the app builds and runs at every step:
   notifications (`app.kumone.debug`, see `MacShellDebugHooks`) to drive the
   shell and snapshot windows without clicks (including `snapshot-menubar:`,
   `snapshot-lyrics:`, `lyrics-demo:`, `devices-open`, `snapshot-class:`,
-  `automix-open`, `front-size:` — see the list on `MacShellDebugHooks`);
+  `automix-open`, `front-size:`, `settings-push:storage|shortcuts|source`,
+  `settings-scroll:<y>`, `source-import:<path.js>`, `login-mode:` — see the
+  list on `MacShellDebugHooks`; `snapshot-class:SettingsWindow:<png>` grabs
+  the Settings window);
   `KUMONE_DEBUG_MATERIALS=1`
   swaps Liquid Glass for materials so offscreen snapshots show content.
 

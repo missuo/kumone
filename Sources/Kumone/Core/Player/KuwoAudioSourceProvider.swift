@@ -11,6 +11,30 @@ struct KuwoAudioSourceProvider: AudioSourceProvider {
     }
 
     func resolve(track: Track) async throws -> ResolvedAudioSource? {
+        guard let match = try await match(for: track) else { return nil }
+
+        let convertURL = "https://antiserver.kuwo.cn/anti.s?type=convert_url&format=mp3&response=url&rid=MUSIC_\(match.rid)"
+        let body = try await httpClient.data(
+            from: convertURL,
+            source: id,
+            operation: "resolve-stream",
+            userAgent: "okhttp/3.10.0"
+        )
+        guard let text = String(data: body, encoding: .utf8),
+              let range = text.range(of: #"http[^\s$"]+"#, options: .regularExpression),
+              let url = URL(string: String(text[range]))
+        else { throw AudioSourceProviderError.invalidURL }
+        // A song Kuwo won't serve still gets a link: an 11-second clip
+        // telling the listener to use Kuwo Music, played as the song (#212).
+        guard !Self.isPlaceholder(url) else { return nil }
+
+        return ResolvedAudioSource(id: id, displayName: displayName, url: url)
+    }
+
+    /// Kuwo's copy of `track`, found by search and accepted only when title,
+    /// artist and duration agree. Custom sources reuse it to name the song
+    /// by Kuwo's rid.
+    func match(for track: Track) async throws -> Song? {
         let query = AudioSourceTrackMatcher.keyword(for: track)
             .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         let searchURL = "https://search.kuwo.cn/r.s?&correct=1&vipver=1&stype=comprehensive&encoding=utf8"
@@ -40,26 +64,9 @@ struct KuwoAudioSourceProvider: AudioSourceProvider {
                 artist: artist,
                 durationMS: durationSeconds * 1_000
             ) else { return nil }
-            return Song(rid: rid)
+            return Song(rid: rid, title: title, artist: artist, durationSeconds: durationSeconds)
         }
-        guard let match = matches.first else { return nil }
-
-        let convertURL = "https://antiserver.kuwo.cn/anti.s?type=convert_url&format=mp3&response=url&rid=MUSIC_\(match.rid)"
-        let body = try await httpClient.data(
-            from: convertURL,
-            source: id,
-            operation: "resolve-stream",
-            userAgent: "okhttp/3.10.0"
-        )
-        guard let text = String(data: body, encoding: .utf8),
-              let range = text.range(of: #"http[^\s$"]+"#, options: .regularExpression),
-              let url = URL(string: String(text[range]))
-        else { throw AudioSourceProviderError.invalidURL }
-        // A song Kuwo won't serve still gets a link: an 11-second clip
-        // telling the listener to use Kuwo Music, played as the song (#212).
-        guard !Self.isPlaceholder(url) else { return nil }
-
-        return ResolvedAudioSource(id: id, displayName: displayName, url: url)
+        return matches.first
     }
 
     /// The clip lives under `/nf/resource/`; real songs are served from
@@ -72,7 +79,10 @@ struct KuwoAudioSourceProvider: AudioSourceProvider {
     /// recognise copies cached before it was turned away.
     static let placeholderByteCount: Int64 = 181_521
 
-    private struct Song {
+    struct Song: Sendable, Equatable {
         let rid: String
+        let title: String
+        let artist: String
+        let durationSeconds: Int
     }
 }

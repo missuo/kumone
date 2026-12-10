@@ -242,7 +242,7 @@ final class MainShellViewController: NSViewController {
 
     func presentLogin() {
         guard presentedViewControllers?.isEmpty ?? true else { return }
-        presentAsSheet(SwiftUIBridge.sizedController(LoginSheet()))
+        presentAsSheet(LoginViewController())
     }
 
     private func stackDidChange() {

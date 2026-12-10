@@ -1,6 +1,5 @@
 #if os(iOS)
 import Combine
-import SwiftUI
 import UIKit
 
 /// The iPhone 我的 tab: account header, downloads, the signed-in library
@@ -151,14 +150,7 @@ final class IOSLibraryViewController: UIViewController, UICollectionViewDelegate
             cell.show(self?.account.profile)
         }
         let loginRow = UICollectionView.CellRegistration<LoginRowCell, Item> { _, _, _ in }
-        let syncedLoginsRow = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { cell, _, _ in
-            // Synced-login offers keep their SwiftUI buttons and passphrase
-            // alert until that flow is ported.
-            cell.contentConfiguration = UIHostingConfiguration {
-                VStack(alignment: .leading, spacing: 8) { SyncedLoginButtons() }
-                    .tint(Theme.accent)
-            }
-        }
+        let syncedLoginsRow = UICollectionView.CellRegistration<SyncedLoginsCell, Item> { _, _, _ in }
 
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { collectionView, indexPath, item in
             switch item {
@@ -434,6 +426,18 @@ final class VIPBadgeView: UIView {
         layer.borderColor = NativeTheme.accent.withAlphaComponent(0.8).cgColor
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+}
+/// The synced-login offers (「以…登录」) as a list row.
+private final class SyncedLoginsCell: UICollectionViewListCell {
+    private let buttons = SyncedLoginButtonsView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentView.addPinnedSubview(buttons, to: contentView.layoutMarginsGuide)
     }
 
     @available(*, unavailable)
