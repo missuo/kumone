@@ -45,15 +45,22 @@ final class NowPlayingOverlay {
                   MainWindowVisibility.shared.isOnScreen, self.container.bounds.width > 0 else { return }
             let controller = NowPlayingViewController()
             controller.view.frame = self.container.bounds
-            // In and straight back out of the window (nothing is drawn in
-            // between): the first attach builds the layer tree and the
-            // bitmaps, which is most of the cost of a first opening.
-            controller.view.isHidden = true
+            controller.view.wantsLayer = true
+            // Attach it and let it render for real, at an opacity no one can
+            // see: a hidden (or fully transparent) page is never drawn, so
+            // its first visible frame would still pay for the backdrop blur
+            // and the lyric layers' first render — two dropped frames at the
+            // start of the first opening slide.
+            controller.view.alphaValue = 0.01
             self.container.addSubview(controller.view)
             controller.view.layoutSubtreeIfNeeded()
-            controller.view.removeFromSuperview()
-            controller.view.isHidden = false
+            controller.view.displayIfNeeded()
             self.parked = controller
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self, weak controller] in
+                guard let self, let controller, self.parked === controller else { return }
+                controller.view.removeFromSuperview()
+                controller.view.alphaValue = 1
+            }
         }
     }
 
@@ -115,7 +122,8 @@ final class NowPlayingOverlay {
         controller.view.frame = container.bounds
         controller.view.autoresizingMask = [.width, .height]
         controller.view.wantsLayer = true
-        container.addSubview(controller.view)
+        controller.view.alphaValue = 1
+        if controller.view.superview !== container { container.addSubview(controller.view) }
         // Lay the page out now, before the slide starts: the animation then
         // begins from a finished first frame instead of waiting on it.
         controller.view.layoutSubtreeIfNeeded()
