@@ -25,12 +25,13 @@ final class StorageSpaceModel: ObservableObject {
         self.accountScope = accountScope
     }
 
-    /// The song cache the player on this platform actually writes to.
+    /// The song cache the player on this platform actually writes to. iOS
+    /// has two: `AVPlayer`'s, and the AutoMix engine's (#222).
     static var musicCacheDirectories: [URL] {
         #if os(macOS)
         [KumoneDirectories.caches("Audio")]
         #else
-        [AudioCache.shared.directory]
+        [AudioCache.shared.directory, KumoneDirectories.caches("Audio")]
         #endif
     }
 
@@ -68,6 +69,7 @@ final class StorageSpaceModel: ObservableObject {
                 await EngineAudioCache.shared.removeAll()
                 try? await AudioCache.shared.clear()
                 #else
+                await EngineAudioCache.shared.removeAll()
                 try await AudioCache.shared.clear()
                 #endif
                 await DownloadManager.shared.refreshCachedTracks()
