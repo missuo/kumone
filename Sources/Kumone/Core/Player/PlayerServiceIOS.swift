@@ -2258,7 +2258,7 @@ extension PlayerService: AutoMixPlaybackHost {
         // Refused, or only a trial: third-party sources, as playback does.
         guard settings.canResolveUnblockedTracks else { return nil }
         let resolution = await UnblockService.resolve(
-            track, enabledSources: settings.enabledAudioSourceIDs, excluding: [])
+            track, providers: AudioSourceLineup.current(), excluding: [])
         guard let unblocked = resolution.source else { return nil }
         return (unblocked.url, nil, unblocked.displayName, nil)
     }
