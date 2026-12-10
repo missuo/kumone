@@ -88,4 +88,15 @@ import Testing
         #expect(PlayerService.nextQueueOrder(after: .autoMix,
                                              autoMixAvailable: false) == .listed)
     }
+
+    #if os(macOS)
+    // MARK: - Playback backend selection
+
+    @Test func avPlayerBackendIsOptInAndOnlyWithoutAutoMix() {
+        #expect(!PlayerService.prefersAVPlayerBackend(automixEnabled: false, spatialAudioPlayback: false))
+        #expect(PlayerService.prefersAVPlayerBackend(automixEnabled: false, spatialAudioPlayback: true))
+        #expect(!PlayerService.prefersAVPlayerBackend(automixEnabled: true, spatialAudioPlayback: true))
+        #expect(!PlayerService.prefersAVPlayerBackend(automixEnabled: true, spatialAudioPlayback: false))
+    }
+    #endif
 }

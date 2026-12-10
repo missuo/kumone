@@ -381,6 +381,8 @@
 
 /* AutoMix settings (macOS) */
 "让歌曲丝滑衔接，让听感更流畅" = "Seamless transitions for smoother listening";
+"空间音频" = "Spatial Audio";
+"使用系统播放器，支持 AirPods 空间音频；歌曲之间不再无缝衔接。" = "Plays through the system player so AirPods Spatial Audio works; songs no longer play gaplessly.";
 "自动过渡" = "Automatic Transitions";
 "智能顺序" = "Smart Order";
 "按歌曲契合度排序，会增加网络用量。" = "Orders songs for a better match; uses more data.";
@@ -705,3 +707,7 @@
 "取消点赞" = "Unlike";
 "无法识别这首歌曲" = "Unable to identify this song";
 "无法识别这条评论" = "Unable to identify this comment";
+
+// Artist songs (#208)
+"热门" = "Popular";
+"最新" = "Latest";

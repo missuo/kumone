@@ -25,8 +25,13 @@ enum UnblockService {
         excluding attemptedSources: Set<AudioSourceID>
     ) async -> Resolution {
         var newlyAttemptedSources = Set<AudioSourceID>()
+        // Only pyncmd looks a song up by its NetEase id; every other source
+        // matches by name and artist, which a podcast episode has none of in
+        // their catalogs, so whatever they matched would be some other
+        // recording (#133).
         for provider in providers where !attemptedSources.contains(provider.id)
-            && !newlyAttemptedSources.contains(provider.id) {
+            && !newlyAttemptedSources.contains(provider.id)
+            && (!track.isProgram || provider.id == .pyncmd) {
             guard !Task.isCancelled else { break }
             newlyAttemptedSources.insert(provider.id)
             do {

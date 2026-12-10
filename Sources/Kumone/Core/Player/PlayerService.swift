@@ -5,8 +5,10 @@
 // every call site sees a single `PlayerService`; anything shared UI calls on
 // it must exist in both, or be guarded with `#if os(macOS)` at the call site.
 #if os(macOS)
+import AppKit
 import Combine
 import AVFoundation
+import CoreAudio
 import Foundation
 import OSLog
 
@@ -168,6 +170,7 @@ final class PlayerService: ObservableObject {
     @Published var volume: Float = 1 {
         didSet {
             engine.outputVolume = volume
+            avPlayer.volume = volume
             UserDefaults.standard.set(volume, forKey: "player.volume")
         }
     }
@@ -200,7 +203,33 @@ final class PlayerService: ObservableObject {
 
     // MARK: - Engine
 
+    /// With the opt-in Spatial Audio setting on and AutoMix off, playback
+    /// goes through `AVPlayer` so macOS's default AirPods routing can attach
+    /// Spatial Audio (#179). Everyone else stays on the gapless engine.
+    var usesAVPlayerBackend: Bool {
+        Self.prefersAVPlayerBackend(automixEnabled: SettingsManager.shared.automixEnabled,
+                                    spatialAudioPlayback: SettingsManager.shared.spatialAudioPlaybackEnabled)
+    }
+
+    static func prefersAVPlayerBackend(automixEnabled: Bool, spatialAudioPlayback: Bool) -> Bool {
+        spatialAudioPlayback && !automixEnabled
+    }
+
+    private var isCurrentSourceLoaded: Bool {
+        usesAVPlayerBackend ? avItemLoaded : deckLoaded
+    }
+
     private let engine = PlaybackEngine()
+    private let avPlayer = AVPlayer()
+    private var avItemLoaded = false
+    private var avEndObserver: NSObjectProtocol?
+    private var avItemStatusObservation: NSKeyValueObservation?
+    private var avTimeControlObservation: NSKeyValueObservation?
+    private var audioResourceLoader: CachingAudioResourceLoader?
+    private var pendingAudioResourceLoader: CachingAudioResourceLoader?
+    private var avItemRetryGeneration: Int?
+    private var currentOutputDeviceID: AudioDeviceID?
+    private var lastObservedUsesAVPlayerBackend = false
     /// The deck currently carrying the audible track; hand-overs flip it.
     private var activeDeck: Deck = .a
     /// The active deck has a source loaded (file or progressive stream).
@@ -222,6 +251,11 @@ final class PlayerService: ObservableObject {
     /// Falls back to `progress` whenever no deck is carrying a source, so a
     /// paused or unloaded player still reports where the playhead sits.
     var livePlaybackTime: TimeInterval {
+        if usesAVPlayerBackend {
+            guard avItemLoaded else { return progress }
+            let t = avPlayer.currentTime().seconds
+            return (t.isFinite && t >= 0) ? t : progress
+        }
         guard deckLoaded else { return progress }
         let t = engine.position(of: activeDeck)
         return t.isFinite ? t : progress
@@ -229,12 +263,16 @@ final class PlayerService: ObservableObject {
     private var resolveGeneration = 0
     private var sourceTask: Task<Void, Never>?
     private var lyricsTask: Task<Void, Never>?
+    /// Reads a cloud upload's own lyrics when the service has none (#209).
+    private let embeddedLyrics = EmbeddedLyricsLoader()
     private var currentAnalysisTask: Task<Void, Never>?
 
     private func invalidateTrackPreparation() {
         resolveGeneration += 1
         sourceTask?.cancel()
         sourceTask = nil
+        pendingAudioResourceLoader?.cancel()
+        pendingAudioResourceLoader = nil
         lyricsTask?.cancel()
         lyricsTask = nil
         currentAnalysisTask?.cancel()
@@ -272,13 +310,23 @@ final class PlayerService: ObservableObject {
     private var transitionArmed: Bool { armedPlan != nil }
     /// The complete local file of the track now playing, when there is one —
     /// the outgoing source a stem pre-render reads.
-    private var currentLocalURL: URL? { didSet { publishCacheFilesInUse() } }
+    private var currentLocalURL: URL? {
+        didSet {
+            publishCacheFilesInUse()
+            offerLocalFileForEmbeddedLyrics()
+        }
+    }
     /// The cached file each deck was last loaded with (absent: nothing, or a
     /// stream). Kept for `EngineAudioCache`'s eviction, which must not delete a file
     /// a deck is playing — a converted (Hi-Res) deck re-opens its file by path
     /// on every seek or cue. A deck the engine retired on its own may linger
     /// here until its next load, which only ever protects one file too many.
     private var deckFiles: [Deck: URL] = [:] { didSet { publishCacheFilesInUse() } }
+    /// The `.part` mirror the active deck's progressive stream is writing,
+    /// until it commits. Registered with the cache like a deck file, so a
+    /// purge of temporary files (song cache off) cannot pull it from under
+    /// the stream.
+    private var streamingPartURL: URL? { didSet { publishCacheFilesInUse() } }
     /// One parse of the outgoing track's `.lrc`, kept for as long as that file
     /// stays the outgoing one. `Audition.Lyrics.timing(for:)` reads and parses
     /// the sidecar off disk, and the 0.2 s progress tick asks for it on every
@@ -319,12 +367,14 @@ final class PlayerService: ObservableObject {
     @Published var offlineIssue: OfflinePlaybackIssue?
     /// Held while the active deck plays a downloaded file, so the download
     /// cannot be deleted from under it.
-    private var offlinePlaybackLease: OfflinePlaybackLease?
+    private var offlinePlaybackLease: OfflinePlaybackLease? { didSet { offerLocalFileForEmbeddedLyrics() } }
     private var offlineScan: Task<Void, Never>?
     private var offlineScanID = UUID()
     private var networkState = DownloadNetworkState.unknown
     private var networkObservation: AnyCancellable?
     private var autoMixSettingsObservation: AnyCancellable?
+    private var songCacheSettingObservation: AnyCancellable?
+    private var terminationObserver: NSObjectProtocol?
     private var offlineActivatedScope: String?
     /// Set by an automatic advance and consumed by `startPlaying`: a song that
     /// turns out to be missing offline is skipped rather than reported.
@@ -348,6 +398,12 @@ final class PlayerService: ObservableObject {
         }
         volume = UserDefaults.standard.object(forKey: "player.volume") as? Float ?? 0.8
         engine.outputVolume = volume
+        avPlayer.volume = volume
+        avPlayer.actionAtItemEnd = .pause
+        setupAVPlayerTimeControlObservation()
+        if usesAVPlayerBackend {
+            engine.suspendForExternalPlayer()
+        }
         // The persisted overrides are restored before anything plays, so the
         // recorder is armed for the first seam of the session rather than the
         // first one after somebody opens the panel.
@@ -384,9 +440,14 @@ final class PlayerService: ObservableObject {
         // the controller owns the device list and the user's choice, and this
         // is the only place it can reach the engine. Restores the persisted
         // device as a side effect.
-        let engine = engine
-        AudioOutputController.shared.attach { deviceID in
-            engine.setOutputDevice(deviceID)
+        AudioOutputController.shared.attach { [weak self] deviceID in
+            guard let self else { return }
+            self.currentOutputDeviceID = deviceID
+            if self.usesAVPlayerBackend {
+                self.applyAVPlayerOutputDevice()
+            } else {
+                self.engine.setOutputDevice(deviceID)
+            }
         }
 
         let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
@@ -401,9 +462,18 @@ final class PlayerService: ObservableObject {
                 // with the mode off it is one optional test, and with it on
                 // there is no second timer to own.
                 self.updateAutoMixPick()
-                guard self.isPlaying, self.deckLoaded, !self.isScrubbing else { return }
-                let seconds = self.engine.position(of: self.activeDeck)
+                guard self.isPlaying, self.isCurrentSourceLoaded, !self.isScrubbing else { return }
+                let seconds = self.livePlaybackTime
                 guard seconds.isFinite else { return }
+                if self.usesAVPlayerBackend,
+                   let itemDuration = self.avPlayer.currentItem?.duration.seconds,
+                   itemDuration.isFinite, itemDuration > 0,
+                   abs(itemDuration - self.duration) > 0.5 {
+                    self.duration = itemDuration
+                    if let track = self.currentTrack {
+                        NowPlayingManager.shared.updateMetadata(for: track, duration: itemDuration)
+                    }
+                }
                 self.updateGaplessPrefetch(at: seconds)
 
                 // Lyrics need this cadence to stay in sync; the cursor itself
@@ -444,13 +514,19 @@ final class PlayerService: ObservableObject {
         }
         restoreState()
         let settings = SettingsManager.shared
+        lastObservedUsesAVPlayerBackend = usesAVPlayerBackend
         autoMixSettingsObservation = settings.$automixEnabled
-            .combineLatest(settings.$automixOrderEnabled)
-            .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 }
+            .combineLatest(settings.$automixOrderEnabled, settings.$spatialAudioPlaybackEnabled)
+            .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 && $0.2 == $1.2 }
             // @Published emits before assignment; reconcile after both values are stored.
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }
+                let usesAVPlayer = self.usesAVPlayerBackend
+                if usesAVPlayer != self.lastObservedUsesAVPlayerBackend {
+                    self.lastObservedUsesAVPlayerBackend = usesAVPlayer
+                    self.handleBackendModeChange(toEngine: !usesAVPlayer)
+                }
                 self.reconcileQueueOrderAvailability()
                 if settings.automixEnabled, self.currentAnalysis == nil,
                    let key = self.currentCacheKey, let file = self.currentLocalURL {
@@ -458,6 +534,28 @@ final class PlayerService: ObservableObject {
                 }
                 self.schedulePrefetch()
             }
+        // The song cache setting (#158) is read by `EngineAudioCache` itself on
+        // every lookup and commit; what changes here is housekeeping. Turned
+        // on, the temporary files nothing uses can go now; either way, which
+        // songs count as cached for offline play just changed.
+        songCacheSettingObservation = settings.$enableAudioCache
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { _ in
+                EngineAudioCache.shared.scheduleTemporaryPurge()
+                Task { await DownloadManager.shared.refreshCachedTracks() }
+            }
+        // Temporary playback files never outlive the app. Synchronous: there
+        // is no later moment to finish an async hop in.
+        terminationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+        ) { _ in
+            EngineAudioCache.shared.removeTemporaryFilesNow()
+        }
+        embeddedLyrics.onFound = { [weak self] trackID, found in
+            self?.applyEmbeddedLyrics(found, trackID: trackID)
+        }
     }
 
     /// Set while the user drags the seek bar so the time observer doesn't fight the thumb.
@@ -516,10 +614,20 @@ final class PlayerService: ObservableObject {
         if isPlaying {
             pause()
             return
-        } else if !deckLoaded {
-            // Restored session: re-resolve the source.
+        } else if !isCurrentSourceLoaded {
+            // Restored session or backend switch while paused: re-resolve the source.
             startPlaying(track, resumeAt: progress)
             return
+        } else if usesAVPlayerBackend {
+            if duration > 0, progress >= max(0, duration - 0.1) {
+                progress = 0
+                updateLyricsCursor(at: 0)
+                avPlayer.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+            }
+            applyAVPlayerOutputDevice()
+            avPlayer.play()
+            isPlaying = true
+            scrobbleStartIfNeeded(track)
         } else if enginePaused {
             engine.resume()
             enginePaused = false
@@ -535,8 +643,12 @@ final class PlayerService: ObservableObject {
     }
 
     func pause() {
-        engine.pause()
-        enginePaused = true
+        if usesAVPlayerBackend {
+            avPlayer.pause()
+        } else {
+            engine.pause()
+            enginePaused = true
+        }
         isPlaying = false
         AudioSpectrum.shared.reset()
         NowPlayingManager.shared.updateElapsed(progress, rate: 0)
@@ -621,6 +733,30 @@ final class PlayerService: ObservableObject {
         // turned a comfortable `trigger=settled` into a `trigger=late` that lost
         // the race to its own splice. `reconcileParkedPrerender` decides after
         // the re-arm, on the signature, and drops it if the seam really moved.
+        if usesAVPlayerBackend {
+            let generation = resolveGeneration
+            progress = seconds
+            updateLyricsCursor(at: seconds)
+            NowPlayingManager.shared.updateElapsed(seconds, rate: isPlaying ? 1 : 0)
+            if !Self.gaplessPrefetchReady(position: seconds, duration: duration) {
+                schedulePrefetch()
+            } else {
+                updateGaplessPrefetch(at: seconds)
+            }
+            let target = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
+            avPlayer.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.usesAVPlayerBackend, generation == self.resolveGeneration else {
+                        completion?()
+                        return
+                    }
+                    NowPlayingManager.shared.updateElapsed(seconds, rate: self.isPlaying ? 1 : 0)
+                    self.persistState()
+                    completion?()
+                }
+            }
+            return
+        }
         let wasArmed = transitionArmed
         if wasArmed { disarmTransition(keepingPrerender: true) }
         progress = seconds
@@ -923,7 +1059,18 @@ final class PlayerService: ObservableObject {
 
         if repeatMode == .one, !isFMMode {
             scrobbled = false
-            if hasLocalFile {
+            if usesAVPlayerBackend, avItemLoaded {
+                progress = 0
+                updateLyricsCursor(at: 0)
+                avPlayer.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+                    guard finished else { return }
+                    Task { @MainActor [weak self] in
+                        guard let self, self.usesAVPlayerBackend, self.isPlaying else { return }
+                        self.avPlayer.play()
+                    }
+                }
+                NowPlayingManager.shared.updateElapsed(0, rate: 1)
+            } else if !usesAVPlayerBackend, hasLocalFile {
                 progress = 0
                 engine.play(deck: activeDeck, from: 0)
                 isPlaying = true
@@ -993,6 +1140,7 @@ final class PlayerService: ObservableObject {
         gaplessPrefetchDeferred = false
         currentAnalysis = nil
         currentLocalURL = nil
+        streamingPartURL = nil
         // The active deck is still carrying the *previous* track — `resolveAndLoad`
         // does not stop it until a URL has been resolved, deliberately, so the
         // outgoing song plays on rather than leaving a hole. What must not
@@ -1008,6 +1156,8 @@ final class PlayerService: ObservableObject {
         // `deckLoaded` is precisely the fact that stops it, and it was simply
         // never cleared here.
         deckLoaded = false
+        avItemLoaded = false
+        avItemRetryGeneration = nil
         // A new track is a new decision round for the queue-order mode: the
         // escalation restarts from nothing admitted, on top of the (now
         // richer) pool of everything analyzed so far.
@@ -1020,6 +1170,7 @@ final class PlayerService: ObservableObject {
 
         scrobbleIfNeeded(completed: false)
         currentTrack = track
+        embeddedLyrics.reset(trackID: track.id)
         playbackAccountID = AccountStore.shared.profile?.userId
         progress = resumeAt
         duration = track.duration
@@ -1166,7 +1317,9 @@ final class PlayerService: ObservableObject {
             + "wanted=\(SettingsManager.shared.audioQuality.rawValue) "
             + (resolved.unblockSource.map { "unblock=\($0) " } ?? "")
             + (resolved.isTrial ? "trial " : ""))
-        scheduleAudioUnitReadback()
+        if !usesAVPlayerBackend {
+            scheduleAudioUnitReadback()
+        }
         unblockSource = resolved.unblockSource
         if let source = resolved.unblockSource {
             ToastCenter.shared.show(String(localized: "已使用第三方音源：\(source)"))
@@ -1179,6 +1332,58 @@ final class PlayerService: ObservableObject {
         let key = resolved.key
         currentCacheKey = resolved.isTrial ? nil : key
         currentRemoteURL = resolved.url
+        embeddedLyrics.offer(remoteURL: resolved.url, trackID: track.id)
+
+        if usesAVPlayerBackend {
+            disarmTransition()
+            engine.stop(deck: activeDeck)
+            deckFiles[activeDeck] = nil
+            deckLoaded = false
+
+            if !resolved.isTrial {
+                var local = await EngineAudioCache.shared.cachedFileURL(for: key)
+                if local == nil, await EngineAudioCache.shared.downloadConsumerCount(for: key) > 0 {
+                    isBuffering = true
+                    local = try? await EngineAudioCache.shared.waitForDownload(for: key)
+                    guard !Task.isCancelled, generation == resolveGeneration, usesAVPlayerBackend else { return }
+                    isBuffering = false
+                }
+                guard !Task.isCancelled, generation == resolveGeneration, usesAVPlayerBackend else { return }
+                if let local {
+                    hasLocalFile = true
+                    currentLocalURL = local
+                    persistCurrentLyricsSidecar()
+                    _ = await installAVPlayerAsset(
+                        AVURLAsset(url: local),
+                        for: track,
+                        generation: generation,
+                        durationMS: resolved.durationMS,
+                        remoteURL: nil,
+                        key: key,
+                        resumeAt: resumeAt
+                    )
+                    guard !Task.isCancelled, generation == resolveGeneration, usesAVPlayerBackend else { return }
+                    settleTemporaryAudio()
+                    schedulePrefetch()
+                    return
+                }
+            }
+
+            isBuffering = true
+            await loadAVPlayerRemoteURL(
+                track,
+                url: resolved.url,
+                key: key,
+                isTrial: resolved.isTrial,
+                durationMS: resolved.durationMS,
+                generation: generation,
+                resumeAt: resumeAt
+            )
+            guard !Task.isCancelled, generation == resolveGeneration, usesAVPlayerBackend else { return }
+            settleTemporaryAudio()
+            schedulePrefetch()
+            return
+        }
 
         // Progressive streams cannot seek before their bytes arrive. A received
         // checkpoint therefore loads a complete file through the existing cache.
@@ -1237,6 +1442,7 @@ final class PlayerService: ObservableObject {
                 duration = fileDuration
                 NowPlayingManager.shared.updateMetadata(for: track, duration: fileDuration)
                 ensureCurrentAnalysis(key: key, fileURL: local)
+                settleTemporaryAudio()
                 schedulePrefetch()
                 return
             }
@@ -1247,12 +1453,13 @@ final class PlayerService: ObservableObject {
         let partURL: URL
         if resolved.isTrial {
             // Trial fragments never enter the cache; the mirror write goes to
-            // a temp file the OS cleans up.
-            partURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("kumone-trial-\(track.id).part")
+            // a temporary file, removed once the track is left behind.
+            partURL = EngineAudioCache.shared.trialPartFileURL(trackID: track.id)
         } else {
+            // Cache or temporary, as the song cache setting says right now.
             partURL = EngineAudioCache.shared.partFileURL(for: key)
         }
+        streamingPartURL = partURL
         // Buffering until the first decoded chunk lands (streamResumed).
         isBuffering = true
         engine.startStreaming(from: resolved.url, formatHint: key.fileExtension,
@@ -1266,6 +1473,7 @@ final class PlayerService: ObservableObject {
             duration = TimeInterval(time) / 1000
             NowPlayingManager.shared.updateMetadata(for: track, duration: duration)
         }
+        settleTemporaryAudio()
         schedulePrefetch()
     }
 
@@ -1283,8 +1491,17 @@ final class PlayerService: ObservableObject {
         case .streamDownloadCompleted(let deck):
             guard deck == activeDeck, let key = currentCacheKey else { return }
             let generation = resolveGeneration
+            let part = streamingPartURL
             Task { [weak self] in
-                guard let final = try? await EngineAudioCache.shared.commitPartFile(for: key),
+                // The mirror commits from wherever the stream began writing
+                // it; the setting at this moment decides where it lands.
+                let committed: URL?
+                if let part {
+                    committed = try? await EngineAudioCache.shared.commitPartFile(part, for: key)
+                } else {
+                    committed = try? await EngineAudioCache.shared.commitPartFile(for: key)
+                }
+                guard let final = committed,
                       let self, generation == self.resolveGeneration else { return }
                 // The complete file just landed — which is exactly what
                 // `currentLocalURL` means. The deck keeps playing its stream
@@ -1293,6 +1510,7 @@ final class PlayerService: ObservableObject {
                 // pick's lyric line-ends, and the queue-order politeness gate —
                 // can start now instead of waiting for the next track.
                 self.currentLocalURL = final
+                if self.streamingPartURL == part { self.streamingPartURL = nil }
                 self.ensureCurrentAnalysis(key: key, fileURL: final)
                 // The progressive mirror just became a complete file: the words
                 // fetched at the start of the song now have something to sit by.
@@ -1313,6 +1531,8 @@ final class PlayerService: ObservableObject {
             armedPlan = nil
             AutoMixDebugModel.shared.setPlan(nil)
             cancelStemPrerender()
+            // The outgoing deck has fallen silent: its files are free to go.
+            settleTemporaryAudio()
             schedulePrefetch()
         }
     }
@@ -1344,6 +1564,9 @@ final class PlayerService: ObservableObject {
                 deckFiles[activeDeck] = local
                 hasLocalFile = true
                 currentLocalURL = local
+                // The failed stream's mirror is abandoned for the full file.
+                streamingPartURL = nil
+                settleTemporaryAudio()
                 persistCurrentLyricsSidecar()
                 isBuffering = false
                 duration = fileDuration
@@ -1420,7 +1643,7 @@ final class PlayerService: ObservableObject {
         if !autoMix {
             currentAnalysisTask?.cancel()
             currentAnalysisTask = nil
-            if deckLoaded, sleepTimer.state != .endOfCurrentTrack,
+            if isCurrentSourceLoaded, sleepTimer.state != .endOfCurrentTrack,
                Self.gaplessPrefetchReady(position: livePlaybackTime, duration: duration),
                let target {
                 // Queue edits and a completed stream mirror can leave the next
@@ -1439,15 +1662,17 @@ final class PlayerService: ObservableObject {
             // A styled seam may still be settling when AutoMix goes off, so
             // leave the tail clock to retry instead of forgetting the next
             // boundary.
-            guard engine.discardPreparedDeck(activeDeck.other) else {
-                gaplessPrefetchDeferred = true
-                return
+            if !usesAVPlayerBackend {
+                guard engine.discardPreparedDeck(activeDeck.other) else {
+                    gaplessPrefetchDeferred = true
+                    return
+                }
             }
             disarmTransition()
             deckFiles[activeDeck.other] = nil
             prefetchedNext = nil
             AutoMixDebugModel.shared.clearNext()
-            guard deckLoaded, sleepTimer.state != .endOfCurrentTrack else { return }
+            guard isCurrentSourceLoaded, sleepTimer.state != .endOfCurrentTrack else { return }
             guard isPlaying,
                   Self.gaplessPrefetchReady(position: livePlaybackTime, duration: duration) else {
                 gaplessPrefetchDeferred = true
@@ -1456,7 +1681,7 @@ final class PlayerService: ObservableObject {
         }
         // Restoring a paused session or resolving a new source does not yet
         // create a playback context worth downloading the next track for.
-        guard deckLoaded else { return }
+        guard isCurrentSourceLoaded else { return }
         // AutoMix order decides *which* track is next, and until it has there
         // is nothing to prefetch: committing to the list's answer now would
         // download the wrong song and arm it before the choice was made.
@@ -1481,7 +1706,9 @@ final class PlayerService: ObservableObject {
             // The target or preparation mode changed. A light gapless deck
             // needs analysis/trim when AutoMix is enabled, but an already
             // committed hand-over must finish with its original metadata.
-            guard engine.discardPreparedDeck(activeDeck.other) else { return }
+            if !usesAVPlayerBackend {
+                guard engine.discardPreparedDeck(activeDeck.other) else { return }
+            }
             disarmTransition()
             deckFiles[activeDeck.other] = nil
         }
@@ -1491,7 +1718,7 @@ final class PlayerService: ObservableObject {
             return
         }
         AutoMixDebugModel.shared.setNextTitle(target.name, stage: .resolving)
-        if target.id == currentTrack?.id, deckLoaded, !hasLocalFile {
+        if target.id == currentTrack?.id, isCurrentSourceLoaded, !hasLocalFile {
             AutoMixDebugModel.shared.setNextStage(
                 .deferred("same track still streaming into the cache"))
             // The next track IS the one still streaming into the cache
@@ -1526,7 +1753,7 @@ final class PlayerService: ObservableObject {
             // AutoMix uses words/analysis to plan future seams. Plain gapless
             // needs only the audio; its displayed lyrics load after adoption.
             async let lyrics: Void = autoMix
-                ? LyricsSidecar.fetchAndWrite(trackID: target.id, for: local) : ()
+                ? LyricsSidecar.fetchAndWrite(trackID: target.id, for: local, isCloud: target.isCloud) : ()
             if autoMix { AutoMixDebugModel.shared.setNextStage(.analyzing) }
             let analysis = autoMix ? await self.analysis(for: resolved.key, fileURL: local) : nil
             guard !Task.isCancelled, generation == self.resolveGeneration,
@@ -1556,12 +1783,22 @@ final class PlayerService: ObservableObject {
     private func publishCacheFilesInUse() {
         var urls = Set(deckFiles.values)
         if let currentLocalURL { urls.insert(currentLocalURL) }
+        if let streamingPartURL { urls.insert(streamingPartURL) }
         if let next = prefetchedNext?.localURL { urls.insert(next) }
         EngineAudioCache.shared.setFilesInUse(urls)
     }
 
+    /// A track change has settled — the new source is loaded and registered
+    /// through `publishCacheFilesInUse` — so the temporary files the previous
+    /// one needed (song cache off, trial fragments) can go. Not called when
+    /// the change *starts*: until the new source is looked up, a prefetched
+    /// file for it is unregistered and would be deleted just before use.
+    private func settleTemporaryAudio() {
+        EngineAudioCache.shared.scheduleTemporaryPurge()
+    }
+
     private func armTransitionIfReady() {
-        guard !transitionArmed, let next = prefetchedNext else { return }
+        guard !usesAVPlayerBackend, !transitionArmed, let next = prefetchedNext else { return }
         if !SettingsManager.shared.automixEnabled {
             guard Self.gaplessPrefetchReady(position: livePlaybackTime, duration: duration) else { return }
         }
@@ -2676,12 +2913,14 @@ final class PlayerService: ObservableObject {
         }
 
         currentTrack = next
+        embeddedLyrics.reset(trackID: next.id)
         activeDeck = deck
         deckLoaded = true
         hasLocalFile = true
         isBuffering = false
         currentCacheKey = prefetchedNext?.key
         currentLocalURL = prefetchedNext?.localURL
+        streamingPartURL = nil
         currentRemoteURL = nil
         currentAnalysis = prefetchedNext?.analysis
         servedQuality = prefetchedNext?.level
@@ -2736,12 +2975,24 @@ final class PlayerService: ObservableObject {
             guard !Task.isCancelled, generation == resolveGeneration else { return }
             applyLyrics(saved)
         }
-        guard !Task.isCancelled, generation == resolveGeneration, !usesOfflineQueue else { return }
+        guard !Task.isCancelled, generation == resolveGeneration else { return }
+        guard !usesOfflineQueue else {
+            lookForEmbeddedLyricsIfNeeded(track)
+            return
+        }
         let response = try? await MusicAPI.lyric(id: track.id)
-        guard !Task.isCancelled, generation == resolveGeneration, let response else { return }
+        guard !Task.isCancelled, generation == resolveGeneration else { return }
+        guard let response else {
+            lookForEmbeddedLyricsIfNeeded(track)
+            return
+        }
         applyLyrics(response)
-        // The engine caches every song it streams, so each one may play offline.
-        if let scope { await OfflineMetadataStore.shared.keepPlaybackData(track: track, lyrics: response, scope: scope) }
+        lookForEmbeddedLyricsIfNeeded(track)
+        // With the song cache on the engine keeps every song it streams, so
+        // each one may play offline; with it off only downloads can.
+        if let scope, SettingsManager.shared.enableAudioCache || DownloadManager.shared.isDownloaded(trackID: track.id) {
+            await OfflineMetadataStore.shared.keepPlaybackData(track: track, lyrics: response, scope: scope)
+        }
     }
 
     private func applyLyrics(_ response: LyricResponse) {
@@ -2749,6 +3000,36 @@ final class PlayerService: ObservableObject {
         updateLyricsCursor(at: livePlaybackTime)
         currentLyricLRC = response.lrc?.lyric
         persistCurrentLyricsSidecar()
+    }
+
+    /// A cloud-drive upload the service has no words for may carry its own
+    /// (#209): from here the loader reads them off the first local copy — a
+    /// cache entry, a download or a temporary playback file — or, until one
+    /// exists, off the stream's first bytes.
+    private func lookForEmbeddedLyricsIfNeeded(_ track: Track) {
+        guard track.isCloud, currentTrack?.id == track.id,
+              lyrics.map({ $0.isEmpty && !$0.isInstrumental }) ?? true else { return }
+        embeddedLyrics.serviceHadNoLyrics(trackID: track.id)
+    }
+
+    private func offerLocalFileForEmbeddedLyrics() {
+        guard let track = currentTrack,
+              let file = currentLocalURL ?? offlinePlaybackLease?.url else { return }
+        embeddedLyrics.offer(localFile: file, trackID: track.id)
+    }
+
+    /// Embedded words take the server's path: timed ones go through
+    /// `applyLyrics` (parser, cursor, the `.lrc` sidecar AutoMix reads),
+    /// plain text shows as unsynced lines.
+    private func applyEmbeddedLyrics(_ found: EmbeddedLyrics, trackID: Int) {
+        guard currentTrack?.id == trackID, lyrics?.isEmpty ?? true else { return }
+        PlaybackJournal.note("embedded lyrics id=\(trackID) timed=\(found.isTimed)")
+        if let response = found.response {
+            applyLyrics(response)
+        } else {
+            lyrics = found.parsed
+            updateLyricsCursor(at: livePlaybackTime)
+        }
     }
 
     /// Write the current track's `.lrc` next to its local file once both halves
@@ -2778,8 +3059,9 @@ final class PlayerService: ObservableObject {
     /// audio queue and is not reported, so this is what the *orchestrator*
     /// believes — which is also what the plan/pre-render groups are keyed to.
     private func debugPhaseLabel() -> String {
-        guard deckLoaded else { return currentTrack == nil ? "idle" : "no source" }
+        guard isCurrentSourceLoaded else { return currentTrack == nil ? "idle" : "no source" }
         var phase = isBuffering ? "buffering" : (isPlaying ? "playing" : "paused")
+        if usesAVPlayerBackend { phase += " · AVPlayer" }
         if transitionArmed { phase += " · handover armed" }
         return phase
     }
@@ -3113,6 +3395,34 @@ final class PlayerService: ObservableObject {
         servedQuality = lease?.descriptor.identity.quality
         currentCacheKey = nil
         currentRemoteURL = nil
+        if usesAVPlayerBackend {
+            deckLoaded = false
+            engine.stop(deck: activeDeck)
+            deckFiles[activeDeck] = nil
+            hasLocalFile = true
+            currentLocalURL = lease == nil ? url : nil
+            isBuffering = false
+            Task { @MainActor [weak self] in
+                guard let self, generation == self.resolveGeneration, self.usesAVPlayerBackend else {
+                    if let lease {
+                        Task { try? await OfflineStore.shared.release(lease) }
+                    }
+                    return
+                }
+                let result = await self.installAVPlayerAsset(
+                    AVURLAsset(url: url),
+                    for: track,
+                    generation: generation,
+                    durationMS: nil,
+                    offlineLease: lease,
+                    resumeAt: position
+                )
+                guard case .loaded = result else { return }
+                self.settleTemporaryAudio()
+                self.schedulePrefetch()
+            }
+            return
+        }
         engine.stop(deck: activeDeck)
         deckFiles[activeDeck] = nil
         guard let fileDuration = try? engine.loadFile(at: url, on: activeDeck, trimDB: 0) else {
@@ -3138,6 +3448,7 @@ final class PlayerService: ObservableObject {
             enginePaused = false
         }
         NowPlayingManager.shared.updateMetadata(for: track, duration: fileDuration)
+        settleTemporaryAudio()
         schedulePrefetch()
     }
 
@@ -3146,8 +3457,428 @@ final class PlayerService: ObservableObject {
         engine.stop(deck: activeDeck)
         deckFiles[activeDeck] = nil
         deckLoaded = false
+        teardownAVPlayerPlayback()
         hasLocalFile = false
         currentLocalURL = nil
+        streamingPartURL = nil
+        settleTemporaryAudio()
+    }
+
+    // MARK: - AVPlayer Backend (macOS Spatial Audio)
+
+    private enum AVPlayerLoadResult {
+        case loaded
+        case superseded
+    }
+
+    private func applyAVPlayerOutputDevice() {
+        switch AudioOutputController.shared.selection {
+        case .systemDefault:
+            // Keeping `audioOutputDeviceUniqueID == nil` lets macOS route
+            // AVPlayer through the default AirPods endpoint with Spatial Audio.
+            avPlayer.audioOutputDeviceUniqueID = nil
+        case .device(let uid):
+            avPlayer.audioOutputDeviceUniqueID = uid
+        }
+    }
+
+    private func setupAVPlayerTimeControlObservation() {
+        avTimeControlObservation = avPlayer.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
+            let status = player.timeControlStatus
+            Task { @MainActor [weak self] in
+                guard let self, self.usesAVPlayerBackend else { return }
+                self.isBuffering = status == .waitingToPlayAtSpecifiedRate
+            }
+        }
+    }
+
+    private func handleBackendModeChange(toEngine: Bool) {
+        let track = currentTrack
+        let wasPlaying = isPlaying
+        let capturedLease = offlinePlaybackLease
+        offlinePlaybackLease = nil
+
+        if toEngine {
+            let avTime = avPlayer.currentTime().seconds
+            let resumeTime = max(0, (avItemLoaded && avTime.isFinite && avTime >= 0) ? avTime : progress)
+            invalidateTrackPreparation()
+            prefetchTask?.work.cancel()
+            prefetchTask = nil
+            prefetchedNext = nil
+            gaplessPrefetchDeferred = false
+            teardownAVPlayerPlayback()
+            let targetDeviceID = AudioOutputController.shared.selection == .systemDefault
+                ? nil
+                : currentOutputDeviceID
+            engine.setOutputDevice(targetDeviceID)
+
+            if let track, wasPlaying {
+                let clampedResume = duration > 1 ? min(resumeTime, duration - 1) : resumeTime
+                startPlaying(track, localLease: capturedLease, resumeAt: clampedResume)
+            } else {
+                if let capturedLease {
+                    Task { try? await OfflineStore.shared.release(capturedLease) }
+                }
+                progress = resumeTime
+                isPlaying = false
+                isBuffering = false
+                deckLoaded = false
+                hasLocalFile = false
+                currentLocalURL = nil
+                AudioSpectrum.shared.reset()
+                NowPlayingManager.shared.updateElapsed(resumeTime, rate: 0)
+            }
+        } else {
+            let engineTime = deckLoaded ? engine.position(of: activeDeck) : progress
+            let resumeTime = max(0, engineTime.isFinite ? engineTime : progress)
+            invalidateTrackPreparation()
+            disarmTransition()
+            prefetchTask?.work.cancel()
+            prefetchTask = nil
+            prefetchedNext = nil
+            gaplessPrefetchDeferred = false
+            deckFiles.removeAll()
+            deckLoaded = false
+            enginePaused = false
+            engine.suspendForExternalPlayer()
+            applyAVPlayerOutputDevice()
+
+            if let track, wasPlaying {
+                let clampedResume = duration > 1 ? min(resumeTime, duration - 1) : resumeTime
+                startPlaying(track, localLease: capturedLease, resumeAt: clampedResume)
+            } else {
+                if let capturedLease {
+                    Task { try? await OfflineStore.shared.release(capturedLease) }
+                }
+                progress = resumeTime
+                isPlaying = false
+                isBuffering = false
+                avItemLoaded = false
+                hasLocalFile = false
+                currentLocalURL = nil
+                AudioSpectrum.shared.reset()
+                NowPlayingManager.shared.updateElapsed(resumeTime, rate: 0)
+            }
+        }
+    }
+
+    private func teardownAVPlayerPlayback() {
+        avItemStatusObservation?.invalidate()
+        avItemStatusObservation = nil
+        if let observer = avEndObserver {
+            NotificationCenter.default.removeObserver(observer)
+            avEndObserver = nil
+        }
+        avPlayer.pause()
+        avPlayer.replaceCurrentItem(with: nil)
+        avItemLoaded = false
+        releaseAVPlayerResources()
+    }
+
+    private func cancelResourceLoaderAndPrune(_ loader: CachingAudioResourceLoader?) {
+        guard let loader else { return }
+        loader.cancel()
+        // Keep macOS cached audio unified under EngineAudioCache rather than
+        // leaving duplicate files inside AudioCache after playback ends.
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            try? await AudioCache.shared.enforce(maximumSizeMB: 0)
+        }
+    }
+
+    private func releaseAVPlayerResources() {
+        let resourceLoader = audioResourceLoader
+        audioResourceLoader = nil
+        cancelResourceLoaderAndPrune(resourceLoader)
+    }
+
+    private func loadAudioTrack(from asset: AVURLAsset, timeout: TimeInterval) async -> AVAssetTrack? {
+        await withTaskGroup(of: AVAssetTrack?.self) { group in
+            group.addTask {
+                try? await asset.loadTracks(withMediaType: .audio).first
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+    }
+
+    private func loadAVPlayerRemoteURL(
+        _ track: Track,
+        url: URL,
+        key: EngineAudioCache.Key,
+        isTrial: Bool,
+        durationMS: Int?,
+        generation: Int,
+        resumeAt: TimeInterval
+    ) async {
+        let remote = CDNHost.preferred(for: url)
+        var asset = AVURLAsset(url: remote)
+        var resourceLoader: CachingAudioResourceLoader?
+
+        if !isTrial, SettingsManager.shared.enableAudioCache {
+            let cacheLimitMB = max(500, await SettingsManager.shared.effectiveAudioCacheSizeMB())
+            guard !Task.isCancelled, generation == resolveGeneration, usesAVPlayerBackend else { return }
+            let source: AudioCacheSource = unblockSource.map(AudioCacheSource.unblock) ?? .origin
+            do {
+                let loader = try CachingAudioResourceLoader(
+                    remoteURL: remote,
+                    trackID: track.id,
+                    requestedQuality: SettingsManager.shared.audioQuality.rawValue,
+                    servedQuality: servedQuality,
+                    source: source,
+                    maximumCacheSizeMB: cacheLimitMB,
+                    onCacheCommitted: { [weak self] committedURL in
+                        Task { @MainActor [weak self] in
+                            await self?.handleAVPlayerCacheCommitted(
+                                from: committedURL,
+                                key: key,
+                                generation: generation
+                            )
+                        }
+                    }
+                )
+                guard !Task.isCancelled, generation == resolveGeneration, usesAVPlayerBackend else {
+                    loader.cancel()
+                    return
+                }
+                let cachedAsset = AVURLAsset(url: loader.assetURL)
+                loader.attach(to: cachedAsset)
+                pendingAudioResourceLoader = loader
+                resourceLoader = loader
+                asset = cachedAsset
+            } catch {
+                print("AVPlayer audio source will stream without caching: \(error)")
+            }
+        }
+
+        _ = await installAVPlayerAsset(
+            asset,
+            for: track,
+            generation: generation,
+            durationMS: durationMS,
+            remoteURL: remote,
+            key: key,
+            resourceLoader: resourceLoader,
+            resumeAt: resumeAt
+        )
+    }
+
+    private func installAVPlayerAsset(
+        _ asset: AVURLAsset,
+        for track: Track,
+        generation: Int,
+        durationMS: Int?,
+        remoteURL: URL? = nil,
+        key: EngineAudioCache.Key? = nil,
+        resourceLoader: CachingAudioResourceLoader? = nil,
+        offlineLease: OfflinePlaybackLease? = nil,
+        resumeAt: TimeInterval = 0
+    ) async -> AVPlayerLoadResult {
+        let assetTrack = await loadAudioTrack(from: asset, timeout: 2)
+        guard !Task.isCancelled,
+              generation == resolveGeneration,
+              usesAVPlayerBackend,
+              resourceLoader.map({ pendingAudioResourceLoader === $0 }) ?? true else {
+            resourceLoader?.cancel()
+            if let offlineLease {
+                Task { try? await OfflineStore.shared.release(offlineLease) }
+            }
+            return .superseded
+        }
+
+        let item = AVPlayerItem(asset: asset)
+        if let assetTrack,
+           let mix = AudioSpectrum.shared.makeAudioMix(for: assetTrack) {
+            item.audioMix = mix
+        } else {
+            AudioSpectrum.shared.markUntappable()
+        }
+
+        avItemStatusObservation?.invalidate()
+        avItemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            let status = item.status
+            let error = item.error
+            Task { @MainActor [weak self] in
+                guard let self, self.usesAVPlayerBackend, generation == self.resolveGeneration else { return }
+                switch status {
+                case .readyToPlay:
+                    self.consecutiveFailures = 0
+                    self.isBuffering = false
+                case .failed:
+                    self.handleAVPlayerItemFailure(
+                        track: track,
+                        generation: generation,
+                        remoteURL: remoteURL,
+                        key: key,
+                        durationMS: durationMS,
+                        error: error
+                    )
+                default:
+                    break
+                }
+            }
+        }
+
+        if let observer = avEndObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        avEndObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.usesAVPlayerBackend, generation == self.resolveGeneration else { return }
+                self.handleItemEnded()
+            }
+        }
+
+        let previousResourceLoader = audioResourceLoader
+        let previousOfflineLease = offlinePlaybackLease
+        if resourceLoader != nil {
+            pendingAudioResourceLoader = nil
+        }
+        audioResourceLoader = resourceLoader
+        offlinePlaybackLease = offlineLease
+
+        applyAVPlayerOutputDevice()
+        avPlayer.replaceCurrentItem(with: item)
+        cancelResourceLoaderAndPrune(previousResourceLoader)
+        if let previousOfflineLease {
+            Task { try? await OfflineStore.shared.release(previousOfflineLease) }
+        }
+
+        if resumeAt > 0 {
+            let length = durationMS.map { TimeInterval($0) / 1000 } ?? duration
+            let targetSeconds = length > 0.1 ? min(resumeAt, length - 0.1) : resumeAt
+            let time = CMTime(seconds: max(0, targetSeconds), preferredTimescale: 600)
+            _ = await avPlayer.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+            guard !Task.isCancelled, generation == resolveGeneration, usesAVPlayerBackend else {
+                return .superseded
+            }
+        }
+
+        avItemLoaded = true
+        if !isPlaying {
+            isBuffering = false
+        }
+        if let durationMS, durationMS > 0 {
+            duration = TimeInterval(durationMS) / 1000
+            NowPlayingManager.shared.updateMetadata(for: track, duration: duration)
+        } else {
+            let itemDuration = item.duration.seconds
+            if itemDuration.isFinite, itemDuration > 0 {
+                duration = itemDuration
+                NowPlayingManager.shared.updateMetadata(for: track, duration: itemDuration)
+            }
+        }
+        if isPlaying {
+            avPlayer.play()
+            scrobbleStartIfNeeded(track)
+        }
+        return .loaded
+    }
+
+    private func handleAVPlayerCacheCommitted(
+        from entryURL: URL,
+        key: EngineAudioCache.Key,
+        generation: Int
+    ) async {
+        guard let imported = await EngineAudioCache.shared.importFile(from: entryURL, for: key) else { return }
+        guard generation == resolveGeneration else { return }
+        hasLocalFile = true
+        currentLocalURL = imported
+        persistCurrentLyricsSidecar(audio: imported)
+        schedulePrefetch()
+    }
+
+    private func handleAVPlayerItemFailure(
+        track: Track,
+        generation: Int,
+        remoteURL: URL?,
+        key: EngineAudioCache.Key?,
+        durationMS: Int?,
+        error: Error?
+    ) {
+        guard generation == resolveGeneration,
+              currentTrack?.id == track.id,
+              usesAVPlayerBackend else { return }
+
+        teardownAVPlayerPlayback()
+        isBuffering = false
+
+        guard avItemRetryGeneration != generation else {
+            let connectivity = error.map(ConnectivityFailure.matches) ?? false
+            if connectivity {
+                Task { @MainActor [weak self] in
+                    guard let self, generation == self.resolveGeneration, self.usesAVPlayerBackend else { return }
+                    if let lease = await self.acquireOfflineLease(for: track, generation: generation, anyQuality: true) {
+                        self.playLocalFile(lease.url, lease: lease, for: track, generation: generation)
+                        return
+                    }
+                    if let cached = await EngineAudioCache.shared.cachedFileURL(trackID: track.id) {
+                        self.playLocalFile(cached, lease: nil, for: track, generation: generation)
+                        return
+                    }
+                    self.handleAVPlayerUnplayable(track, reason: error?.localizedDescription)
+                }
+                return
+            }
+            handleAVPlayerUnplayable(track, reason: error?.localizedDescription)
+            return
+        }
+
+        avItemRetryGeneration = generation
+        let twin = remoteURL.flatMap { url in
+            error.flatMap { CDNHost.failover(from: url, after: $0) }
+        }
+        AudioSpectrum.shared.beginPreparing()
+        let resumeAt = progress > 1 ? progress : 0
+        Task { @MainActor [weak self] in
+            guard let self, generation == self.resolveGeneration, self.usesAVPlayerBackend else { return }
+            if let twin {
+                let fallbackKey = key ?? self.currentCacheKey ?? EngineAudioCache.Key(
+                    trackID: track.id,
+                    level: self.servedQuality ?? SettingsManager.shared.audioQuality.rawValue,
+                    source: self.unblockSource.map { "unblock:\($0)" } ?? Upstream.tag,
+                    fileExtension: twin.pathExtension.isEmpty ? "mp3" : twin.pathExtension.lowercased()
+                )
+                await self.loadAVPlayerRemoteURL(
+                    track,
+                    url: twin,
+                    key: fallbackKey,
+                    isTrial: self.isTrial,
+                    durationMS: durationMS,
+                    generation: generation,
+                    resumeAt: resumeAt
+                )
+            } else {
+                await self.resolveAndLoad(track, generation: generation, resumeAt: resumeAt)
+            }
+        }
+    }
+
+    private func handleAVPlayerUnplayable(_ track: Track, reason: String?) {
+        consecutiveFailures += 1
+        let messageReason = lastResolveFailure
+            ?? reason
+            ?? track.playability(
+                privilege: nil,
+                isLoggedIn: AccountStore.shared.isLoggedIn,
+                vipType: AccountStore.shared.vipType
+            ).reason
+        ToastCenter.shared.show(String(localized: "《\(track.name)》无法播放\(messageReason.map { "：\($0)" } ?? "")"))
+        guard isPlaying else { return }
+        if consecutiveFailures < 5 {
+            advanceToNext(userInitiated: false)
+        } else {
+            isPlaying = false
+        }
     }
 
     private func releaseOfflineLease() {

@@ -1,0 +1,312 @@
+{
+ "result": {
+  "albums": [
+   {
+    "id": 21349,
+    "name": "看我72变",
+    "artist": {
+     "id": 7219,
+     "name": "蔡依林",
+     "picUrl": "https://p3.music.2.net/DHFeOZ7tjcDSY-oapbCcxg==/109951171072769603.jpg",
+     "alias": [
+      "Jolin Cai"
+     ],
+     "albumSize": 55,
+     "musicSize": 808,
+     "picId": 109951171072769603,
+     "fansGroup": null,
+     "recommendText": null,
+     "appendRecText": null,
+     "fansSize": null,
+     "img1v1Url": "https://p3.music.2.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+     "img1v1": 0,
+     "alia": [
+      "Jolin Cai"
+     ],
+     "trans": null
+    },
+    "publishTime": 1046966400000,
+    "size": 11,
+    "copyrightId": 7001,
+    "status": 1,
+    "picId": 109951172453712025,
+    "mark": 0
+   },
+   {
+    "id": 21330,
+    "name": "J-Top冠军精选",
+    "artist": {
+     "id": 7219,
+     "name": "蔡依林",
+     "picUrl": "https://p4.music.2.net/DHFeOZ7tjcDSY-oapbCcxg==/109951171072769603.jpg",
+     "alias": [
+      "Jolin Cai"
+     ],
+     "albumSize": 55,
+     "musicSize": 808,
+     "picId": 109951171072769603,
+     "fansGroup": null,
+     "recommendText": null,
+     "appendRecText": null,
+     "fansSize": null,
+     "img1v1Url": "https://p3.music.2.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+     "img1v1": 0,
+     "alia": [
+      "Jolin Cai"
+     ],
+     "trans": null
+    },
+    "publishTime": 1146758400007,
+    "size": 23,
+    "copyrightId": 5003,
+    "status": 1,
+    "picId": 109951165705498890,
+    "mark": 0
+   }
+  ],
+  "artists": [
+   {
+    "id": 6452,
+    "name": "周杰伦",
+    "picUrl": "https://p3.music.2.net/NWv6PtSBkyWZzqbJVzBr7g==/109951169164936450.jpg",
+    "alias": [
+     "Jay Chou",
+     "周董"
+    ],
+    "albumSize": 46,
+    "musicSize": 591,
+    "picId": 109951169164936450,
+    "fansGroup": null,
+    "recommendText": null,
+    "appendRecText": null,
+    "fansSize": null,
+    "img1v1Url": "https://p3.music.2.net/_ECPuM0s0qtWhkpQOSTZUg==/109951169164936940.jpg",
+    "img1v1": 109951169164936940,
+    "alia": [
+     "Jay Chou",
+     "周董"
+    ],
+    "trans": null
+   }
+  ],
+  "songs": [
+   {
+    "id": 210049,
+    "name": "布拉格广场",
+    "artists": [
+     {
+      "id": 7219,
+      "name": "蔡依林",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "musicSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "recommendText": null,
+      "appendRecText": null,
+      "fansSize": null,
+      "img1v1Url": "https://p4.music.2.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+      "img1v1": 0,
+      "trans": null
+     },
+     {
+      "id": 6452,
+      "name": "周杰伦",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "musicSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "recommendText": null,
+      "appendRecText": null,
+      "fansSize": null,
+      "img1v1Url": "https://p4.music.2.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+      "img1v1": 0,
+      "trans": null
+     }
+    ],
+    "album": {
+     "id": 21349,
+     "name": "看我72变",
+     "artist": {
+      "id": 0,
+      "name": "",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "musicSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "recommendText": null,
+      "appendRecText": null,
+      "fansSize": null,
+      "img1v1Url": "https://p4.music.2.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+      "img1v1": 0,
+      "trans": null
+     },
+     "publishTime": 1046966400000,
+     "size": 11,
+     "copyrightId": 7001,
+     "status": 1,
+     "picId": 109951172453712025,
+     "mark": 0
+    },
+    "duration": 294600,
+    "copyrightId": 7001,
+    "status": 0,
+    "alias": [
+     "单元剧《上班女郎》主题曲"
+    ],
+    "rtype": 0,
+    "ftype": 0,
+    "mvid": 186025,
+    "fee": 1,
+    "rUrl": null,
+    "mark": 17179877376
+   },
+   {
+    "id": 5257138,
+    "name": "屋顶",
+    "artists": [
+     {
+      "id": 6452,
+      "name": "周杰伦",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "musicSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "recommendText": null,
+      "appendRecText": null,
+      "fansSize": null,
+      "img1v1Url": "https://p3.music.2.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+      "img1v1": 0,
+      "trans": null
+     },
+     {
+      "id": 9612,
+      "name": "温岚",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "musicSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "recommendText": null,
+      "appendRecText": null,
+      "fansSize": null,
+      "img1v1Url": "https://p4.music.2.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+      "img1v1": 0,
+      "trans": null
+     },
+     {
+      "id": 5360,
+      "name": "吴宗宪",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "musicSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "recommendText": null,
+      "appendRecText": null,
+      "fansSize": null,
+      "img1v1Url": "https://p3.music.2.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+      "img1v1": 0,
+      "trans": null
+     }
+    ],
+    "album": {
+     "id": 512175,
+     "name": "男女情歌对唱冠军全记录",
+     "artist": {
+      "id": 0,
+      "name": "",
+      "picUrl": null,
+      "alias": [],
+      "albumSize": 0,
+      "musicSize": 0,
+      "picId": 0,
+      "fansGroup": null,
+      "recommendText": null,
+      "appendRecText": null,
+      "fansSize": null,
+      "img1v1Url": "https://p3.music.2.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+      "img1v1": 0,
+      "trans": null
+     },
+     "publishTime": 1170604800000,
+     "size": 26,
+     "copyrightId": 7001,
+     "status": 1,
+     "picId": 109951165671182684,
+     "mark": 0
+    },
+    "duration": 319039,
+    "copyrightId": 7001,
+    "status": 0,
+    "alias": [],
+    "rtype": 0,
+    "ftype": 0,
+    "mvid": 0,
+    "fee": 8,
+    "rUrl": null,
+    "mark": 17179877376
+   }
+  ],
+  "playlists": [
+   {
+    "id": 11860849,
+    "name": "周杰伦最全歌曲集",
+    "coverImgUrl": "http://p1.music.2.net/idiGYmFD8okqCOols2yzpA==/1378787593550038.jpg",
+    "creator": null,
+    "subscribed": false,
+    "trackCount": 383,
+    "userId": 3647122,
+    "playCount": 26951368,
+    "bookCount": 265190,
+    "specialType": 0,
+    "officialTags": null,
+    "action": null,
+    "actionType": null,
+    "recommendText": null,
+    "score": null,
+    "officialPlaylistTitle": null,
+    "playlistType": "UGC",
+    "description": "无与伦比，为杰沉伦\n\n目前收录了网易上能找到的最全的周杰伦演唱歌曲集，没有之一",
+    "highQuality": false
+   },
+   {
+    "id": 2247605201,
+    "name": "周杰伦丨在网易云音乐最后的倔强",
+    "coverImgUrl": "http://p1.music.2.net/BvavputOP35hwuDWoBMAMg==/109951167659740281.jpg",
+    "creator": null,
+    "subscribed": false,
+    "trackCount": 38,
+    "userId": 278489046,
+    "playCount": 1526591,
+    "bookCount": 7211,
+    "specialType": 0,
+    "officialTags": null,
+    "action": null,
+    "actionType": null,
+    "recommendText": null,
+    "score": null,
+    "officialPlaylistTitle": null,
+    "playlistType": "UGC",
+    "description": "青春太短了，我希望是你们的一辈子！",
+    "highQuality": false
+   }
+  ],
+  "order": [
+   "songs",
+   "artists",
+   "albums",
+   "playlists"
+  ]
+ },
+ "code": 200
+}
