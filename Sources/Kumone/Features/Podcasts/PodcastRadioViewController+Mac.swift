@@ -84,7 +84,7 @@ final class PodcastRadioViewController: NSViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        coalescedChanges(of: model, model.content) { [weak self] in self?.render() }.store(in: &bag)
+        coalescedChanges(of: model, model.content) { [weak self] in PageTransition.whenIdle(self) { self?.render() } }.store(in: &bag)
         coalescedChanges(of: account) { [weak self] in self?.renderHeader() }.store(in: &bag)
         render()
         loadTask = Task { [weak self] in await self?.model.content.load() }

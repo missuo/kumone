@@ -204,8 +204,22 @@ final class TrackListController: NSViewController {
             }
         }
         guard isViewLoaded else { return }
+        // Building the visible rows costs more than a frame: while a page
+        // slides, wait for it to land (`PageTransition`).
+        if !PageTransition.isIdle, view.window != nil {
+            guard !applyDeferred else { return }
+            applyDeferred = true
+            PageTransition.afterTransition { [weak self] in
+                guard let self, self.applyDeferred else { return }
+                self.applyDeferred = false
+                self.apply(animated: false)
+            }
+            return
+        }
+        applyDeferred = false
         apply(animated: animated)
     }
+    private var applyDeferred = false
 
     func setHeader(_ header: NSView?, insets: NSEdgeInsets = NSEdgeInsets()) {
         headerCell.setContent(header, insets: insets)

@@ -41,7 +41,7 @@ final class HomeViewController: NSViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        coalescedChanges(of: model) { [weak self] in self?.render() }.store(in: &bag)
+        coalescedChanges(of: model) { [weak self] in PageTransition.whenIdle(self) { self?.render() } }.store(in: &bag)
         // Login, logout and account switches rebuild the page (#hot reload).
         coalescedChanges(of: account) { [weak self] in self?.accountChanged() }.store(in: &bag)
         render()

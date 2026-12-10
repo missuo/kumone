@@ -182,6 +182,7 @@ final class MainShellViewController: NSViewController {
                             height: view.bounds.height)
         if isSidebarOpen { sidebarPanel.isHidden = false }
         sidebarPanel.alphaValue = 1
+        FramePacingProbe.shared.measure("sidebar", in: view, duration: SidebarMetrics.slideDuration - 0.02)
         MacMotion.animate(duration: SidebarMetrics.slideDuration, timing: SidebarMetrics.slideTiming, {
             pageColumn.animator().frame = target
         })

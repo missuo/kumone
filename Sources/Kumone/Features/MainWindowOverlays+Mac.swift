@@ -268,6 +268,8 @@ final class PlayerPanelHost: FlippedView {
             host.view.frame = panelFrame(next)
             host.view.wantsLayer = true
             addSubview(host.view)
+            // Laid out before the slide's transaction commits.
+            host.view.layoutSubtreeIfNeeded()
             if previous == nil {
                 slide(host.view, inward: true, distance: width(for: next) + 16)
             }
@@ -287,6 +289,8 @@ final class PlayerPanelHost: FlippedView {
             completion?()
             return
         }
+        FramePacingProbe.shared.measure(inward ? "panel-in" : "panel-out", in: view,
+                                        duration: MacMotion.standard.duration - 0.02)
         CATransaction.begin()
         CATransaction.setCompletionBlock(completion)
         let move = CABasicAnimation(keyPath: "transform.translation.x")

@@ -83,7 +83,7 @@ final class ExploreViewController: NSViewController, NSCollectionViewDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        coalescedChanges(of: model) { [weak self] in self?.render() }.store(in: &bag)
+        coalescedChanges(of: model) { [weak self] in PageTransition.whenIdle(self) { self?.render() } }.store(in: &bag)
         render()
         if model.playlists.isEmpty, model.toplists.isEmpty {
             Task { [weak self] in await self?.model.loadMore() }

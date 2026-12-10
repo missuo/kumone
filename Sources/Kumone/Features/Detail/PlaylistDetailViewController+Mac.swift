@@ -9,7 +9,7 @@
 import AppKit
 import Combine
 
-final class PlaylistDetailViewController: NSViewController {
+final class PlaylistDetailViewController: NSViewController, StackPageRevealing {
     private let model: PlaylistPageModel
     private let list = TrackListController(style: .full)
     private var header: DetailHeaderView?
@@ -57,7 +57,7 @@ final class PlaylistDetailViewController: NSViewController {
             }
         }
         searchField.onChange = { [weak self] text in self?.model.content.filter = text }
-        model.onChange = { [weak self] in self?.refresh() }
+        model.onChange = { [weak self] in PageTransition.whenIdle(self) { self?.refresh() } }
         refresh()
         model.reloadIfNeeded()
     }
@@ -66,6 +66,8 @@ final class PlaylistDetailViewController: NSViewController {
         super.viewWillAppear()
         model.reloadIfNeeded()
     }
+
+    func pageWillReveal() { model.reloadIfNeeded() }
 
     // MARK: Refresh
 

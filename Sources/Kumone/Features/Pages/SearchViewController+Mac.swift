@@ -8,7 +8,7 @@ import Combine
 /// sidebar's 搜索): search history, the 热搜 list unless hidden in Settings
 /// (#101), and the prompt. The toolbar's search field submits queries here.
 @MainActor
-final class SearchViewController: NSViewController, NSCollectionViewDelegate {
+final class SearchViewController: NSViewController, NSCollectionViewDelegate, StackPageRevealing {
     private enum Section: Hashable {
         case tabs, songs, artists, albums, playlists, radios, state, history, hot, prompt
     }
@@ -99,7 +99,7 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        coalescedChanges(of: model, history, hotSearches) { [weak self] in self?.applySnapshot() }
+        coalescedChanges(of: model, history, hotSearches) { [weak self] in PageTransition.whenIdle(self) { self?.applySnapshot() } }
             .store(in: &bag)
         model.$tab.dropFirst().removeDuplicates()
             .sinkOnMain { [weak self] tab in
@@ -143,6 +143,12 @@ final class SearchViewController: NSViewController, NSCollectionViewDelegate {
 
     override func viewDidAppear() {
         super.viewDidAppear()
+        #if DEBUG
+        Self.debugCurrent = self
+        #endif
+    }
+
+    func pageWillReveal() {
         #if DEBUG
         Self.debugCurrent = self
         #endif

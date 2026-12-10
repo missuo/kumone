@@ -3,12 +3,17 @@ import AppKit
 import Combine
 
 /// The page column's navigation stack: a root page chosen by the sidebar
-/// and the `Destination`s pushed over it (`DestinationControllers`). Only the
-/// top page is in the view hierarchy; covered pages keep their state.
+/// and the `Destination`s pushed over it (`DestinationControllers`). The top
+/// page and the one it covers are in the view hierarchy (the covered one
+/// hidden, so going back only unhides it — re-inserting a page with a long
+/// list costs tens of milliseconds of window bookkeeping); deeper pages are
+/// out of it but keep their state.
 ///
 /// Push slides the new page in from the trailing edge over a fading one, pop
 /// reverses it (Core Animation transforms, so the hosted pages are not laid
-/// out per frame). Back: ⌘[ (View menu), the band's chevron, the mouse's back
+/// out per frame). The incoming page is laid out before the slide starts,
+/// and while a slide runs `PageTransition` holds back heavy content updates
+/// (a song list's rows) until it ends, so no frame waits on them. Back: ⌘[ (View menu), the band's chevron, the mouse's back
 /// button, and a two-finger swipe to the right that tracks the fingers.
 ///
 /// Titles: the top page names the window (SwiftUI pages bridge their
@@ -52,6 +57,7 @@ final class PageStackController: NSViewController {
 
     func setRoot(_ controller: NSViewController) {
         for entry in entries {
+            entry.controller.view.isHidden = false
             entry.controller.view.removeFromSuperview()
             entry.controller.removeFromParent()
         }
@@ -70,8 +76,14 @@ final class PageStackController: NSViewController {
         observeTopTitle()
         onTopChange?()
         guard let previous else { return }
-        animateTransition(incoming: controller.view, outgoing: previous.view, forward: true) {
-            previous.view.removeFromSuperview()
+        // Only the page right under the top stays in the hierarchy.
+        if entries.count >= 3 {
+            let deeper = entries[entries.count - 3].controller.view
+            if deeper.superview === view, deeper.isHidden { deeper.removeFromSuperview() }
+        }
+        animateTransition(incoming: controller.view, outgoing: previous.view, forward: true) { [weak self] in
+            guard let self, self.topController !== previous else { return }
+            previous.view.isHidden = true
         }
     }
 
@@ -82,9 +94,12 @@ final class PageStackController: NSViewController {
         show(revealed, below: leaving.view)
         observeTopTitle()
         onTopChange?()
-        let finish = {
+        let finish = { [weak self] in
             leaving.view.removeFromSuperview()
             leaving.removeFromParent()
+            // Bring the next page down back under the top, hidden, once
+            // nothing is moving.
+            DispatchQueue.main.async { self?.parkCoveredPage() }
         }
         if animated {
             animateTransition(incoming: revealed.view, outgoing: leaving.view, forward: false, completion: finish)
@@ -93,9 +108,23 @@ final class PageStackController: NSViewController {
         }
     }
 
+    /// The page under the top, in the hierarchy but hidden.
+    private func parkCoveredPage() {
+        guard entries.count >= 2, PageTransition.isIdle, !isSwiping else { return }
+        let covered = entries[entries.count - 2].controller
+        guard covered.view.superview !== view, let top = topController else { return }
+        show(covered, below: top.view)
+        covered.view.isHidden = true
+    }
+
     private func show(_ controller: NSViewController, below sibling: NSView? = nil) {
         if controller.parent !== self { addChild(controller) }
         let pageView = controller.view
+        // A page coming back from hidden gets no viewWillAppear.
+        if pageView.isHidden, pageView.superview === view {
+            (controller as? StackPageRevealing)?.pageWillReveal()
+        }
+        pageView.isHidden = false
         pageView.frame = view.bounds
         pageView.autoresizingMask = [.width, .height]
         pageView.wantsLayer = true
@@ -108,6 +137,9 @@ final class PageStackController: NSViewController {
         }
         pageView.layer?.transform = CATransform3DIdentity
         pageView.layer?.opacity = 1
+        // Laid out now, inside this transaction, so the slide's first frame
+        // does not wait on it (the animation's clock starts at the commit).
+        pageView.layoutSubtreeIfNeeded()
     }
 
     private func animateTransition(incoming: NSView, outgoing: NSView, forward: Bool,
@@ -119,8 +151,13 @@ final class PageStackController: NSViewController {
         let width = view.bounds.width
         let duration = 0.3
         let timing = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.3, 1)
+        PageTransition.begin()
+        FramePacingProbe.shared.measure(forward ? "push" : "pop", in: view, duration: duration - 0.02)
         CATransaction.begin()
-        CATransaction.setCompletionBlock(completion)
+        CATransaction.setCompletionBlock {
+            completion()
+            PageTransition.end()
+        }
         // Forward: the new page enters from the trailing edge over the old,
         // which drifts back and fades. Back: the mirror image.
         let movingLayer = forward ? inLayer : outLayer
@@ -242,13 +279,62 @@ final class PageStackController: NSViewController {
                     self.pop(animated: false)
                 } else {
                     top.view.layer?.transform = CATransform3DIdentity
-                    below.view.removeFromSuperview()
+                    below.view.isHidden = true
                 }
                 below.view.layer?.transform = CATransform3DIdentity
                 below.view.layer?.opacity = 1
             }
         }
         return true
+    }
+}
+
+/// A page that refreshes when it comes back on top of the stack (it may
+/// only have been hidden, so `viewWillAppear` does not run).
+@MainActor
+protocol StackPageRevealing: AnyObject {
+    func pageWillReveal()
+}
+
+/// Holds back work that would cost a frame while a page slides in or out:
+/// `afterTransition` runs it right away when nothing moves, else once the
+/// slide ends.
+@MainActor
+enum PageTransition {
+    private static var running = 0
+    private static var pending: [() -> Void] = []
+
+    static var isIdle: Bool { running == 0 }
+
+    static func begin() { running += 1 }
+
+    static func end() {
+        running = max(0, running - 1)
+        guard running == 0 else { return }
+        let work = pending
+        pending = []
+        work.forEach { $0() }
+    }
+
+    static func afterTransition(_ work: @escaping () -> Void) {
+        if running == 0 { work() } else { pending.append(work) }
+    }
+
+    private static var waiting: Set<ObjectIdentifier> = []
+
+    /// A page's content update (its model changed): now when nothing
+    /// slides, else once, after the slide — several changes meanwhile make
+    /// one update.
+    static func whenIdle(_ owner: AnyObject?, _ work: @escaping () -> Void) {
+        guard let owner else { return }
+        guard running > 0 else { return work() }
+        let key = ObjectIdentifier(owner)
+        guard waiting.insert(key).inserted else { return }
+        pending.append { [weak owner] in
+            waiting.remove(key)
+            guard owner != nil else { return }
+            work()
+        }
     }
 }
 

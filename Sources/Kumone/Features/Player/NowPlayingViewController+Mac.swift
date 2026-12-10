@@ -930,6 +930,11 @@ final class FramePacingProbe: NSObject {
     private var label = ""
     private var started: CFTimeInterval = 0
     private var interval: CFTimeInterval = 1.0 / 60
+    /// Main-thread stalls during the measurement, sampled by a 2ms timer —
+    /// usable when the display link does not tick (a locked screen).
+    private var stallTimer: DispatchSourceTimer?
+    private var lastBeat: CFTimeInterval = 0
+    private var beats: [CFTimeInterval] = []
 
     private var isEnabled: Bool { ProcessInfo.processInfo.environment["KUMONE_DEBUG_HOOKS"] == "1" }
 
@@ -950,6 +955,19 @@ final class FramePacingProbe: NSObject {
         let link = view.displayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
+        stallTimer?.cancel()
+        beats = []
+        lastBeat = started
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(2), leeway: .microseconds(500))
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            let now = CACurrentMediaTime()
+            self.beats.append(now - self.lastBeat)
+            self.lastBeat = now
+        }
+        timer.resume()
+        stallTimer = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in self?.report() }
     }
 
@@ -961,6 +979,16 @@ final class FramePacingProbe: NSObject {
     private func report() {
         link?.invalidate()
         link = nil
+        stallTimer?.cancel()
+        stallTimer = nil
+        // The first beat is the work before the transaction commits (the
+        // animation's clock starts then); the rest is during the motion.
+        let first = (beats.first ?? 0) * 1000
+        let during = beats.dropFirst()
+        let worst = (during.max() ?? 0) * 1000
+        let stalls = during.filter { $0 > 1.0 / 60 }.count
+        print(String(format: "PACING %@ main-thread start=%.1fms longest=%.1fms stalls>16.7ms=%d sum=%.0fms",
+                     label, first, worst, stalls, during.filter { $0 > 1.0 / 60 }.reduce(0, +) * 1000))
         guard stamps.count > 1 else {
             print("PACING \(label) frames=\(stamps.count)")
             fflush(stdout)

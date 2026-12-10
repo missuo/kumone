@@ -44,7 +44,7 @@ final class AlbumDetailViewController: NSViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         list.source = .album(model.albumID)
-        model.onChange = { [weak self] in self?.refresh() }
+        model.onChange = { [weak self] in PageTransition.whenIdle(self) { self?.refresh() } }
         refresh()
         // The model loads on its first network reading (connected, or offline
         // without saved songs).

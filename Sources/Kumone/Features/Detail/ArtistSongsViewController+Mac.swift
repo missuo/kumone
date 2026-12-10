@@ -77,7 +77,7 @@ final class ArtistSongsViewController: NSViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        coalescedChanges(of: model) { [weak self] in self?.render() }.store(in: &bag)
+        coalescedChanges(of: model) { [weak self] in PageTransition.whenIdle(self) { self?.render() } }.store(in: &bag)
         render()
         loadTask = Task { [weak self] in await self?.model.load() }
     }

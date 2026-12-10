@@ -73,7 +73,7 @@ final class DownloadedMusicViewController: NSViewController {
         removeButton.action = #selector(removeSelection)
         removeButton.setAccessibilityIdentifier("remove-selected-downloads")
         list.setHeader(headerStack, insets: NSEdgeInsets(top: 12, left: 0, bottom: 16, right: 0))
-        model.onChange = { [weak self] in self?.refresh() }
+        model.onChange = { [weak self] in PageTransition.whenIdle(self) { self?.refresh() } }
         model.start()
         refresh()
     }

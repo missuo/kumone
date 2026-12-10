@@ -39,7 +39,7 @@ final class DailySongsViewController: NSViewController {
         }
         banner.playAll.onPress = { [weak self] in self?.model.playAll() }
         list.setHeader(headerStack, insets: NSEdgeInsets(top: 16, left: 0, bottom: 20, right: 0))
-        model.onChange = { [weak self] in self?.refresh() }
+        model.onChange = { [weak self] in PageTransition.whenIdle(self) { self?.refresh() } }
         refresh()
         model.loadIfNeeded()
     }
@@ -150,7 +150,7 @@ private final class DailyBanner: NSView {
 
 // MARK: - 最近播放
 
-final class RecentsViewController: NSViewController {
+final class RecentsViewController: NSViewController, StackPageRevealing {
     private let model = RecentsModel()
     private let list = TrackListController(style: .compact)
     private let headerStack = PageStack(spacing: 16)
@@ -185,7 +185,7 @@ final class RecentsViewController: NSViewController {
         picker.widthAnchor.constraint(lessThanOrEqualToConstant: 270).isActive = true
         playAll.onPress = { [weak self] in self?.model.playAll() }
         list.setHeader(headerStack, insets: NSEdgeInsets(top: 12, left: 0, bottom: 16, right: 0))
-        model.onChange = { [weak self] in self?.refresh() }
+        model.onChange = { [weak self] in PageTransition.whenIdle(self) { self?.refresh() } }
         refresh()
     }
 
@@ -194,6 +194,8 @@ final class RecentsViewController: NSViewController {
         // A revisit refreshes in place (the SwiftUI `.task(id: mode)`).
         model.load()
     }
+
+    func pageWillReveal() { model.load() }
 
     @objc private func modeChanged() {
         guard let mode = RecentsModel.Mode(rawValue: picker.selectedSegment) else { return }
@@ -261,7 +263,7 @@ final class CloudViewController: NSViewController {
         }
         searchField.onChange = { [weak self] text in self?.model.filter = text }
         list.setHeader(headerStack, insets: NSEdgeInsets(top: 12, left: 0, bottom: 16, right: 0))
-        coalescedChanges(of: model) { [weak self] in self?.refresh() }.store(in: &bag)
+        coalescedChanges(of: model) { [weak self] in PageTransition.whenIdle(self) { self?.refresh() } }.store(in: &bag)
         refresh()
         if !model.isComplete { Task { await model.load() } }
     }
