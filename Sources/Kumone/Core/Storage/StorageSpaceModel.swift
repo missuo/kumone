@@ -25,10 +25,13 @@ final class StorageSpaceModel: ObservableObject {
         self.accountScope = accountScope
     }
 
-    /// The song cache the player on this platform actually writes to.
+    /// The song cache the player on this platform actually writes to. On
+    /// macOS that includes the temporary files playback keeps while the song
+    /// cache is off, so what the engine holds on disk is never hidden.
     static var musicCacheDirectories: [URL] {
         #if os(macOS)
-        [KumoneDirectories.caches("Audio")]
+        [KumoneDirectories.caches(EngineAudioCache.cacheSubdirectory),
+         KumoneDirectories.caches(EngineAudioCache.temporarySubdirectory)]
         #else
         [AudioCache.shared.directory]
         #endif
