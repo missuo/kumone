@@ -1241,11 +1241,12 @@ final class PlayerService: ObservableObject {
         }
         // The service refused — try third-party sources (unblock-style).
         // #104 made the source list configurable; resolve through the enabled
-        // sources (single-shot here, so nothing is excluded).
+        // sources, built-in and imported custom ones, in the user's order
+        // (single-shot here, so nothing is excluded).
         if url == nil || data?.freeTrialInfo != nil, SettingsManager.shared.enableUnblock {
             let resolution = await UnblockService.resolve(
                 track,
-                enabledSources: SettingsManager.shared.enabledAudioSourceIDs,
+                providers: AudioSourceLineup.current(),
                 excluding: []
             )
             if let unblocked = resolution.source {
