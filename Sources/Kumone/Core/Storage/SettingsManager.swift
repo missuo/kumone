@@ -133,9 +133,12 @@ final class SettingsManager: ObservableObject {
         static let unblockSources = "settings.enabledUnblockSources"
         static let autoCheckUpdates = "settings.autoCheckUpdates"
         static let desktopLyrics = "settings.showDesktopLyrics"
+        static let showHotSearch = "settings.showHotSearch"
+        static let lyricsFontScale = "settings.lyricsFontScale"
         #if os(macOS)
         static let menuBarPlayer = "settings.showMenuBarPlayer"
         static let automix = "settings.automixEnabled"
+        static let spatialAudioPlayback = "settings.spatialAudioPlayback"
         static let automixTransitions = "settings.automixTransitions"
         static let automixOrder = "settings.automixOrder"
         static let automixStems = "settings.automixStems"
@@ -152,6 +155,9 @@ final class SettingsManager: ObservableObject {
         #if os(iOS)
         static let soundEffectPreset = "settings.soundEffectPreset"
         static let customEqualizerGains = "settings.customEqualizerGains"
+        static let showExploreTab = "settings.showExploreTab"
+        static let showFMTab = "settings.showFMTab"
+        static let showSearchTab = "settings.showSearchTab"
         #endif
     }
 
@@ -163,7 +169,12 @@ final class SettingsManager: ObservableObject {
     static let audioCacheSizeStepMB = 100
 
     /// Use locally stored audio files before resolving a remote source and
-    /// retain completed remote playback for future requests.
+    /// retain completed remote playback for future requests. The 歌曲缓存
+    /// switch on both platforms, one key for both. Off, downloads still play
+    /// and existing cache is kept (clearing is separate), but nothing is read
+    /// from it or added to it. On macOS the engine still needs local files
+    /// while it plays; `EngineAudioCache` keeps those as temporary files and
+    /// removes them once playback is done with them.
     @Published var enableAudioCache: Bool {
         didSet { UserDefaults.standard.set(enableAudioCache, forKey: Keys.enableAudioCache) }
     }
@@ -270,6 +281,31 @@ final class SettingsManager: ObservableObject {
         enableUnblock && !enabledAudioSourceIDs.isEmpty
     }
 
+    /// The 热搜 list on the search page; off hides it (#101).
+    @Published var showHotSearch: Bool {
+        didSet { UserDefaults.standard.set(showHotSearch, forKey: Keys.showHotSearch) }
+    }
+
+    nonisolated static let lyricsFontScaleRange = 0.8...1.6
+
+    /// `value` within `lyricsFontScaleRange`; 1 for a value that is no number.
+    nonisolated static func normalizedLyricsFontScale(_ value: Double) -> Double {
+        guard value.isFinite else { return 1 }
+        return min(max(value, lyricsFontScaleRange.lowerBound), lyricsFontScaleRange.upperBound)
+    }
+
+    /// Multiplier on the now-playing lyrics' text size, 1 as designed (#187).
+    @Published var lyricsFontScale: Double {
+        didSet {
+            let normalized = Self.normalizedLyricsFontScale(lyricsFontScale)
+            guard normalized == lyricsFontScale else {
+                lyricsFontScale = normalized
+                return
+            }
+            UserDefaults.standard.set(lyricsFontScale, forKey: Keys.lyricsFontScale)
+        }
+    }
+
     /// Floating desktop lyrics window (LyricsX-style).
     @Published var showDesktopLyrics: Bool {
         didSet { UserDefaults.standard.set(showDesktopLyrics, forKey: Keys.desktopLyrics) }
@@ -282,6 +318,17 @@ final class SettingsManager: ObservableObject {
     /// so it does not turn itself on. macOS-only for now (spec §7).
     @Published var automixEnabled: Bool {
         didSet { UserDefaults.standard.set(automixEnabled, forKey: Keys.automix) }
+    }
+
+    /// Play through the system `AVPlayer` instead of the AutoMix engine while
+    /// AutoMix is off, so macOS can attach AirPods Spatial Audio (#179). Opt-in:
+    /// the engine path keeps gapless hand-overs and is what everyone gets by
+    /// default. Ignored while AutoMix is on, which needs the engine.
+    @Published var spatialAudioPlaybackEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(spatialAudioPlaybackEnabled,
+                                      forKey: Keys.spatialAudioPlayback)
+        }
     }
 
     /// Beat-matched / crossfaded hand-overs between queue tracks. Off still
@@ -371,6 +418,22 @@ final class SettingsManager: ObservableObject {
     }
 
     #if os(iOS)
+    /// Tab bar (#110): the 精选 tab. 推荐 and 我的 always show.
+    @Published var showExploreTab: Bool {
+        didSet { UserDefaults.standard.set(showExploreTab, forKey: Keys.showExploreTab) }
+    }
+
+    /// Tab bar (#110): the 漫游 (personal FM) tab.
+    @Published var showFMTab: Bool {
+        didSet { UserDefaults.standard.set(showFMTab, forKey: Keys.showFMTab) }
+    }
+
+    /// Tab bar (#110): search as a tab of its own, as before. Off leaves
+    /// search to be reached from within the other tabs.
+    @Published var showSearchTab: Bool {
+        didSet { UserDefaults.standard.set(showSearchTab, forKey: Keys.showSearchTab) }
+    }
+
     @Published var soundEffectPreset: SoundEffectPreset {
         didSet {
             UserDefaults.standard.set(soundEffectPreset.rawValue, forKey: Keys.soundEffectPreset)
@@ -464,8 +527,13 @@ final class SettingsManager: ObservableObject {
         }
         autoCheckUpdates = defaults.object(forKey: Keys.autoCheckUpdates) as? Bool ?? true
         showDesktopLyrics = defaults.object(forKey: Keys.desktopLyrics) as? Bool ?? false
+        showHotSearch = defaults.object(forKey: Keys.showHotSearch) as? Bool ?? true
+        lyricsFontScale = Self.normalizedLyricsFontScale(
+            defaults.object(forKey: Keys.lyricsFontScale) as? Double ?? 1)
         #if os(macOS)
         automixEnabled = defaults.object(forKey: Keys.automix) as? Bool ?? false
+        spatialAudioPlaybackEnabled =
+            defaults.object(forKey: Keys.spatialAudioPlayback) as? Bool ?? false
         automixTransitionsEnabled =
             defaults.object(forKey: Keys.automixTransitions) as? Bool ?? true
         automixOrderEnabled = defaults.object(forKey: Keys.automixOrder) as? Bool ?? false
@@ -488,6 +556,9 @@ final class SettingsManager: ObservableObject {
             Self.mainWindowAmbientBackgroundIntensityRange.upperBound
         )
         #if os(iOS)
+        showExploreTab = defaults.object(forKey: Keys.showExploreTab) as? Bool ?? true
+        showFMTab = defaults.object(forKey: Keys.showFMTab) as? Bool ?? true
+        showSearchTab = defaults.object(forKey: Keys.showSearchTab) as? Bool ?? true
         soundEffectPreset = SoundEffectPreferences.preset(
             from: defaults, key: Keys.soundEffectPreset)
         customEqualizerGains = SoundEffectPreferences.customConfiguration(

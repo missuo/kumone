@@ -1,0 +1,470 @@
+{
+ "songs": [
+  {
+   "rtUrls": [],
+   "ar": [
+    {
+     "id": 6452,
+     "name": "周杰伦"
+    }
+   ],
+   "al": {
+    "id": 403900711,
+    "name": "太阳之子",
+    "picUrl": "https://p4.music.2.net/4vDs5HBdRwFO4upjlDIn6A==/109951174107499556.jpg",
+    "pic_str": "109951174107499556",
+    "pic": 109951174107499556
+   },
+   "st": -1,
+   "noCopyrightRcmd": null,
+   "artistClassics": false,
+   "songJumpInfo": null,
+   "freePromotion": 0,
+   "rtype": 0,
+   "rurl": null,
+   "pst": 0,
+   "cp": 0,
+   "h": {
+    "br": 320000,
+    "fid": 0,
+    "size": 9178605,
+    "vd": -40646.0,
+    "sr": 48000
+   },
+   "sq": {
+    "br": 932441,
+    "fid": 0,
+    "size": 26742460,
+    "vd": -40662.0,
+    "sr": 48000
+   },
+   "hr": {
+    "br": 1698715,
+    "fid": 0,
+    "size": 48715758,
+    "vd": -40661.0,
+    "sr": 48000
+   },
+   "l": {
+    "br": 128000,
+    "fid": 0,
+    "size": 3671469,
+    "vd": -36295.0,
+    "sr": 48000
+   },
+   "alia": [],
+   "pop": 5.0,
+   "crbt": null,
+   "cf": "",
+   "rt": "",
+   "mst": 9,
+   "rtUrl": null,
+   "ftype": 0,
+   "djId": 0,
+   "no": 2,
+   "fee": 0,
+   "mv": 0,
+   "cd": "01",
+   "t": 0,
+   "v": 2,
+   "dt": 229404,
+   "a": null,
+   "m": {
+    "br": 192000,
+    "fid": 0,
+    "size": 5507181,
+    "vd": -38011.0,
+    "sr": 48000
+   },
+   "mark": 536870912,
+   "name": "西西里",
+   "id": 3448161365,
+   "privilege": {
+    "id": 3448161365,
+    "fee": 0,
+    "payed": 0,
+    "st": -200,
+    "pl": 0,
+    "dl": 0,
+    "sp": 0,
+    "cp": 0,
+    "subp": 0,
+    "cs": false,
+    "maxbr": 999000,
+    "fl": 0,
+    "toast": false,
+    "flag": 1085440,
+    "preSell": false,
+    "playMaxbr": 999000,
+    "downloadMaxbr": 999000,
+    "maxBrLevel": "hires",
+    "playMaxBrLevel": "hires",
+    "downloadMaxBrLevel": "hires",
+    "plLevel": "none",
+    "dlLevel": "none",
+    "flLevel": "none",
+    "rscl": null,
+    "freeTrialPrivilege": {
+     "resConsumable": false,
+     "userConsumable": false,
+     "listenType": null,
+     "cannotListenReason": 1,
+     "playReason": null,
+     "freeLimitTagType": null
+    },
+    "rightSource": 0,
+    "chargeInfoList": [
+     {
+      "rate": 128000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 0
+     },
+     {
+      "rate": 192000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 0
+     },
+     {
+      "rate": 320000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 0
+     },
+     {
+      "rate": 999000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 1
+     },
+     {
+      "rate": 1999000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 1
+     }
+    ],
+    "code": 0,
+    "message": null,
+    "plLevels": null,
+    "dlLevels": null,
+    "ignoreCache": null,
+    "bd": null
+   }
+  },
+  {
+   "rtUrls": [],
+   "ar": [
+    {
+     "id": 6452,
+     "name": "周杰伦"
+    },
+    {
+     "id": 6090,
+     "name": "杨瑞代"
+    }
+   ],
+   "al": {
+    "id": 403900711,
+    "name": "太阳之子",
+    "picUrl": "https://p3.music.2.net/4vDs5HBdRwFO4upjlDIn6A==/109951174107499556.jpg",
+    "pic_str": "109951174107499556",
+    "pic": 109951174107499556
+   },
+   "st": -1,
+   "noCopyrightRcmd": null,
+   "artistClassics": false,
+   "songJumpInfo": null,
+   "freePromotion": 0,
+   "rtype": 0,
+   "rurl": null,
+   "pst": 0,
+   "cp": 0,
+   "h": {
+    "br": 320000,
+    "fid": 0,
+    "size": 7256685,
+    "vd": -47253.0,
+    "sr": 48000
+   },
+   "sq": {
+    "br": 921447,
+    "fid": 0,
+    "size": 20892104,
+    "vd": -47255.0,
+    "sr": 48000
+   },
+   "hr": {
+    "br": 1683946,
+    "fid": 0,
+    "size": 38177576,
+    "vd": -47255.0,
+    "sr": 48000
+   },
+   "l": {
+    "br": 128000,
+    "fid": 0,
+    "size": 2902701,
+    "vd": -42981.0,
+    "sr": 48000
+   },
+   "alia": [],
+   "pop": 5.0,
+   "crbt": null,
+   "cf": "",
+   "rt": "",
+   "mst": 9,
+   "rtUrl": null,
+   "ftype": 0,
+   "djId": 0,
+   "no": 13,
+   "fee": 0,
+   "mv": 0,
+   "cd": "01",
+   "t": 0,
+   "v": 2,
+   "dt": 181356,
+   "a": null,
+   "m": {
+    "br": 192000,
+    "fid": 0,
+    "size": 4354029,
+    "vd": -44660.0,
+    "sr": 48000
+   },
+   "mark": 536870912,
+   "name": "圣诞星",
+   "id": 3448159522,
+   "privilege": {
+    "id": 3448159522,
+    "fee": 0,
+    "payed": 0,
+    "st": -200,
+    "pl": 0,
+    "dl": 0,
+    "sp": 0,
+    "cp": 0,
+    "subp": 0,
+    "cs": false,
+    "maxbr": 999000,
+    "fl": 0,
+    "toast": false,
+    "flag": 1085440,
+    "preSell": false,
+    "playMaxbr": 999000,
+    "downloadMaxbr": 999000,
+    "maxBrLevel": "hires",
+    "playMaxBrLevel": "hires",
+    "downloadMaxBrLevel": "hires",
+    "plLevel": "none",
+    "dlLevel": "none",
+    "flLevel": "none",
+    "rscl": null,
+    "freeTrialPrivilege": {
+     "resConsumable": false,
+     "userConsumable": false,
+     "listenType": null,
+     "cannotListenReason": 1,
+     "playReason": null,
+     "freeLimitTagType": null
+    },
+    "rightSource": 0,
+    "chargeInfoList": [
+     {
+      "rate": 128000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 0
+     },
+     {
+      "rate": 192000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 0
+     },
+     {
+      "rate": 320000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 0
+     },
+     {
+      "rate": 999000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 1
+     },
+     {
+      "rate": 1999000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 1
+     }
+    ],
+    "code": 0,
+    "message": null,
+    "plLevels": null,
+    "dlLevels": null,
+    "ignoreCache": null,
+    "bd": null
+   }
+  },
+  {
+   "rtUrls": [],
+   "ar": [
+    {
+     "id": 6452,
+     "name": "周杰伦"
+    }
+   ],
+   "al": {
+    "id": 403900711,
+    "name": "太阳之子",
+    "picUrl": "https://p4.music.2.net/4vDs5HBdRwFO4upjlDIn6A==/109951174107499556.jpg",
+    "pic_str": "109951174107499556",
+    "pic": 109951174107499556
+   },
+   "st": -1,
+   "noCopyrightRcmd": null,
+   "artistClassics": false,
+   "songJumpInfo": null,
+   "freePromotion": 0,
+   "rtype": 0,
+   "rurl": null,
+   "pst": 0,
+   "cp": 0,
+   "h": {
+    "br": 320000,
+    "fid": 0,
+    "size": 8095725,
+    "vd": -44362.0,
+    "sr": 48000
+   },
+   "sq": {
+    "br": 1020796,
+    "fid": 0,
+    "size": 25821388,
+    "vd": -44342.0,
+    "sr": 48000
+   },
+   "hr": {
+    "br": 1787652,
+    "fid": 0,
+    "size": 45216438,
+    "vd": -44342.0,
+    "sr": 48000
+   },
+   "l": {
+    "br": 128000,
+    "fid": 0,
+    "size": 3238317,
+    "vd": -40334.0,
+    "sr": 48000
+   },
+   "alia": [],
+   "pop": 5.0,
+   "crbt": null,
+   "cf": "",
+   "rt": "",
+   "mst": 9,
+   "rtUrl": null,
+   "ftype": 0,
+   "djId": 0,
+   "no": 12,
+   "fee": 0,
+   "mv": 0,
+   "cd": "01",
+   "t": 0,
+   "v": 2,
+   "dt": 202333,
+   "a": null,
+   "m": {
+    "br": 192000,
+    "fid": 0,
+    "size": 4857453,
+    "vd": -41843.0,
+    "sr": 48000
+   },
+   "mark": 536870912,
+   "name": "乡间的路",
+   "id": 3448159521,
+   "privilege": {
+    "id": 3448159521,
+    "fee": 0,
+    "payed": 0,
+    "st": -200,
+    "pl": 0,
+    "dl": 0,
+    "sp": 0,
+    "cp": 0,
+    "subp": 0,
+    "cs": false,
+    "maxbr": 999000,
+    "fl": 0,
+    "toast": false,
+    "flag": 1085440,
+    "preSell": false,
+    "playMaxbr": 999000,
+    "downloadMaxbr": 999000,
+    "maxBrLevel": "hires",
+    "playMaxBrLevel": "hires",
+    "downloadMaxBrLevel": "hires",
+    "plLevel": "none",
+    "dlLevel": "none",
+    "flLevel": "none",
+    "rscl": null,
+    "freeTrialPrivilege": {
+     "resConsumable": false,
+     "userConsumable": false,
+     "listenType": null,
+     "cannotListenReason": 1,
+     "playReason": null,
+     "freeLimitTagType": null
+    },
+    "rightSource": 0,
+    "chargeInfoList": [
+     {
+      "rate": 128000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 0
+     },
+     {
+      "rate": 192000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 0
+     },
+     {
+      "rate": 320000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 0
+     },
+     {
+      "rate": 999000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 1
+     },
+     {
+      "rate": 1999000,
+      "chargeUrl": null,
+      "chargeMessage": null,
+      "chargeType": 1
+     }
+    ],
+    "code": 0,
+    "message": null,
+    "plLevels": null,
+    "dlLevels": null,
+    "ignoreCache": null,
+    "bd": null
+   }
+  }
+ ],
+ "more": true,
+ "total": 589,
+ "code": 200
+}

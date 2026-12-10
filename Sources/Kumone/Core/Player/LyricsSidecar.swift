@@ -60,8 +60,10 @@ enum LyricsSidecar {
 
     /// Fetch and persist in one go — the prefetch pipeline has a local file but
     /// has never asked for the words (only the *playing* track's lyrics are
-    /// loaded). One small JSON call per prefetched track.
-    static func fetchAndWrite(trackID: Int, for audio: URL) async {
+    /// loaded). One small JSON call per prefetched track. A cloud-drive
+    /// upload the service has no timed words for falls back to the ones
+    /// embedded in the file (#209).
+    static func fetchAndWrite(trackID: Int, for audio: URL, isCloud: Bool = false) async {
         // A sidecar already on disk is this track's words from a previous
         // session — skip the network round-trip rather than re-fetching the
         // same body every prefetch. (Lyrics for a published track are as good
@@ -69,9 +71,12 @@ enum LyricsSidecar {
         // re-cached.)
         guard !Task.isCancelled, !FileManager.default.fileExists(
             atPath: Audition.Lyrics.sidecarURL(for: audio).path) else { return }
-        guard let response = try? await MusicAPI.lyric(id: trackID) else { return }
+        let response = try? await MusicAPI.lyric(id: trackID)
         guard !Task.isCancelled else { return }
-        write(response.lrc?.lyric, for: audio)
+        if write(response?.lrc?.lyric, for: audio) { return }
+        guard isCloud, let embedded = await EmbeddedLyricsReader.read(fileAt: audio),
+              embedded.isTimed, !Task.isCancelled else { return }
+        write(embedded.text, for: audio)
     }
 }
 #endif

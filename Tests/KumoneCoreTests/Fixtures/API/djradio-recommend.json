@@ -1,0 +1,50 @@
+{
+ "djRadios": [
+  {
+   "id": 1230174483,
+   "name": "你，静不下来",
+   "picUrl": "https://p3.music.2.net/5ksbx7AU5M_2XyseTKCGmg==/109951171968500466.jpg",
+   "programCount": 77,
+   "subCount": 12811,
+   "createTime": 1756895475866,
+   "categoryId": 3,
+   "category": "情感",
+   "rcmdtext": "李静的播客",
+   "radioFeeType": 0,
+   "feeScope": 0,
+   "playCount": 2028888,
+   "dj": {
+    "userId": 13994083929,
+    "nickname": "李静-LIJING",
+    "avatarUrl": "http://p1.music.2.net/Vi2rmfpV4daxUEMZppwFWQ==/109951171968522367.jpg",
+    "userType": 2,
+    "authStatus": 1
+   },
+   "copywriter": "李静的播客"
+  },
+  {
+   "id": 1225587488,
+   "name": "有声短剧|女王归来，复仇打脸杀疯了！",
+   "picUrl": "https://p4.music.2.net/WvVttuXU5eFVu837TdkSUA==/109951171834927854.jpg",
+   "programCount": 46,
+   "subCount": 2172,
+   "createTime": 1749709886726,
+   "categoryId": 10001,
+   "category": "有声书",
+   "rcmdtext": "巴掌太响，怕你忍不住鼓掌",
+   "radioFeeType": 1,
+   "feeScope": 0,
+   "playCount": 1618355,
+   "dj": {
+    "userId": 12876638585,
+    "nickname": "有声短剧-短篇故事集",
+    "avatarUrl": "http://p1.music.2.net/8fYRMjWVSHMNKHW0wDPL6g==/109951170317991878.jpg",
+    "userType": 0,
+    "authStatus": 0
+   },
+   "copywriter": "巴掌太响，怕你忍不住鼓掌！"
+  }
+ ],
+ "name": "精选电台 - 谈情说爱",
+ "code": 200
+}
