@@ -168,10 +168,12 @@ final class SettingsViewController: SettingsListController, UIDocumentPickerDele
             }
             return row
         }
-        rows.append(SettingsRow(id: "sourceImport", title: CustomSourceImport.importTitle, kind: .custom(
-            reuseKey: "import",
-            make: { [weak self] in self?.makeImportButton() ?? UIView() },
-            update: { _ in })))
+        var importRow = SettingsRow(id: "sourceImport", title: CustomSourceImport.importTitle,
+                                    kind: .button(destructive: false, busy: false) {})
+        importRow.image = "plus.circle"
+        importRow.menu = importMenu()
+        importRow.accessibilityIdentifier = "settingsImportSource"
+        rows.append(importRow)
         return SettingsSection(id: "sources", header: String(localized: "音源"),
                                footer: CustomSourceImport.footer, rows: rows)
     }
@@ -183,17 +185,8 @@ final class SettingsViewController: SettingsListController, UIDocumentPickerDele
         sources.moveSources(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
     }
 
-    private func makeImportButton() -> UIView {
-        var configuration = UIButton.Configuration.plain()
-        configuration.title = CustomSourceImport.importTitle
-        configuration.image = UIImage(systemName: "plus.circle")
-        configuration.imagePadding = 8
-        configuration.baseForegroundColor = NativeTheme.accent
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
-        let button = UIButton(configuration: configuration)
-        button.contentHorizontalAlignment = .leading
-        button.showsMenuAsPrimaryAction = true
-        button.menu = UIMenu(children: [
+    private func importMenu() -> UIMenu {
+        UIMenu(children: [
             UIAction(title: CustomSourceImport.fromFileTitle, image: UIImage(systemName: "doc")) { [weak self] _ in
                 self?.importFromFile()
             },
@@ -204,8 +197,6 @@ final class SettingsViewController: SettingsListController, UIDocumentPickerDele
                 self?.importFromText()
             },
         ])
-        button.accessibilityIdentifier = "settingsImportSource"
-        return button
     }
 
     private func importFromFile() {

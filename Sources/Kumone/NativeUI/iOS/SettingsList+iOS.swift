@@ -46,6 +46,9 @@ struct SettingsRow {
     /// Tapping the row (outside its control) runs this; toggle rows then
     /// also show an ⓘ detail button.
     var tapAction: (() -> Void)?
+    /// A `.button` row that opens this menu instead of running its action
+    /// (导入音源's 从文件/链接/粘贴), looking like any other button row.
+    var menu: UIMenu?
     /// No cell background or separator (the version footer).
     var plainBackground = false
     var accessibilityIdentifier: String?
@@ -63,7 +66,7 @@ struct SettingsRow {
 
     /// What the row displays; a change reconfigures the cell.
     var signature: String {
-        var parts = [title, subtitle ?? "", image ?? "", "\(isEnabled)", "\(reorderable)", "\(tapAction != nil)",
+        var parts = [title, subtitle ?? "", image ?? "", "\(isEnabled)", "\(reorderable)", "\(tapAction != nil)", "\(menu != nil)",
                      "\(subtitleColor.hashValue)", "\(titleColor?.hashValue ?? 0)",
                      accessibilityValue ?? "", extraSignature]
         switch kind {
@@ -80,6 +83,7 @@ struct SettingsRow {
     }
 
     var isSelectable: Bool {
+        if menu != nil { return false } // the row's own button takes the tap
         if tapAction != nil { return true }
         guard isEnabled else { return false }
         switch kind {
@@ -221,8 +225,16 @@ class SettingsListController: UIViewController, UICollectionViewDelegate {
             guard let self, let row = rowsByID[id] else { return }
             cell.configure(row)
         }
+        let menuButton = UICollectionView.CellRegistration<SettingsMenuButtonCell, String> { [weak self] cell, _, id in
+            guard let self, let row = rowsByID[id] else { return }
+            cell.configure(row)
+        }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] collectionView, indexPath, id in
-            switch self?.rowsByID[id]?.kind {
+            let row = self?.rowsByID[id]
+            if row?.menu != nil {
+                return collectionView.dequeueConfiguredReusableCell(using: menuButton, for: indexPath, item: id)
+            }
+            switch row?.kind {
             case .toggle: return collectionView.dequeueConfiguredReusableCell(using: toggle, for: indexPath, item: id)
             case .menu: return collectionView.dequeueConfiguredReusableCell(using: menu, for: indexPath, item: id)
             case .custom: return collectionView.dequeueConfiguredReusableCell(using: custom, for: indexPath, item: id)
@@ -489,6 +501,53 @@ final class SettingsMenuCell: UICollectionViewListCell {
                                                         reservedLayoutWidth: .actual,
                                                         maintainsFixedSize: true))]
         accessibilityIdentifier = row.accessibilityIdentifier
+    }
+}
+
+/// A `.button` row that opens `row.menu`: the plain button-row look, with a
+/// clear full-row button on top that presents the menu from the row.
+final class SettingsMenuButtonCell: UICollectionViewListCell {
+    private let button = UIButton(type: .custom)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        button.showsMenuAsPrimaryAction = true
+        button.configurationUpdateHandler = { [weak self] button in
+            self?.isHighlighted = button.isHighlighted || button.isSelected
+        }
+        // On the cell itself: setting a content configuration swaps out
+        // `contentView`, which would take the button with it.
+        addPinnedSubview(button)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func configure(_ row: SettingsRow) {
+        SettingsListController.configurePlain(self, row)
+        button.menu = row.menu
+        button.isEnabled = row.isEnabled
+        button.accessibilityLabel = row.title
+        button.accessibilityIdentifier = row.accessibilityIdentifier
+        accessibilityIdentifier = nil
+        bringSubviewToFront(button)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        bringSubviewToFront(button)
+    }
+
+    // The button, not the cell (a list cell is an element of its own), is
+    // what VoiceOver and UI tests reach, so activating it opens the menu.
+    override var isAccessibilityElement: Bool {
+        get { false }
+        set {}
+    }
+
+    override var accessibilityElements: [Any]? {
+        get { [button] }
+        set {}
     }
 }
 

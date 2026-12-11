@@ -263,7 +263,9 @@ final class CustomSourceLogController: UIViewController {
             emptyLabel.isHidden = !entries.isEmpty
             if !entries.isEmpty {
                 textView.layoutIfNeeded()
-                let bottom = max(0, textView.contentSize.height - textView.bounds.height + textView.adjustedContentInset.bottom)
+                // The end of the log, or its start (under the bar) when it fits.
+                let insets = textView.adjustedContentInset
+                let bottom = max(-insets.top, textView.contentSize.height - textView.bounds.height + insets.bottom)
                 textView.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
             }
         }
@@ -307,6 +309,8 @@ final class CustomSourceScriptEditorController: UIViewController, UITextViewDele
             placeholder.trailingAnchor.constraint(equalTo: textView.frameLayoutGuide.trailingAnchor, constant: -17),
         ])
         importButton = UIBarButtonItem(title: String(localized: "导入"), style: .done, target: self, action: #selector(importScript))
+        // In the accent colour, as the sheet's 完成 (not the system blue).
+        importButton.tintColor = NativeTheme.accent
         navigationItem.rightBarButtonItem = importButton
         textViewDidChange(textView)
     }
