@@ -1,7 +1,7 @@
 #if os(iOS) && DEBUG
 import UIKit
 
-/// DEBUG: `KUMONE_DEBUG_OPEN=playlist:3778678` (or `album:`, `radar:`, `daily`,
+/// DEBUG: `KUMONE_DEBUG_OPEN=playlist:3778678` (or `album:`, `radar:`, `radio:`, `daily`,
 /// `recents`, `cloud`, `downloaded`, `tasks`) pushes that page once the
 /// shell is up; `KUMONE_DEBUG_SEARCH=<text>` then reveals the page's in-list
 /// search with that text. For simulator screenshots without taps.
@@ -19,6 +19,7 @@ enum IOSDebugLaunch {
         case "playlist": destination = id.map(Destination.playlist)
         case "radar": destination = id.map(Destination.radarPlaylist)
         case "album": destination = id.map(Destination.album)
+        case "radio": destination = id.map(Destination.radio)
         case "daily": destination = .daily
         case "recents": destination = .recents
         case "cloud": destination = .cloud
