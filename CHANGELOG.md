@@ -7,6 +7,48 @@
 `---` 分隔，随后是完整的**中文**部分（`### 新增` / `### 修复` / `### 改进`）。英文块与中文块
 的条目一一对应、顺序一致。（0.3.19 起采用此双语分块格式；更早的版本沿用旧的中英交替格式。）
 
+## 0.4.1 - 2026-12-11
+
+### Added
+
+- **Downloads**: a separate download quality (by default the playback quality), and songs NetEase won't let you download can come from your enabled audio sources, checked before they are kept (#260, #256).
+- **Downloads**: export downloaded songs as “Artist - Title” files — to a folder on macOS, through the share sheet on iOS (#260, #256).
+
+### Fixed
+
+- **Lyrics**: after relaunching, lyrics appear right away instead of after 4–5 seconds (#254).
+- **macOS**: switches in Settings use the app's red instead of the system blue, and the Spatial Audio description uses the full row width (#258, #255).
+- **macOS**: entering or leaving a playlist no longer flickers (#258, #255).
+- **macOS**: card grids no longer break their columns when the sidebar is shown or hidden (#253).
+- **iOS**: the comments page opened from the lyrics is no longer empty, and the Personal FM, artist and podcast play buttons respond again (#258, #257, #259).
+- **iOS**: lyric lines no longer show twice at line changes, and Daily Recs no longer shows its title twice (#258, #254).
+- **iOS**: Import Source in Settings looks like the other rows, and testing a custom source right after importing it no longer reports a failure (#261).
+
+### Improved
+
+- **macOS**: the first opening of Now Playing after launch is smoother, and showing or hiding the sidebar costs less (#252, #253).
+
+---
+
+### 新增
+
+- **下载**：可以单独设置下载音质（默认跟随播放音质）；网易云不让下载的歌会从已启用的音源下载，校验通过后才保存（#260、#256）。
+- **下载**：已下载的歌曲可以导出为「歌手 - 歌名」文件，macOS 存到指定文件夹，iOS 通过分享面板（#260、#256）。
+
+### 修复
+
+- **歌词**：重新打开应用后，歌词会马上显示，不用再等 4–5 秒（#254）。
+- **macOS**：设置里的开关改用应用的红色，不再是系统蓝；「空间音频」说明会占满整行（#258、#255）。
+- **macOS**：进入或返回歌单时不再闪烁（#258、#255）。
+- **macOS**：显示或隐藏侧边栏时，卡片网格不再错位（#253）。
+- **iOS**：从歌词右滑打开的评论页不再是空的，私人漫游、歌手和播客的播放按钮可以正常点了（#258、#257、#259）。
+- **iOS**：换行时歌词不再出现重影，每日推荐的标题不再显示两遍（#258、#254）。
+- **iOS**：设置里的「导入音源」和其他行样式一致，导入后马上点「测试」也不会再报失败（#261）。
+
+### 改进
+
+- **macOS**：启动后第一次打开播放页更流畅，显示或隐藏侧边栏的开销更小（#252、#253）。
+
 ## 0.4.0 - 2026-12-10
 
 ### Added
