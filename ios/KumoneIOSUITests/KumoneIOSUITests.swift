@@ -480,6 +480,23 @@ private struct ShellTour {
         sleep(4)
         shot("33-np-\(mode)-resumed")
 
+        // A swipe left over the lyrics pages over to the comments (#257);
+        // mid-swipe frames are for the host to capture during the hold.
+        let lyricsCenter = lyrics.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        lyricsCenter.press(forDuration: 0.05, thenDragTo: lyricsCenter.withOffset(CGVector(dx: -160, dy: 0)),
+                           withVelocity: .slow, thenHoldForDuration: 3)
+        sleep(1)
+        lyrics.swipeLeft()
+        sleep(4)
+        shot("33a-np-\(mode)-comments")
+        app.swipeUp(velocity: .slow)
+        sleep(2)
+        shot("33b-np-\(mode)-comments-scrolled")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        sleep(2)
+        shot("33c-np-\(mode)-back-to-lyrics")
+
         // The queue from the lyrics page (#187).
         let queue = app.buttons.matching(NSPredicate(format: "identifier IN %@",
                                                      ["nowPlayingQueueButton", "immersivePlaylistButton"]))

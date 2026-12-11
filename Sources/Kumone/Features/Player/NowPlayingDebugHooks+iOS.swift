@@ -49,9 +49,17 @@ enum NowPlayingDebugHooks {
                 player.seek(to: seconds)
                 // The failed engine keeps reporting 0; hold the clock and
                 // the cursor where the hook put them.
-                Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
+                // Once playback resumes (a tour pressed play) the real clock
+                // leads again: pinning on would make the cursor jump between
+                // the two lines four times a second.
+                Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { timer in
                     MainActor.assumeIsolated {
                         guard let time = frozenTime else { return }
+                        if player.isPlaying {
+                            frozenTime = nil
+                            timer.invalidate()
+                            return
+                        }
                         if player.clock.progress != time { player.clock.progress = time }
                         let index = player.lyrics?.activeIndex(at: time + 0.2)
                         if player.lyricsCursor.activeIndex != index { player.lyricsCursor.activeIndex = index }

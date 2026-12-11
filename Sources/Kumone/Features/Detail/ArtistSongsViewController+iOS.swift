@@ -58,7 +58,7 @@ final class ArtistSongsViewController: UIViewController {
         picker.accessibilityIdentifier = "artistSongsOrder"
         picker.addAction(UIAction { [weak self] _ in self?.orderChanged() }, for: .valueChanged)
         playAll.accessibilityIdentifier = "artistSongsPlayAll"
-        playAll.addAction(UIAction { [weak self] _ in self?.playAllSongs() }, for: .primaryActionTriggered)
+        playAll.addAction(UIAction { [weak self] _ in self?.playAllSongs() }, for: .touchUpInside)
         let bar = UIStackView(arrangedSubviews: [picker, UIView(), playAll])
         bar.alignment = .center
         bar.spacing = 12

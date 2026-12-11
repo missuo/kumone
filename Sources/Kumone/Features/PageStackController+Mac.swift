@@ -161,36 +161,44 @@ final class PageStackController: NSViewController {
             PageTransition.end()
         }
         // Forward: the new page enters from the trailing edge over the old,
-        // which drifts back and fades. Back: the mirror image.
+        // which drifts back. Back: the mirror image. Pages have no
+        // background of their own, so the fades take turns rather than
+        // cross: the page going away is gone before the other one shows,
+        // and the two never sit half-visible over each other (#255).
         let movingLayer = forward ? inLayer : outLayer
         let slide = CABasicAnimation(keyPath: "transform.translation.x")
         slide.fromValue = forward ? width * 0.35 : 0
         slide.toValue = forward ? 0 : width * 0.35
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = forward ? 0 : 1
-        fade.toValue = forward ? 1 : 0
-        let group = CAAnimationGroup()
-        group.animations = [slide, fade]
-        group.duration = duration
-        group.timingFunction = timing
-        group.fillMode = .both
-        group.isRemovedOnCompletion = true
-        movingLayer.add(group, forKey: "pageTransition")
+        slide.duration = duration
+        slide.timingFunction = timing
+        slide.fillMode = .both
+        movingLayer.add(slide, forKey: "pageTransition")
 
         let settledLayer = forward ? outLayer : inLayer
         let drift = CABasicAnimation(keyPath: "transform.translation.x")
         drift.fromValue = forward ? 0 : -width * 0.08
         drift.toValue = forward ? -width * 0.08 : 0
-        let dim = CABasicAnimation(keyPath: "opacity")
-        dim.fromValue = forward ? 1 : 0
-        dim.toValue = forward ? 0 : 1
-        let settle = CAAnimationGroup()
-        settle.animations = [drift, dim]
-        settle.duration = duration
-        settle.timingFunction = timing
-        settle.fillMode = .both
-        settle.isRemovedOnCompletion = true
-        settledLayer.add(settle, forKey: "pageTransition")
+        drift.duration = duration
+        drift.timingFunction = timing
+        drift.fillMode = .both
+        settledLayer.add(drift, forKey: "pageTransition")
+
+        // Linear in time: out over the first 35%, in from 30% to 80%.
+        let fadeOut = CAKeyframeAnimation(keyPath: "opacity")
+        fadeOut.values = [1, 0, 0]
+        fadeOut.keyTimes = [0, 0.35, 1]
+        fadeOut.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .linear)]
+        fadeOut.duration = duration
+        fadeOut.fillMode = .both
+        outLayer.add(fadeOut, forKey: "pageFade")
+        let fadeIn = CAKeyframeAnimation(keyPath: "opacity")
+        fadeIn.values = [0, 0, 1, 1]
+        fadeIn.keyTimes = [0, 0.3, 0.8, 1]
+        fadeIn.timingFunctions = [CAMediaTimingFunction(name: .linear), CAMediaTimingFunction(name: .easeOut),
+                                  CAMediaTimingFunction(name: .linear)]
+        fadeIn.duration = duration
+        fadeIn.fillMode = .both
+        inLayer.add(fadeIn, forKey: "pageFade")
         CATransaction.commit()
     }
 

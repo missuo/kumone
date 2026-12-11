@@ -260,38 +260,53 @@ final class FormControlRow: FormRow {
     let iconView = NSImageView()
     private(set) var accessory: NSView?
     private let accessorySlot = NSStackView()
+    private let texts = NSStackView()
 
     init(_ title: String, subtitle: String? = nil, symbol: String? = nil, accessory: NSView? = nil) {
         super.init(insets: FormMetrics.rowInsets)
         titleLabel.stringValue = title
         subtitleLabel.stringValue = subtitle ?? ""
         subtitleLabel.isHidden = subtitle == nil
-        let texts = NSStackView(views: [titleLabel, subtitleLabel])
+        texts.setViews([titleLabel, subtitleLabel], in: .leading)
         texts.orientation = .vertical
         texts.alignment = .leading
         texts.spacing = 4
-        texts.setHuggingPriority(.defaultLow, for: .horizontal)
+        // The texts take all the width the accessory leaves, and the labels
+        // span it: a wrapping label sized from its own text settles on
+        // whatever width it was first laid out at, and a subtitle first laid
+        // out narrow stayed a column a few characters wide (#255).
+        texts.setHuggingPriority(.init(1), for: .horizontal)
         texts.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        titleLabel.wrapsToOwnWidth = false
+        subtitleLabel.wrapsToOwnWidth = false
         iconView.isHidden = symbol == nil
         if let symbol { setSymbol(symbol) }
         iconView.fixLabelIconWidth()
         accessorySlot.setContentHuggingPriority(.required, for: .horizontal)
         accessorySlot.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        spacer.setContentCompressionResistancePriority(.init(1), for: .horizontal)
-        let row = NSStackView(views: [iconView, texts, spacer, accessorySlot])
+        let row = NSStackView(views: [iconView, texts, accessorySlot])
         row.orientation = .horizontal
+        row.distribution = .fill
         row.alignment = .centerY
         row.spacing = 8
-        row.setCustomSpacing(0, after: texts)
-        row.setCustomSpacing(16, after: spacer)
+        row.setCustomSpacing(16, after: texts)
         setContent(row)
         if let accessory { setAccessory(accessory) }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        // The labels wrap at the width the texts column has.
+        let width = texts.bounds.width
+        guard width > 0 else { return }
+        for label in [titleLabel, subtitleLabel] where abs(label.preferredMaxLayoutWidth - width) > 0.5 {
+            label.preferredMaxLayoutWidth = width
+            label.invalidateIntrinsicContentSize()
+        }
+    }
 
     func setSymbol(_ name: String) {
         iconView.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
@@ -458,29 +473,209 @@ final class FormNavigationRow: FormRow {
 
 // MARK: - Controls
 
-/// A form toggle: the small switch SwiftUI's grouped form draws.
-final class FormSwitch: NSSwitch {
+/// A form toggle: the small switch SwiftUI's grouped form draws, in the app's
+/// red as SwiftUI's `.tint` drew it. `NSSwitch` only knows the system accent
+/// (blue unless the user picked otherwise), so it is drawn here (#255): the
+/// track and knob of the mini `NSSwitch` — a pill knob on macOS 26, a round
+/// one before.
+final class FormSwitch: NSControl {
     var onChange: ((Bool) -> Void)?
+
+    private let track = CALayer()
+    private let knob = CALayer()
+    private var on = false
+    private var pressed = false
+    private var dragStart: NSPoint?
+    private var dragged = false
+    private var stateAtMouseDown = false
+
+    /// The mini `NSSwitch`'s size on this system (36 × 16 on macOS 26).
+    private static let switchSize: NSSize = {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 40), styleMask: [],
+                              backing: .buffered, defer: true)
+        let probe = NSSwitch()
+        probe.controlSize = .mini
+        window.contentView?.addSubview(probe)
+        let size = probe.intrinsicContentSize
+        return size.width > 0 && size.height > 0 ? size : NSSize(width: 36, height: 16)
+    }()
 
     init(accessibilityLabel: String? = nil, onChange: ((Bool) -> Void)? = nil) {
         self.onChange = onChange
-        super.init(frame: .zero)
-        controlSize = .mini
-        target = self
-        action = #selector(changed)
+        super.init(frame: NSRect(origin: .zero, size: Self.switchSize))
+        wantsLayer = true
+        layer?.addSublayer(track)
+        track.addSublayer(knob)
+        knob.backgroundColor = NSColor.white.cgColor
+        knob.shadowColor = NSColor.black.cgColor
+        knob.shadowOpacity = 0.22
+        knob.shadowRadius = 1.2
+        knob.shadowOffset = CGSize(width: 0, height: -0.5)
+        knob.borderWidth = 0.5
+        knob.borderColor = NSColor.black.withAlphaComponent(0.06).cgColor
+        setAccessibilityElement(true)
+        setAccessibilityRole(.checkBox)
+        setAccessibilitySubrole(.switch)
         if let accessibilityLabel { setAccessibilityLabel(accessibilityLabel) }
         setContentHuggingPriority(.required, for: .horizontal)
+        setContentHuggingPriority(.required, for: .vertical)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+        updateColors()
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
     var isOn: Bool {
-        get { state == .on }
-        set { state = newValue ? .on : .off }
+        get { on }
+        set { set(newValue, animated: false, notify: false) }
     }
 
-    @objc private func changed() { onChange?(isOn) }
+    override var intrinsicContentSize: NSSize { Self.switchSize }
+    override var isFlipped: Bool { true }
+
+    override var isEnabled: Bool {
+        didSet { alphaValue = isEnabled ? 1 : 0.5 }
+    }
+
+    // MARK: Drawing
+
+    private var trackRect: CGRect {
+        let size = Self.switchSize
+        return CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: ((bounds.height - size.height) / 2).rounded(),
+                      width: size.width, height: size.height)
+    }
+
+    private var knobFrame: CGRect {
+        let rect = trackRect
+        let inset: CGFloat = 1
+        let height = rect.height - 2 * inset
+        var width = height
+        if #available(macOS 26, *) { width = (rect.width * 0.6).rounded() }
+        if pressed { width += 2 }
+        let x = on ? rect.width - inset - width : inset
+        return CGRect(x: x, y: inset, width: width, height: height)
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        applyGeometry()
+        CATransaction.commit()
+    }
+
+    private func applyGeometry() {
+        let rect = trackRect
+        track.frame = rect
+        track.cornerRadius = rect.height / 2
+        let frame = knobFrame
+        knob.frame = frame
+        knob.cornerRadius = frame.height / 2
+        knob.shadowPath = CGPath(roundedRect: CGRect(origin: .zero, size: frame.size), cornerWidth: frame.height / 2,
+                                 cornerHeight: frame.height / 2, transform: nil)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    private func updateColors() {
+        var off = NSColor.black.withAlphaComponent(0.1).cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            off = (dark ? NSColor.white.withAlphaComponent(0.16) : NSColor.black.withAlphaComponent(0.1)).cgColor
+        }
+        track.backgroundColor = on ? NativeTheme.accent.cgColor : off
+    }
+
+    private func set(_ value: Bool, animated: Bool, notify: Bool) {
+        guard value != on else { return }
+        on = value
+        setAccessibilityValue(NSNumber(value: on ? 1 : 0))
+        CATransaction.begin()
+        if animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            CATransaction.setAnimationDuration(0.2)
+            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
+        } else {
+            CATransaction.setDisableActions(true)
+        }
+        applyGeometry()
+        updateColors()
+        CATransaction.commit()
+        if notify {
+            onChange?(on)
+            sendAction(action, to: target)
+        }
+    }
+
+    private func setPressed(_ value: Bool) {
+        guard value != pressed else { return }
+        pressed = value
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.12)
+        applyGeometry()
+        CATransaction.commit()
+    }
+
+    // MARK: Input
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
+        dragStart = convert(event.locationInWindow, from: nil)
+        dragged = false
+        stateAtMouseDown = on
+        setPressed(true)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = dragStart else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        if abs(point.x - start.x) > 3 { dragged = true }
+        if dragged { set(point.x > trackRect.midX, animated: true, notify: false) }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let start = dragStart else { return }
+        dragStart = nil
+        setPressed(false)
+        let point = convert(event.locationInWindow, from: nil)
+        if dragged {
+            // Dragging moved the knob already; report where it settled.
+            if on != stateAtMouseDown {
+                onChange?(on)
+                sendAction(action, to: target)
+            }
+        } else if bounds.contains(point) || bounds.contains(start) && bounds.insetBy(dx: -8, dy: -8).contains(point) {
+            set(!on, animated: true, notify: true)
+        }
+    }
+
+    override var acceptsFirstResponder: Bool { isEnabled && NSApp.isFullKeyboardAccessEnabled }
+    override var canBecomeKeyView: Bool { acceptsFirstResponder }
+
+    override func keyDown(with event: NSEvent) {
+        if event.charactersIgnoringModifiers == " " {
+            set(!on, animated: true, notify: true)
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    override var focusRingMaskBounds: NSRect { trackRect }
+    override func drawFocusRingMask() {
+        let rect = trackRect
+        NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard isEnabled else { return false }
+        set(!on, animated: true, notify: true)
+        return true
+    }
 }
 
 /// A menu picker (`Picker` in a form): the current choice in a pop-up button.
@@ -553,6 +748,9 @@ final class FormButton: NSButton {
 
 /// A wrapping label whose height follows its width under Auto Layout.
 final class FormWrappingLabel: NSTextField {
+    /// Off when the container sets `preferredMaxLayoutWidth` itself.
+    var wrapsToOwnWidth = true
+
     init(font: NSFont, color: NSColor = .labelColor) {
         super.init(frame: .zero)
         isEditable = false
@@ -575,7 +773,7 @@ final class FormWrappingLabel: NSTextField {
 
     override func layout() {
         super.layout()
-        if abs(preferredMaxLayoutWidth - bounds.width) > 0.5 {
+        if wrapsToOwnWidth, abs(preferredMaxLayoutWidth - bounds.width) > 0.5 {
             preferredMaxLayoutWidth = bounds.width
             invalidateIntrinsicContentSize()
         }

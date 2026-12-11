@@ -101,6 +101,10 @@ final class NativeKaraokeLineView: UIView {
     /// The size the content needs at `maximumWidth`.
     var contentSize: CGSize { ensureLayout().size }
 
+    /// Where the main text wraps in the current style (each line's first
+    /// character).
+    var lineBreaks: [Int] { ensureLayout().main?.lines.map(\.characters.lowerBound) ?? [] }
+
     override var intrinsicContentSize: CGSize { contentSize }
 
     // MARK: Layers
