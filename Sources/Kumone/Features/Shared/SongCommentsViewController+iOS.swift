@@ -33,7 +33,7 @@ final class SongCommentsViewController: UIViewController, UISheetPresentationCon
     private let list = CommentListController()
     private let sortControl = UISegmentedControl(items: SongCommentsContent.Sort.allCases.map(\.title))
     private let subtitleLabel = UILabel()
-    private let body = UIView()
+    private let body = MaskedBodyView()
     private let toastOverlay = ToastOverlayView()
     private let fade = CAGradientLayer()
     private var floor: CommentFloorViewController?
@@ -82,7 +82,7 @@ final class SongCommentsViewController: UIViewController, UISheetPresentationCon
         if style == .embedded {
             fade.colors = [UIColor.clear.cgColor, UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
             fade.locations = [0, 0.03, 0.94, 1]
-            body.layer.mask = fade
+            body.fade = fade
         } else {
             view.addPinnedSubview(toastOverlay)
         }
@@ -92,14 +92,6 @@ final class SongCommentsViewController: UIViewController, UISheetPresentationCon
             .sinkOnMain { [weak self] in DispatchQueue.main.async { self?.render() } }
             .store(in: &bag)
         render()
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        fade.frame = body.bounds
-        CATransaction.commit()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -1035,6 +1027,27 @@ final class CircleCloseButton: UIButton {
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         bounds.insetBy(dx: -8, dy: -8).contains(point)
+    }
+}
+/// The list's container, whose edge fade (embedded) follows its own size.
+/// Sized from the controller's `viewDidLayoutSubviews` the mask stayed at
+/// the zero size the stack view had not yet replaced, and hid the whole
+/// list (#257).
+private final class MaskedBodyView: UIView {
+    var fade: CAGradientLayer? {
+        didSet {
+            layer.mask = fade
+            setNeedsLayout()
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let fade else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fade.frame = bounds
+        CATransaction.commit()
     }
 }
 #endif

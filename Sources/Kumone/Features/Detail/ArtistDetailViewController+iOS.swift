@@ -284,9 +284,9 @@ private final class ArtistHeaderContent: UIView {
         statsLabel.font = .systemFont(ofSize: compact ? 11 : 11.5)
         statsLabel.textColor = compact ? .secondaryLabel : .tertiaryLabel
 
-        playButton.addAction(UIAction { [weak self] _ in self?.onPlay?() }, for: .primaryActionTriggered)
-        followCircle.addAction(UIAction { [weak self] _ in self?.onFollow?() }, for: .primaryActionTriggered)
-        followCapsule.addAction(UIAction { [weak self] _ in self?.onFollow?() }, for: .primaryActionTriggered)
+        playButton.addAction(UIAction { [weak self] _ in self?.onPlay?() }, for: .touchUpInside)
+        followCircle.addAction(UIAction { [weak self] _ in self?.onFollow?() }, for: .touchUpInside)
+        followCapsule.addAction(UIAction { [weak self] _ in self?.onFollow?() }, for: .touchUpInside)
         moreButton.accessibilityIdentifier = "artistMore"
         moreButton.showsMenuAsPrimaryAction = true
         moreButton.menu = UIMenu(children: [UIAction(title: String(localized: "减少推荐")) { [weak self] _ in

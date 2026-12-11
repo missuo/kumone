@@ -339,10 +339,10 @@ private final class PodcastRadioHeaderContent: UIView {
         descriptionButton.accessibilityHint = String(localized: "播客简介")
         descriptionButton.addAction(UIAction { [weak self] _ in self?.onShowDescription?() }, for: .primaryActionTriggered)
 
-        playButton.addAction(UIAction { [weak self] _ in self?.onPlay?() }, for: .primaryActionTriggered)
+        playButton.addAction(UIAction { [weak self] _ in self?.onPlay?() }, for: .touchUpInside)
         playButton.accessibilityIdentifier = "radioPlayAll"
         for button in [subscribeCircle, subscribeCapsule] {
-            button.addAction(UIAction { [weak self] _ in self?.onSubscribe?() }, for: .primaryActionTriggered)
+            button.addAction(UIAction { [weak self] _ in self?.onSubscribe?() }, for: .touchUpInside)
             button.accessibilityIdentifier = "radioSubscribe"
         }
         moreButton.showsMenuAsPrimaryAction = true

@@ -237,14 +237,18 @@ find "$BIN_PATH" -maxdepth 1 -name '*.bundle' -not -name '*Tests*' \
 
 # App icon: compile the Icon Composer bundle into Assets.car and keep the
 # source bundle alongside for Liquid Glass light/dark rendering on macOS 26.
+# MacAssets.xcassets carries the app's accent color (NSAccentColorName), so
+# AppKit's own controls — switches, checkboxes, focus rings — draw in the
+# app's red rather than the system blue (#255).
 ICON_SOURCE="$ROOT/AppIcon.icon"
 if [ -d "$ICON_SOURCE" ]; then
   cp -R "$ICON_SOURCE" "$APP_BUNDLE/Contents/Resources/AppIcon.icon"
-  xcrun actool "$ICON_SOURCE" \
+  xcrun actool "$ICON_SOURCE" "$ROOT/MacAssets.xcassets" \
     --compile "$APP_BUNDLE/Contents/Resources" \
     --notices --warnings --errors \
     --output-partial-info-plist "$BUILD_DIR/icon-partial.plist" \
     --app-icon AppIcon \
+    --accent-color AccentColor \
     --enable-on-demand-resources NO \
     --development-region zh-Hans \
     --target-device mac \
@@ -271,6 +275,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
     </array>
     <key>CFBundleExecutable</key><string>$APP_NAME</string>
     <key>CFBundleIconName</key><string>AppIcon</string>
+    <key>NSAccentColorName</key><string>AccentColor</string>
     <key>CFBundleIcons</key>
     <dict>
         <key>CFBundlePrimaryIcon</key>

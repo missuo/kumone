@@ -562,25 +562,36 @@ final class NowPlayingLyricsView: UIView, UIScrollViewDelegate, UIGestureRecogni
         activeIndex = resolved
         guard !frames.isEmpty else { return }
         let animate = animated && window != nil && !UIAccessibility.isReduceMotionEnabled
+        let oldFrames = frames
+        let live = Set(cells.keys)
         recomputeFrames()
         updateVisibleCells()
+        if animate, oldFrames.count == frames.count {
+            // Lines that just came alive start where the old layout had them
+            // and move with the rest; placed at the new layout straight away
+            // they overlapped the lines still on their way there.
+            for (index, cell) in cells where !live.contains(index) {
+                cell.frame = oldFrames[index]
+            }
+        }
         // Restyle the two lines whose state flipped; move every live line to
         // its new place on one spring.
-        var restyled: [(LineCell, CGFloat)] = []
+        var restyled: [(LineCell, CGFloat, Bool)] = []
         for changed in [previous, resolved].compactMap({ $0 }) {
             guard let cell = cells[changed] else { continue }
             let oldSize = cell.lineView.style.size
+            let oldBreaks = cell.lineView.lineBreaks
             let active = changed == resolved
             cell.lineView.style = style(active: active)
             configureWipe(cell, active: active, line: lines[changed])
             cell.lineView.renderIfNeeded()
             cell.accessibilityTraits = isSynced ? .button : .staticText
             cell.accessibilityTraits.formUnion(active ? .selected : [])
-            restyled.append((cell, oldSize / max(cell.lineView.style.size, 1)))
+            restyled.append((cell, oldSize / max(cell.lineView.style.size, 1), cell.lineView.lineBreaks == oldBreaks))
         }
         let place = {
             for (index, cell) in self.cells { cell.frame = self.frames[index] }
-            for (cell, _) in restyled {
+            for (cell, _, _) in restyled {
                 let active = cell.index == resolved
                 cell.alpha = self.lineOpacity(active: active)
                 cell.applyScale(self.lineScale(active: active))
@@ -589,9 +600,13 @@ final class NowPlayingLyricsView: UIView, UIScrollViewDelegate, UIGestureRecogni
         if animate {
             // Start each restyled line at the size it was drawn at, so the
             // re-rendered text grows / shrinks into place instead of jumping.
-            for (cell, ratio) in restyled {
+            for (cell, ratio, sameWrap) in restyled {
                 let active = cell.index == resolved
                 cell.applyScale(lineScale(active: !active) * ratio)
+                // A line that wraps differently in its new size can't
+                // cross-fade: the two renderings sit over each other as
+                // doubled text. It switches at once and only scales.
+                guard sameWrap else { continue }
                 let fade = CATransition()
                 fade.type = .fade
                 fade.duration = 0.2

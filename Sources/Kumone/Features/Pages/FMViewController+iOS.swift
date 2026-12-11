@@ -83,14 +83,14 @@ final class FMViewController: UIViewController {
         trash.tint = .secondaryLabel
         nextButton.tint = .secondaryLabel
         startButton.accessibilityIdentifier = "fmStart"
-        startButton.addAction(UIAction { [weak self] _ in self?.player.startFM() }, for: .primaryActionTriggered)
-        trash.addAction(UIAction { [weak self] _ in self?.player.fmTrash() }, for: .primaryActionTriggered)
-        nextButton.addAction(UIAction { [weak self] _ in self?.player.fmNext() }, for: .primaryActionTriggered)
-        playPause.addAction(UIAction { [weak self] _ in self?.player.togglePlayPause() }, for: .primaryActionTriggered)
+        startButton.addAction(UIAction { [weak self] _ in self?.player.startFM() }, for: .touchUpInside)
+        trash.addAction(UIAction { [weak self] _ in self?.player.fmTrash() }, for: .touchUpInside)
+        nextButton.addAction(UIAction { [weak self] _ in self?.player.fmNext() }, for: .touchUpInside)
+        playPause.addAction(UIAction { [weak self] _ in self?.player.togglePlayPause() }, for: .touchUpInside)
         like.addAction(UIAction { [weak self] _ in
             guard let id = self?.track?.id else { return }
             Task { await AccountStore.shared.toggleLike(trackID: id) }
-        }, for: .primaryActionTriggered)
+        }, for: .touchUpInside)
         for subview in [coverShadow, placeholder, titleLabel, vip, artistLabel, startButton, trash, playPause, nextButton, like] {
             content.addSubview(subview)
         }
