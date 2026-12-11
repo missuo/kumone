@@ -61,6 +61,7 @@ final class CustomSourceStore: ObservableObject {
     private var records: [CustomSourceRecord]
     private var statuses: [String: CustomSourceItem.Status] = [:]
     private var errors: [String: String] = [:]
+    private var verifyRuns: [String: Int] = [:]
     private var updateAlerts: [String: CustomSourceScript.UpdateAlert] = [:]
     private var cancellables: Set<AnyCancellable> = []
 
@@ -281,12 +282,25 @@ final class CustomSourceStore: ObservableObject {
     @discardableResult
     func verify(id: String) async -> CustomSourceItem.Status {
         guard let record = records.first(where: { $0.id == id }) else { return .failed(CustomSourceError.notFound.localizedDescription) }
+        // A newer 测试 (the one after import, then a tap) restarts the script
+        // and cancels this one: only the latest run reports.
+        let run = (verifyRuns[id] ?? 0) + 1
+        verifyRuns[id] = run
         await runtime.evict(id: id)
+        let result: Result<CustomSourceScript.Capabilities, Error>
         do {
-            let capabilities = try await runtime.capabilities(for: record)
+            result = .success(try await runtime.capabilities(for: record))
+        } catch {
+            result = .failure(error)
+        }
+        guard verifyRuns[id] == run else { return statuses[id] ?? .unknown }
+        switch result {
+        case .success(let capabilities):
             statuses[id] = .ready(sources: capabilities.musicURLSources)
             errors[id] = nil
-        } catch {
+        case .failure(let error) where error is CancellationError:
+            break
+        case .failure(let error):
             statuses[id] = .failed(error.localizedDescription)
             errors[id] = error.localizedDescription
         }

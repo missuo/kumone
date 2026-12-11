@@ -581,16 +581,18 @@ private struct ShellTour {
             sleep(1)
             shot("31-settings-scroll-\(index)")
         }
-        // Back to the top: import a source from pasted text.
-        for _ in 0..<8 { list.swipeDown(velocity: .fast) }
+        // Back up to 音源 (slowly: a fast swipe down at the top dismisses
+        // the sheet): import a source from pasted text.
         let importButton = app.buttons["settingsImportSource"]
         var attempts = 0
-        while !importButton.isHittable, attempts < 6 { list.swipeUp(velocity: .slow); attempts += 1 }
+        while !importButton.isHittable, attempts < 10 { list.swipeDown(velocity: .slow); attempts += 1 }
         if importButton.exists {
+            shot("32-import-row")
             importButton.tap()
             sleep(1)
             shot("32-import-menu")
-            let paste = button(["粘贴脚本导入…", "Paste Script…"], in: app.buttons)
+            // A menu item is a button itself, not inside one.
+            let paste = app.buttons.matching(NSPredicate(format: "label IN %@", ["粘贴脚本导入…", "Paste Script…"])).firstMatch
             if paste.waitForExistence(timeout: 2) {
                 paste.tap()
                 sleep(2)
