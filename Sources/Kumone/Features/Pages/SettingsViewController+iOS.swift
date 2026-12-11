@@ -64,7 +64,7 @@ final class SettingsViewController: SettingsListController, UIDocumentPickerDele
     // MARK: Sections
 
     override func makeSections() -> [SettingsSection] {
-        var sections = [playbackSection()]
+        var sections = [playbackSection(), downloadsSection()]
         sections += automixSections()
         if settings.enableUnblock { sections.append(sourcesSection()) }
         sections.append(appearanceSection())
@@ -117,6 +117,20 @@ final class SettingsViewController: SettingsListController, UIDocumentPickerDele
             soundEffects,
             toggle("unblock", String(localized: "灰色歌曲解锁"), settings.enableUnblock) { settings.enableUnblock = $0 },
             caption("unblockCaption", String(localized: "无版权或下架歌曲将从已启用音源中匹配播放")),
+        ])
+    }
+
+    /// 下载 (#256): the quality downloads ask for, and the third-party
+    /// fallback for songs the service won't let download.
+    private func downloadsSection() -> SettingsSection {
+        let settings = settings
+        let options: [AudioQuality?] = [nil] + AudioQuality.allCases
+        return SettingsSection(id: "downloads", header: String(localized: "下载"), rows: [
+            menu("downloadQuality", String(localized: "下载音质"), options, selected: settings.downloadQuality,
+                 name: { $0?.displayName ?? String(localized: "跟随播放音质") }) { settings.downloadQuality = $0 },
+            toggle("downloadFromSources", String(localized: "使用第三方音源下载"),
+                   settings.downloadFromSources) { settings.downloadFromSources = $0 },
+            caption("downloadFromSourcesCaption", String(localized: "官方无法下载的歌曲，从已启用的音源下载（需开启灰色歌曲解锁）")),
         ])
     }
 

@@ -99,7 +99,7 @@ final class TrackDownloadModel {
             self?.submit {
                 if let jobID { await DownloadManager.shared.resume(jobID, allowsMetered: metered) }
                 else {
-                    await DownloadManager.shared.enqueue(track: track, quality: SettingsManager.shared.audioQuality.rawValue,
+                    await DownloadManager.shared.enqueue(track: track, quality: SettingsManager.shared.effectiveDownloadQuality.rawValue,
                                                          allowsMetered: metered)
                 }
             }
@@ -244,7 +244,7 @@ final class CollectionDownloadModel {
                 await downloads.resumeCollection(owner, allowsMetered: metered)
                 guard downloads.accountScope == scope else { return }
                 await downloads.enqueue(tracks: tracks, owner: owner, name: name,
-                                        quality: SettingsManager.shared.audioQuality.rawValue, allowsMetered: metered)
+                                        quality: SettingsManager.shared.effectiveDownloadQuality.rawValue, allowsMetered: metered)
             }
         }
     }
