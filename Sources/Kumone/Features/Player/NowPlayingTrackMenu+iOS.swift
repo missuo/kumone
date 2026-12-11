@@ -97,7 +97,7 @@ enum NowPlayingTrackMenu {
             guard AccountStore.shared.isLoggedIn else { AppRouter.shared.openLogin(); return }
             MeteredDownloadCenter.shared.request(bulk: false, count: 1, network: downloads.network) { metered in
                 Task {
-                    await downloads.enqueue(track: track, quality: SettingsManager.shared.audioQuality.rawValue,
+                    await downloads.enqueue(track: track, quality: SettingsManager.shared.effectiveDownloadQuality.rawValue,
                                             allowsMetered: metered)
                 }
             }

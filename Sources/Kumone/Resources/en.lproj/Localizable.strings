@@ -898,3 +898,13 @@
 "comments.sort.recommended" = "Recommended";
 "最热" = "Hot";
 "评论排序" = "Sort Comments";
+"下载音质" = "Download Quality";
+"跟随播放音质" = "Same as Playback";
+"使用第三方音源下载" = "Download from Audio Sources";
+"官方无法下载的歌曲，从已启用的音源下载（需开启灰色歌曲解锁）" = "Songs NetEase won't let you download come from your enabled audio sources (needs Unblock Gray Tracks).";
+"导出…" = "Export…";
+"导出" = "Export";
+"没有可导出的已下载歌曲" = "No downloaded songs to export";
+"已导出 1 首歌曲" = "Exported 1 song";
+"已导出 %lld 首歌曲" = "Exported %lld songs";
+"选择存放 %lld 首歌曲的文件夹" = "Choose a folder for %lld songs";

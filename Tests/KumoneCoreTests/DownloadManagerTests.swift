@@ -73,6 +73,7 @@ private final class DownloadHarness {
     init(resolver: DownloadManager.Resolver? = nil, online: Bool = true, expensive: Bool = false,
          metadataReader: ((Int, String) async -> Track?)? = nil, freeBytes: Int64? = nil,
          metadataFetcher: @escaping DownloadManager.MetadataFetcher = { _, _ in },
+         sourceFetcher: DownloadManager.SourceFetcher? = nil, allowsSources: Bool = false,
          retrySleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("kumone-download-tests-\(UUID())")
         fixture = try OfflineAudioFixture()
@@ -86,7 +87,9 @@ private final class DownloadHarness {
         persistence = DownloadCatalogStore(directory: root.appendingPathComponent("catalog"))
         transport = FakeDownloadTransport(inbox: root.appendingPathComponent("inbox"))
         manager = DownloadManager(store: store, metadata: metadata, persistence: persistence, transport: transport,
-                                  accountScope: "test-account", resolver: resolver ?? Self.resolve, metadataFetcher: metadataFetcher,
+                                  accountScope: "test-account", resolver: resolver ?? Self.resolve,
+                                  sourceFetcher: sourceFetcher ?? { _, _ in throw OfflineAudioError.unavailable },
+                                  allowsSources: { allowsSources }, metadataFetcher: metadataFetcher,
                                   metadataReader: metadataReader, cachedTracks: { [] }, retrySleep: retrySleep)
         manager.setNetwork(.init(connected: online, expensive: expensive, constrained: false))
     }
@@ -532,6 +535,15 @@ struct DownloadManagerTests {
 
     /// The CDN labels lossless FLAC as `audio/mpeg`; the MD5 and decode
     /// prove the file, so that label must not fail the download (#147).
+    @Test func exportedFilesGetReadableSafeNames() throws {
+        let track = try JSONDecoder().decode(Track.self, from: Data("""
+        {"id":7,"name":"A/B: C?","ar":[{"id":1,"name":"甲"},{"id":2,"name":"乙"}],"dt":1000}
+        """.utf8))
+        #expect(DownloadExport.fileName(for: track) == "甲, 乙 - A_B_ C_")
+        let bare = try JSONDecoder().decode(Track.self, from: Data("{\"id\":9,\"name\":\" \",\"dt\":1000}".utf8))
+        #expect(DownloadExport.fileName(for: bare) == "9")
+    }
+
     @Test func losslessFLACServedAsMPEGCompletes() async throws {
         let h = try DownloadHarness()
         defer { h.close() }

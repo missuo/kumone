@@ -88,7 +88,7 @@ actor OfflineStore {
         let rank = AudioQuality.allCases.map(\.rawValue)
         guard let requested = rank.firstIndex(of: quality) else { return nil }
         for record in try db.records(scope: accountScope, trackID: trackID) where record.state == .complete {
-            guard record.descriptor.identity.source == Upstream.tag,
+            guard Self.isSongSource(record.descriptor.identity.source),
                   (rank.firstIndex(of: record.descriptor.identity.quality) ?? -1) >= requested else { continue }
             if var available = try availableRecord(record, database: db) {
                 if let owner { available.retainedBy.insert(owner); try db.save(available) }
@@ -182,6 +182,12 @@ actor OfflineStore {
         return nil
     }
 
+    /// The service's audio, or a source's for a song it would not let
+    /// download (#256).
+    static func isSongSource(_ source: String) -> Bool {
+        source == Upstream.tag || SourceDownload.isSourceTag(source)
+    }
+
     func availableDescriptor(accountScope: String, trackID: Int, preferredQuality: String) throws -> OfflineAudioDescriptor? {
         let db = try preparedDatabase()
         for candidate in try playbackRecords(accountScope: accountScope, trackID: trackID, preferredQuality: preferredQuality) {
@@ -192,7 +198,7 @@ actor OfflineStore {
 
     private func playbackRecords(accountScope: String, trackID: Int, preferredQuality: String) throws -> [OfflineAudioRecord] {
         try preparedDatabase().records(scope: accountScope, trackID: trackID)
-            .filter { $0.state == .complete && $0.descriptor.identity.source == Upstream.tag }
+            .filter { $0.state == .complete && Self.isSongSource($0.descriptor.identity.source) }
             .sorted {
                 let qualities = AudioQuality.allCases.map(\.rawValue)
                 let lhs = $0.descriptor.identity.quality, rhs = $1.descriptor.identity.quality
@@ -352,6 +358,21 @@ actor OfflineStore {
             guard id.count == 64, id.allSatisfy({ $0.isASCII && $0.isHexDigit }), try database.record(id: id) == nil else { continue }
             try FileManager.default.removeItem(at: url)
         }
+    }
+
+    /// The best complete, verified file of a song, for exporting (#256).
+    func exportableFile(accountScope: String, trackID: Int) throws -> (url: URL, format: OfflineAudioFormat)? {
+        let db = try preparedDatabase()
+        let qualities = AudioQuality.allCases.map(\.rawValue)
+        let records = try db.records(scope: accountScope, trackID: trackID).filter { $0.state == .complete }
+            .sorted { (qualities.firstIndex(of: $0.descriptor.identity.quality) ?? -1)
+                > (qualities.firstIndex(of: $1.descriptor.identity.quality) ?? -1) }
+        for candidate in records {
+            if let record = try availableRecord(candidate, database: db) {
+                return (audioURL(record), record.descriptor.identity.format)
+            }
+        }
+        return nil
     }
 
     private func audioURL(_ record: OfflineAudioRecord) -> URL {

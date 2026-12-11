@@ -135,6 +135,8 @@ final class SettingsManager: ObservableObject {
     /// the key the same way.
     enum Keys {
         static let quality = "settings.audioQuality"
+        static let downloadQuality = "settings.downloadQuality"
+        static let downloadFromSources = "settings.downloadFromSources"
         static let appearance = "settings.appearance"
         static let nowPlayingMode = "settings.nowPlayingMode"
         static let landscapeNowPlayingStyle = "settings.landscapeNowPlayingStyle"
@@ -185,6 +187,21 @@ final class SettingsManager: ObservableObject {
     @Published var audioQuality: AudioQuality {
         didSet { UserDefaults.standard.set(audioQuality.rawValue, forKey: Keys.quality) }
     }
+
+    /// The quality downloads ask for; nil follows `audioQuality` (#256).
+    @Published var downloadQuality: AudioQuality? {
+        didSet { UserDefaults.standard.set(downloadQuality?.rawValue ?? "", forKey: Keys.downloadQuality) }
+    }
+
+    var effectiveDownloadQuality: AudioQuality { downloadQuality ?? audioQuality }
+
+    /// A song the service won't let download comes from the enabled audio
+    /// sources instead, when unblocking is on (#256).
+    @Published var downloadFromSources: Bool {
+        didSet { UserDefaults.standard.set(downloadFromSources, forKey: Keys.downloadFromSources) }
+    }
+
+    var canDownloadFromSources: Bool { downloadFromSources && canResolveUnblockedTracks }
 
     static let audioCacheSizeRangeMB = 100...10_000
     static let audioCacheSizeStepMB = 100
@@ -541,6 +558,8 @@ final class SettingsManager: ObservableObject {
     private init() {
         let defaults = UserDefaults.standard
         audioQuality = defaults.string(forKey: Keys.quality).flatMap(AudioQuality.init) ?? .exhigh
+        downloadQuality = defaults.string(forKey: Keys.downloadQuality).flatMap(AudioQuality.init)
+        downloadFromSources = defaults.flag(Keys.downloadFromSources, default: true)
         enableAudioCache = defaults.flag(Keys.enableAudioCache, default: true)
         // A size somebody chose stays chosen; the untouched default becomes automatic.
         audioCacheAutomatic = defaults.object(forKey: Keys.audioCacheAutomatic) as? Bool

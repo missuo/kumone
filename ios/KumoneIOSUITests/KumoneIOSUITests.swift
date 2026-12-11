@@ -113,6 +113,23 @@ private struct ShellTour {
                 sleep(2)
             }
         }
+        if steps.contains("radio") {
+            // A podcast's 播放全部 starts its episodes (#259).
+            app.terminate()
+            app.launchEnvironment["KUMONE_DEBUG_OPEN"] = "radio:\(ProcessInfo.processInfo.environment["KUMONE_RADIO"] ?? "794119441")"
+            app.launch()
+            let play = app.descendants(matching: .any)["radioPlayAll"].firstMatch
+            XCTAssertTrue(play.waitForExistence(timeout: 20), "No 播放全部 on the podcast page")
+            sleep(2)
+            shot("50-radio-page")
+            let mini = app.descendants(matching: .any)["mini-player-now-playing"].firstMatch
+            let before = mini.exists ? mini.label : ""
+            play.tap()
+            sleep(6)
+            shot("51-radio-playing")
+            XCTAssertTrue(mini.waitForExistence(timeout: 10), "播放全部 did not start the podcast")
+            XCTAssertNotEqual(mini.label, before, "播放全部 did not change what plays")
+        }
         if steps.contains("push") {
             tapTab(["推荐", "Home"])
             sleep(2)

@@ -92,6 +92,19 @@ final class SettingsViewController: NSViewController {
         section.add(toggleRow(String(localized: "灰色歌曲解锁"), \.enableUnblock, \.$enableUnblock))
         section.add(FormCaptionRow(String(localized: "无版权或下架歌曲将从已启用音源中匹配播放")))
         form.add(section)
+        buildDownloads()
+    }
+
+    // MARK: 下载 (#256)
+
+    private func buildDownloads() {
+        let section = FormSection(String(localized: "下载"))
+        let options: [(String, AudioQuality?)] = [(String(localized: "跟随播放音质"), nil)]
+            + AudioQuality.allCases.map { ($0.displayName, $0) }
+        section.add(pickerRow(String(localized: "下载音质"), options: options, \.downloadQuality, \.$downloadQuality))
+        section.add(toggleRow(String(localized: "使用第三方音源下载"), \.downloadFromSources, \.$downloadFromSources))
+        section.add(FormCaptionRow(String(localized: "官方无法下载的歌曲，从已启用的音源下载（需开启灰色歌曲解锁）")))
+        form.add(section)
     }
 
     // MARK: 外观

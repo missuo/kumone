@@ -69,6 +69,9 @@ final class DownloadManager: ObservableObject {
     }()
 
     typealias Resolver = (Track, String, String) async throws -> OfflineAudioResource
+    /// Fetches a song from the third-party sources: a whole file and its
+    /// description (#256).
+    typealias SourceFetcher = (Track, String) async throws -> (file: URL, descriptor: OfflineAudioDescriptor)
     typealias MetadataFetcher = (Track, String) async -> Void
     @Published private(set) var jobs: [DownloadJob] = []
     @Published private(set) var collections: [DownloadCollection] = []
@@ -135,6 +138,8 @@ final class DownloadManager: ObservableObject {
     private let persistence: DownloadCatalogStore
     private let transport: any DownloadTransport
     private let resolver: Resolver
+    private let sourceFetcher: SourceFetcher
+    private let allowsSources: @MainActor () -> Bool
     private let metadataFetcher: MetadataFetcher
     private let metadataReader: (Int, String) async -> Track?
     private let cachedTracks: () async -> Set<Int>
@@ -164,6 +169,8 @@ final class DownloadManager: ObservableObject {
     init(store: OfflineStore, metadata: OfflineMetadataStore, persistence: DownloadCatalogStore,
          transport: any DownloadTransport, accountScope: String?,
          resolver: @escaping Resolver = { try await MusicAPI.songDownloadResource(track: $0, level: $1, accountScope: $2) },
+         sourceFetcher: @escaping SourceFetcher = { try await SourceDownload.fetch(track: $0, accountScope: $1) },
+         allowsSources: @escaping @MainActor () -> Bool = { SettingsManager.shared.canDownloadFromSources },
          metadataFetcher: MetadataFetcher? = nil,
          metadataReader: ((Int, String) async -> Track?)? = nil,
          cachedTracks: @escaping () async -> Set<Int> = { await DownloadManager.platformCachedTrackIDs() },
@@ -174,6 +181,8 @@ final class DownloadManager: ObservableObject {
         self.transport = transport
         self.accountScope = accountScope
         self.resolver = resolver
+        self.sourceFetcher = sourceFetcher
+        self.allowsSources = allowsSources
         self.metadataFetcher = metadataFetcher ?? { await metadata.fetchDisplayData(track: $0, scope: $1) }
         self.metadataReader = metadataReader ?? { await metadata.track(id: $0, scope: $1) }
         self.cachedTracks = cachedTracks
@@ -661,7 +670,13 @@ final class DownloadManager: ObservableObject {
                 try await persist()
                 return
             }
-            let resource = try await resolver(job.track, job.quality, job.accountScope)
+            let resource: OfflineAudioResource
+            do {
+                resource = try await resolver(job.track, job.quality, job.accountScope)
+            } catch OfflineAudioError.unavailable where allowsSources() && !job.track.isProgram {
+                try await downloadFromSources(job)
+                return
+            }
             guard current(job), let i = index(job.id) else { return }
             guard network.permits(catalog.jobs[i]) else {
                 catalog.jobs[i].status = .waitingNetwork
@@ -712,6 +727,34 @@ final class DownloadManager: ObservableObject {
             fetchMetadata(job)
         } catch {
             await fail(job: job, error: error)
+        }
+    }
+
+    /// The service refused the song: fetch it whole from the enabled
+    /// sources, outside the background transfer, and import it (#256).
+    private func downloadFromSources(_ job: DownloadJob) async throws {
+        guard current(job), let i = index(job.id) else { return }
+        catalog.jobs[i].status = .downloading
+        catalog.jobs[i].receivedBytes = 0
+        progress.values[job.id] = nil
+        publish()
+        let fetched = try await sourceFetcher(job.track, job.accountScope)
+        defer { try? FileManager.default.removeItem(at: fetched.file) }
+        guard current(job), let i = index(job.id) else { return }
+        let descriptor = fetched.descriptor
+        catalog.jobs[i].descriptor = descriptor
+        catalog.jobs[i].expectedBytes = descriptor.byteCount
+        catalog.jobs[i].receivedBytes = descriptor.byteCount
+        catalog.jobs[i].status = .verifying
+        publish()
+        try await persist()
+        guard current(job) else { return }
+        try await store.importDownload(at: fetched.file, descriptor: descriptor)
+        if current(job) {
+            await complete(job: job, descriptor: descriptor)
+            fetchMetadata(job)
+        } else {
+            try? await store.remove(id: descriptor.identity.id)
         }
     }
 

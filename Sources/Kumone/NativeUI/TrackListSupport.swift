@@ -208,6 +208,13 @@ enum TrackMenuBuilder {
             .action(.init(title: String(localized: "下载"), symbol: "arrow.down.circle") {
                 TrackActions.download(tracks.filter { DownloadManager.shared.jobsByTrackID[$0.id] == nil })
             }),
+        ]
+        if tracks.allSatisfy({ DownloadManager.shared.jobsByTrackID[$0.id]?.status == .complete }) {
+            entries.append(.action(.init(title: String(localized: "导出…"), symbol: "square.and.arrow.up") {
+                TrackActions.export(tracks)
+            }))
+        }
+        entries += [
             .separator,
             .action(.init(title: String(localized: "收藏到歌单…"), symbol: "text.badge.plus") {
                 context.presentAddToPlaylist(tracks)
@@ -225,9 +232,14 @@ enum TrackMenuBuilder {
     static func downloadEntries(for track: Track) -> [TrackMenuEntry] {
         let downloads = DownloadManager.shared
         if let job = downloads.jobsByTrackID[track.id], job.status == .complete {
-            return [.action(.init(title: String(localized: "移除下载"), symbol: "trash", isDestructive: true) {
-                Task { await DownloadManager.shared.deleteLocalAudio(trackID: track.id) }
-            })]
+            return [
+                .action(.init(title: String(localized: "导出…"), symbol: "square.and.arrow.up") {
+                    TrackActions.export([track])
+                }),
+                .action(.init(title: String(localized: "移除下载"), symbol: "trash", isDestructive: true) {
+                    Task { await DownloadManager.shared.deleteLocalAudio(trackID: track.id) }
+                }),
+            ]
         }
         if let job = downloads.jobsByTrackID[track.id],
            [.queued, .resolving, .downloading, .verifying, .waitingNetwork].contains(job.status) {
@@ -292,10 +304,23 @@ enum TrackActions {
                                              network: downloads.network) { metered in
             Task {
                 for track in tracks {
-                    await downloads.enqueue(track: track, quality: SettingsManager.shared.audioQuality.rawValue,
+                    await downloads.enqueue(track: track, quality: SettingsManager.shared.effectiveDownloadQuality.rawValue,
                                             allowsMetered: metered)
                 }
             }
+        }
+    }
+
+    /// Downloaded songs as files under readable names (#256): a save panel
+    /// on the Mac, the share sheet (Save to Files, AirDrop…) on iOS.
+    static func export(_ tracks: [Track]) {
+        Task {
+            let items = await DownloadExport.prepare(tracks)
+            guard !items.isEmpty else {
+                ToastCenter.shared.show(String(localized: "没有可导出的已下载歌曲"))
+                return
+            }
+            DownloadExportPresenter.present(items)
         }
     }
 
