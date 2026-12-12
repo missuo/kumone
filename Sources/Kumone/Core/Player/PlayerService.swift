@@ -1937,7 +1937,31 @@ final class PlayerService: ObservableObject {
 
     private func planTransition(for next: PrefetchedNext) -> PlannedTransition {
         guard transitionsWanted else { return .plain(.gapless) }
+        // The two queue facts the album-in-sequence rule turns on (#263): are
+        // these two tracks the same record, and are they in that record's
+        // order. Both are read off the **listed** queue — `queue`, the order
+        // the user sees — and never off the shuffled or AutoMix-reordered one,
+        // because "an album in sequence" is a claim about the listing, not
+        // about which two tracks a reorder happened to put together.
+        //
+        // Album id 0 is the empty `AlbumRef` a search result carries, so it
+        // never counts as "the same album": two unknowns are not a record.
+        // Read ahead of the analyses: an album in sequence is handed over
+        // gapless on a first listen too, not crossfaded by the fallback below.
+        let outgoingAlbum = currentTrack?.album.id ?? 0
+        let incomingAlbum = next.track.album.id
+        let listedAdjacent = currentTrack.flatMap { current in
+            queue.firstIndex(where: { $0.id == current.id }).map { index in
+                index + 1 < queue.count && queue[index + 1].id == next.track.id
+            }
+        } ?? false
+        let sameAlbum = outgoingAlbum != 0 && outgoingAlbum == incomingAlbum
         if currentAnalysis == nil || next.analysis == nil {
+            // An album in sequence gets the gapless seam the planner would
+            // give it with analyses in hand, not the fallback crossfade.
+            if plannerConfig.albumSequentialGapless, sameAlbum, listedAdjacent {
+                return TransitionPlanner.albumSequentialPlan
+            }
             // Analyses not ready (first listen, current track still
             // streaming): a plain crossfade still beats a hard cut.
             //
@@ -1975,24 +1999,6 @@ final class PlayerService: ObservableObject {
         // actor it would have to be awaited, which would turn arming into an
         // async step for no measurable gain. Missing file → empty → the
         // pre-structure decision, unchanged.
-        // …and the two queue facts the intent layer's first rule turns on: are
-        // these two tracks the same record, and are they in that record's
-        // order. Both are read off the **listed** queue — `queue`, the order
-        // the user sees — and never off the shuffled or AutoMix-reordered one,
-        // because "an album in sequence" is a claim about the listing, not
-        // about which two tracks a reorder happened to put together.
-        //
-        // Album id 0 is the empty `AlbumRef` a search result carries, so it
-        // never counts as "the same album": two unknowns are not a record.
-        // With `intentEnabled` off — every shipped build — nothing reads
-        // either field.
-        let outgoingAlbum = currentTrack?.album.id ?? 0
-        let incomingAlbum = next.track.album.id
-        let listedAdjacent = currentTrack.flatMap { current in
-            queue.firstIndex(where: { $0.id == current.id }).map { index in
-                index + 1 < queue.count && queue[index + 1].id == next.track.id
-            }
-        } ?? false
         // Both lyric clocks, for the same reason and off the same sidecars: the
         // vocal-exchange aim needs to know where the *incoming* track starts
         // singing, or it will enter deck B on top of a verse and mute the first
@@ -2002,7 +2008,7 @@ final class PlayerService: ObservableObject {
             outgoingLyricLineEnds: outgoingLyricTiming(for: currentLocalURL)?.lineEnds ?? [],
             outgoingLyricTiming: outgoingLyricTiming(for: currentLocalURL),
             incomingLyricTiming: Audition.Lyrics.timing(for: next.localURL),
-            sameAlbum: outgoingAlbum != 0 && outgoingAlbum == incomingAlbum,
+            sameAlbum: sameAlbum,
             listedAdjacent: listedAdjacent)
         let config = plannerConfig
         guard AutoMixDebugModel.shared.overrides.forceBeatMatch else {

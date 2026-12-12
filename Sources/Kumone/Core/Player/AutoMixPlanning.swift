@@ -37,8 +37,16 @@ enum AutoMixPlanning {
 
     /// The seam to play when either side has no analysis yet (first listen,
     /// current track still streaming): a plain crossfade still beats a hard
-    /// cut — but not on a track too short to give one up.
-    static func fallbackPlan(outgoingDuration duration: TimeInterval) -> PlannedTransition {
+    /// cut — but not on a track too short to give one up, and not inside an
+    /// album played in sequence, which the planner hands over gapless (#263).
+    static func fallbackPlan(
+        outgoingDuration duration: TimeInterval,
+        albumSequential: Bool = false,
+        config: TransitionPlanner.Config = .standard
+    ) -> PlannedTransition {
+        if albumSequential, config.albumSequentialGapless {
+            return TransitionPlanner.albumSequentialPlan
+        }
         guard duration > 45 else { return .plain(.gapless) }
         let fade: TimeInterval = 6
         return .plain(.crossfade(duration: fade,

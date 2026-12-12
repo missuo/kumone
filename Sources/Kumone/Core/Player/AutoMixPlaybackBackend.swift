@@ -698,9 +698,6 @@ final class AutoMixPlaybackBackend {
 
     private func plan(for next: PreparedNext, settings: Settings) -> PlannedTransition {
         guard settings.transitions else { return .plain(.gapless) }
-        guard let outgoing = currentAnalysis, let incoming = next.analysis else {
-            return AutoMixPlanning.fallbackPlan(outgoingDuration: duration ?? 0)
-        }
         let outgoingAlbum = currentTrack?.album.id ?? 0
         let incomingAlbum = next.prepared.track.album.id
         let listedAdjacent = currentTrack.map {
@@ -712,9 +709,16 @@ final class AutoMixPlaybackBackend {
             incomingLyricTiming: next.lyricTiming,
             sameAlbum: outgoingAlbum != 0 && outgoingAlbum == incomingAlbum,
             listedAdjacent: listedAdjacent)
+        let config = plannerConfig(settings)
+        guard let outgoing = currentAnalysis, let incoming = next.analysis else {
+            // An album in sequence is gapless with or without analyses (#263).
+            return AutoMixPlanning.fallbackPlan(outgoingDuration: duration ?? 0,
+                                                albumSequential: context.albumSequential,
+                                                config: config)
+        }
         let planned = TransitionPlanner.plan(
             outgoing: outgoing, incoming: incoming, stems: .none,
-            config: plannerConfig(settings), context: context)
+            config: config, context: context)
         return AutoMixPlanning.vettingScore(planned, outgoing: outgoing, incoming: incoming,
                                             outgoingURL: currentLocalURL).planned
     }

@@ -372,7 +372,9 @@ extension TransitionIntent {
     ///
     ///   1. **Album-sequential ⇒ `standDown`.** Same album *and* adjacent in
     ///      the listed queue. The gap between two album tracks was composed;
-    ///      AutoMix's job there is to get out of the way.
+    ///      AutoMix's job there is to get out of the way. Since #263 this is
+    ///      the planner's shipped front-door rule
+    ///      (`Config.albumSequentialGapless`), so such a pair never gets here.
     ///   2. **Rock-like ⇒ `restrained`.** A drifting grid, or a wall of sound
     ///      over a grid we do not trust. Requires at least one side to have a
     ///      believable tempo — with neither, this is not rock, it is rule 3,
@@ -404,13 +406,9 @@ extension TransitionIntent {
                                                    ?? incomingEdge.trackGridCV),
                            outgoingEdge.bpmConfidence, incomingEdge.bpmConfidence)
 
-        // --- 1. An album, in sequence.
-        if config.intentStandDownEnabled, context.albumSequential {
-            return TransitionIntent(.standDown, reasons: [
-                "same album, adjacent in the listed queue — an album in sequence is a work",
-                "handed over exactly as a player with AutoMix off would (gapless)",
-            ])
-        }
+        // --- 1. An album, in sequence: no longer decided here. The planner's
+        // front door stands such a pair down before this layer runs
+        // (`Config.albumSequentialGapless`, #263), so it never reaches us.
 
         // --- 2. Rock-like. Drummer drift, or a wall over a grid we mistrust.
         let outCV = outgoingEdge.edgeGridCV ?? outgoingEdge.trackGridCV

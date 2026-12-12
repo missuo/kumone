@@ -324,17 +324,24 @@ extension TransitionPlanner.Config {
                   + "补偿到顶（+6 dB）之后人声还是会跟着推子一起走。",
               0, 20, 0.5, 1, \.vocalCarryWindowSeconds),
 
+        // --- 专辑连播（#263）。默认开，不归意图层管。
+        boolField("albumSequentialGapless", "intent",
+                  "开（默认）= 同专辑且在原队列里相邻的一对，直接按没有 AutoMix 的方式"
+                      + "无缝交接，不叠加、不淡出——专辑里歌与歌之间的衔接本来就是作品的一部分。"
+                      + "没有分析的第一次播放也一样。关 = 照常按信号规划转场。",
+                  \.albumSequentialGapless),
+
         // --- Intent layer (P3). 默认整层关闭；关着的时候一个信号都不算，逐字段回到今天。
         boolField("intentEnabled", "intent",
                   "开 = 先问“这一对在文化上该怎么接”，再决定允许哪一类手法："
-                      + "专辑连播站下（gapless）、摇滚类克制（只给短的分段交叉淡入）、"
+                      + "摇滚类克制（只给短的分段交叉淡入）、"
                       + "无拍子的古典站下、EDM 把叠加终点对到 drop、"
                       + "硬网格且两头都没人唱才允许切。存疑一律 blend（今天的行为）。"
                       + "关（默认）= 整层不运行。",
                   \.intentEnabled),
         boolField("intentStandDownEnabled", "intent",
-                  "开 = 允许“站下”这一类：同专辑且在原队列里相邻的一对、"
-                      + "以及两边都数不准拍子的一对，直接按没有 AutoMix 的方式交接。"
+                  "开 = 允许“站下”这一类：两边都数不准拍子的一对，"
+                      + "直接按没有 AutoMix 的方式交接（专辑连播由 albumSequentialGapless 管）。"
                       + "关 = 这条规则跳过，落到下一条。",
                   \.intentStandDownEnabled),
         boolField("intentRestrainedEnabled", "intent",

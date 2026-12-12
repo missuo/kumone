@@ -147,6 +147,46 @@ import Foundation
         }
     }
 
+    /// #263: the album rule ships. With the intent layer dark — every shipped
+    /// build — an album in sequence is still handed over gapless, and so is
+    /// one with no analysis yet; half of the test is still not the test.
+    @Test func albumSequentialIsGaplessInTheShippedConfig() {
+        let a = makeAnalysis(vocalActivity: edgesInstrumental(240))
+        #expect(TransitionPlanner.Config.standard.intentEnabled == false)
+        let album = TransitionPlanner.PlanContext(sameAlbum: true, listedAdjacent: true)
+        for (outgoing, incoming) in [(a, a), (nil, a), (a, nil)] as [(TrackAnalysis?, TrackAnalysis?)] {
+            let planned = TransitionPlanner.plan(outgoing: outgoing, incoming: incoming,
+                                                 context: album)
+            if case .gapless = planned.plan {} else { Issue.record("expected gapless") }
+            #expect(planned.style.intent?.class == .standDown)
+            #expect(planned.rideDB == 0)
+        }
+        var trace: PlanTrace? = PlanTrace()
+        _ = TransitionPlanner.plan(outgoing: a, incoming: a, context: album, trace: &trace)
+        #expect(trace?.blocker?.id == "albumSequential")
+
+        for context in [TransitionPlanner.PlanContext(sameAlbum: true, listedAdjacent: false),
+                        TransitionPlanner.PlanContext(sameAlbum: false, listedAdjacent: true)] {
+            let planned = TransitionPlanner.plan(outgoing: a, incoming: a, context: context)
+            #expect(planned.style.intent == nil)
+        }
+
+        // The players' no-analysis fallback agrees, and the switch turns it off.
+        if case .gapless = AutoMixPlanning.fallbackPlan(outgoingDuration: 200,
+                                                        albumSequential: true).plan {
+        } else { Issue.record("expected the fallback to stand an album down") }
+        var off = TransitionPlanner.Config.standard
+        off.albumSequentialGapless = false
+        if case .crossfade = AutoMixPlanning.fallbackPlan(outgoingDuration: 200,
+                                                          albumSequential: true,
+                                                          config: off).plan {
+        } else { Issue.record("expected the ordinary fallback crossfade") }
+        if case .gapless = TransitionPlanner.plan(outgoing: a, incoming: a, config: off,
+                                                  context: album).plan {
+            Issue.record("the switch must turn the rule off")
+        }
+    }
+
     @Test func aDriftingGridIsRestrainedAndRefusesTheBeatMatch() {
         // 5 % bar drift on the outgoing side: a person keeping time.
         let drifting = makeAnalysis(drift: 0.05)
@@ -239,6 +279,9 @@ import Foundation
     @Test func eachClassCanBeTurnedOffOnItsOwn() {
         var config = intentOn
         config.intentStandDownEnabled = false
+        // The album rule is the planner's own front door now (#263); with it
+        // off too, the pair reaches the layer and falls through it.
+        config.albumSequentialGapless = false
         let album = TransitionPlanner.plan(
             outgoing: makeAnalysis(vocalActivity: edgesInstrumental(240)),
             incoming: makeAnalysis(vocalActivity: edgesInstrumental(240)),
@@ -315,10 +358,16 @@ import Foundation
              makeAnalysis(vocalActivity: edgesInstrumental(240))),
             (makeAnalysis(confidence: 0.3), makeAnalysis(confidence: 0.3)),
         ]
+        // The album rule is not an intent knob any more (#263) — it stands an
+        // album pair down at the front door whatever the layer says — so it
+        // is held off on both sides to keep this a statement about the layer.
+        absurd.albumSequentialGapless = false
+        var shippedConfig = TransitionPlanner.Config.standard
+        shippedConfig.albumSequentialGapless = false
         let context = TransitionPlanner.PlanContext(sameAlbum: true, listedAdjacent: true)
         for (outgoing, incoming) in fixtures {
             let shipped = TransitionPlanner.plan(outgoing: outgoing, incoming: incoming,
-                                                 context: context)
+                                                 config: shippedConfig, context: context)
             let twisted = TransitionPlanner.plan(outgoing: outgoing, incoming: incoming,
                                                  config: absurd, context: context)
             #expect(describe(shipped) == describe(twisted))

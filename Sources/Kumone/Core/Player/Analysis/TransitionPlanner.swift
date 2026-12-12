@@ -619,6 +619,24 @@ enum TransitionPlanner {
         /// matters is that muting the lane *changes* something.
         var scoreBedIntroMinIncomingVocal: Double = 0.9
 
+        // --- Album in sequence (#263). Shipped, and ahead of everything.
+
+        /// Two tracks from one album, adjacent in the listed queue, are handed
+        /// over gapless: no overlap, no ride, no style.
+        ///
+        /// The gap between two album tracks was composed — and on records
+        /// mastered as one continuous piece (the last bar of one track *is*
+        /// the first beat of the next) any crossfade, however well aimed,
+        /// smears a seam the artist already made. This used to be the intent
+        /// layer's first rule, which ships dark, so every shipped seam
+        /// crossfaded straight through such albums; it is a queue fact, not a
+        /// material judgement, and needs none of the layer's corpus tuning.
+        ///
+        /// Read before the analyses are, so it holds on a first listen too
+        /// (the players' no-analysis fallback reads it through
+        /// `PlanContext.albumSequential` as well).
+        var albumSequentialGapless: Bool = true
+
         // --- Intent layer (P3, predev §2.4). See `TransitionIntent`.
         //
         // Ships dark: `intentEnabled` is **false**, and with it false the whole
@@ -913,6 +931,18 @@ enum TransitionPlanner {
                     config: config, context: context, trace: &untraced)
     }
 
+    /// The seam an album in sequence gets: the plain gapless path, annotated
+    /// as a stand-down so the panel, the seam history and the feedback log
+    /// say which rule produced it.
+    static var albumSequentialPlan: PlannedTransition {
+        var style = TransitionStyle.plain
+        style.intent = TransitionIntent(.standDown, reasons: [
+            "same album, adjacent in the listed queue — an album in sequence is a work",
+            "handed over exactly as a player with AutoMix off would (gapless)",
+        ])
+        return PlannedTransition(plan: .gapless, style: style)
+    }
+
     /// The same decision, with an optional gate-by-gate ledger.
     ///
     /// Pass a non-nil `trace` and every gate this pair walked comes back in it,
@@ -930,6 +960,13 @@ enum TransitionPlanner {
         context: PlanContext = .none,
         trace: inout PlanTrace?
     ) -> PlannedTransition {
+        // An album in sequence is a work: hand it over exactly as a player
+        // with AutoMix off would, before any signal is read (#263).
+        if config.albumSequentialGapless, context.albumSequential {
+            _ = note(&trace, .intent, "albumSequential", false, nil, nil,
+                     "same album, adjacent in the listed queue — handed over gapless")
+            return albumSequentialPlan
+        }
         guard let outgoing, let incoming else {
             _ = note(&trace, .duration, "minDuration", false,
                      nil, config.minTrackDuration,
