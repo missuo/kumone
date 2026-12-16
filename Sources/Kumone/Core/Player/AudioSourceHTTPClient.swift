@@ -36,6 +36,7 @@ struct AudioSourceClient {
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = 10
         configuration.timeoutIntervalForResource = 10
+        NetworkProxy.apply(to: configuration)
         self.session = URLSession(configuration: configuration)
     }
 

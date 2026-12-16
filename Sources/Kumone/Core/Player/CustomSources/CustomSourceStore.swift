@@ -73,7 +73,7 @@ final class CustomSourceStore: ObservableObject {
         preferences: AudioSourcePreferences? = nil,
         configuration: CustomSourceScript.Configuration = .standard,
         initFailureCooldown: TimeInterval = 60,
-        downloadSession: URLSession = .shared,
+        downloadSession: URLSession = NetworkProxy.sharedSession,
         songLookup: any CustomSourceSongLookup = BuiltInSongLookup()
     ) {
         let relay = EventRelay()

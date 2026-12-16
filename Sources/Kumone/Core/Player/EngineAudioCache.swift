@@ -347,13 +347,13 @@ actor EngineAudioCache {
     private static func fetch(_ remote: URL) async throws -> (URL, URLResponse) {
         let first = CDNHost.preferred(for: remote)
         do {
-            let result = try await URLSession.shared.download(from: first)
+            let result = try await NetworkProxy.sharedSession.download(from: first)
             CDNHost.markReachable(first)
             return result
         } catch {
             guard let twin = CDNHost.failover(from: first, after: error) else { throw error }
             do {
-                let result = try await URLSession.shared.download(from: twin)
+                let result = try await NetworkProxy.sharedSession.download(from: twin)
                 CDNHost.markReachable(twin)
                 return result
             } catch {

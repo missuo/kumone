@@ -246,7 +246,7 @@ public struct ModelStore: Sendable {
         from url: URL,
         progress: (@Sendable (Double) -> Void)?
     ) async throws -> URL {
-        let (bytes, response) = try await URLSession.shared.bytes(from: url)
+        let (bytes, response) = try await ModelProxy.session.bytes(from: url)
 
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw ModelStoreError.downloadFailed("HTTP \(http.statusCode) from \(url)")

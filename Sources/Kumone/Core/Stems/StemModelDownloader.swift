@@ -133,7 +133,7 @@ public final class StemModelDownloader: ObservableObject {
     private var verified: Set<String> = []
 
     init(directory: URL = StemModelSpec.modelsDirectory,
-         session: URLSession = .shared,
+         session: URLSession = NetworkProxy.sharedSession,
          specs: [StemModelSpec] = StemModelSpec.all) {
         self.directory = directory
         self.session = session

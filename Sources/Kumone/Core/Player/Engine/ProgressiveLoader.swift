@@ -334,7 +334,9 @@ final class ProgressiveLoader: NSObject, @unchecked Sendable {
             let delegateQueue = OperationQueue()
             delegateQueue.maxConcurrentOperationCount = 1
             delegateQueue.underlyingQueue = workQueue
-            session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: delegateQueue)
+            let configuration = URLSessionConfiguration.ephemeral
+            NetworkProxy.apply(to: configuration)
+            session = URLSession(configuration: configuration, delegate: self, delegateQueue: delegateQueue)
         }
         requestRangeOffset = rangeOffset
         receivedResponse = false
