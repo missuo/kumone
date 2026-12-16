@@ -15,9 +15,7 @@ final class SyncSettingsRows {
 
     private let syncToggle = FormSwitch(accessibilityLabel: String(localized: "同步"))
     private let loginToggle = FormSwitch(accessibilityLabel: String(localized: "登录同步"))
-    private let syncRow: FormRow
     private let loginRow: FormControlRow
-    private let loginCaption = FormCaptionRow(String(localized: "允许已连接的设备登录此账号，登录信息以同步密码加密"))
     private let passphraseRow = FormRow()
     private let passphraseStack = NSStackView()
     private let reconnectRow = FormRow()
@@ -25,29 +23,19 @@ final class SyncSettingsRows {
 
     init(presentingWindow: @escaping () -> NSWindow?) {
         self.presentingWindow = presentingWindow
-        // Toggle and its caption share one row (a VStack in the SwiftUI form).
-        let title = NSTextField.label(String(localized: "同步"), font: FormMetrics.bodyFont)
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let toggleLine = NSStackView(views: [title, spacer, syncToggle])
-        toggleLine.alignment = .centerY
-        let caption = NSTextField.label(String(localized: "在设备间接续播放，同步设置"),
-                                        font: FormMetrics.captionFont, color: .secondaryLabelColor)
-        let stack = NSStackView(views: [toggleLine, caption])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 6
-        toggleLine.translatesAutoresizingMaskIntoConstraints = false
-        toggleLine.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        syncRow = FormRow(content: stack)
-        loginRow = FormControlRow(String(localized: "登录同步"), accessory: loginToggle)
+        let syncHint = String(localized: "在设备间接续播放，同步设置")
+        let loginHint = String(localized: "在已连接的设备上登录此账号")
+        let syncRow = FormControlRow(String(localized: "同步"), subtitle: syncHint, accessory: syncToggle)
+        loginRow = FormControlRow(String(localized: "登录同步"), subtitle: loginHint, accessory: loginToggle)
+        syncToggle.setAccessibilityHelp(syncHint)
+        loginToggle.setAccessibilityHelp(loginHint)
 
         passphraseStack.spacing = 8
         passphraseRow.setContent(leading(passphraseStack))
         let reconnect = FormButton(String(localized: "重新连接"), small: true) { [weak self] in self?.chooseFolder() }
         reconnectRow.setContent(leading(reconnect))
 
-        for row in [syncRow, loginRow, loginCaption, passphraseRow, reconnectRow, errorRow] { section.add(row) }
+        for row in [syncRow, loginRow, passphraseRow, reconnectRow, errorRow] { section.add(row) }
 
         syncToggle.onChange = { [weak self] enabled in self?.setSyncEnabled(enabled) }
         loginToggle.onChange = { [weak self] enabled in self?.setLoginEnabled(enabled) }
@@ -58,7 +46,6 @@ final class SyncSettingsRows {
     private func refresh() {
         syncToggle.isOn = sync.enabled
         loginRow.isHidden = !sync.enabled
-        loginCaption.isHidden = !sync.enabled
         loginToggle.isOn = sync.loginEnabled
         let showsPassphrase = sync.enabled && sync.loginEnabled && sync.connected
         passphraseRow.isHidden = !showsPassphrase

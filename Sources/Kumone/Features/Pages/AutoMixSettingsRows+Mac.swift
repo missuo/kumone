@@ -7,7 +7,7 @@ import Combine
 /// silicon, 增强过渡 and the 分离模型 rows with their download progress.
 @MainActor
 final class AutoMixSettingsRows {
-    let section = FormSection("AutoMix")
+    let section = FormSection()
     private let settings = SettingsManager.shared
     private var bag = CancellableBag()
     #if arch(arm64)
@@ -17,18 +17,18 @@ final class AutoMixSettingsRows {
     #endif
 
     init() {
-        let master = switchRow(String(localized: "AutoMix"), \.automixEnabled, \.$automixEnabled)
+        let master = switchRow(String(localized: "AutoMix"), subtitle: String(localized: "让歌曲丝滑衔接，让听感更流畅"),
+                               \.automixEnabled, \.$automixEnabled)
         section.add(master)
-        section.add(FormCaptionRow(String(localized: "让歌曲丝滑衔接，让听感更流畅")))
 
         let spatial = switchRow(String(localized: "空间音频"),
-                                subtitle: String(localized: "使用系统播放器，支持 AirPods 空间音频；歌曲之间不再无缝衔接。"),
+                                subtitle: String(localized: "支持 AirPods 空间音频，曲间有停顿"),
                                 \.spatialAudioPlaybackEnabled, \.$spatialAudioPlaybackEnabled)
         section.add(spatial)
 
         var onlyWhenOn: [FormRow] = [
             switchRow(String(localized: "自动过渡"), \.automixTransitionsEnabled, \.$automixTransitionsEnabled),
-            switchRow(String(localized: "智能顺序"), subtitle: String(localized: "按歌曲契合度排序，会增加网络用量。"),
+            switchRow(String(localized: "智能顺序"), subtitle: String(localized: "按衔接效果排序，会增加流量"),
                       \.automixOrderEnabled, \.$automixOrderEnabled),
             switchRow(String(localized: "响度均衡"), \.loudnessCompensationEnabled, \.$loudnessCompensationEnabled),
         ]

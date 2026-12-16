@@ -2,46 +2,58 @@
 import AppKit
 import Combine
 
-/// The Settings window's root page: the grouped form SwiftUI's
-/// `SettingsView` drew on macOS — 播放, AutoMix, 音源, 外观, 存储, 通用,
-/// iCloud, 账号, 更新 and the version footer.
+/// One lazily loaded pane of the macOS Settings window.
 @MainActor
 final class SettingsViewController: NSViewController {
+    private let pane: SettingsPane
     private let settings = SettingsManager.shared
-    private let account = AccountStore.shared
     private var bag = CancellableBag()
     private let form = FormScrollView()
     private var autoMix: AutoMixSettingsRows?
     private var sources: AudioSourcesSettingsSection?
     private var sync: SyncSettingsRows?
 
+    init(pane: SettingsPane) {
+        self.pane = pane
+        super.init(nibName: nil, bundle: nil)
+        title = pane.title
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
     override func loadView() {
-        title = String(localized: "设置")
         view = form
-        buildPlayback()
-        let autoMix = AutoMixSettingsRows()
-        self.autoMix = autoMix
-        form.add(autoMix.section)
-        let sources = AudioSourcesSettingsSection { [weak self] page in self?.settingsNavigation?.push(page) }
-        self.sources = sources
-        form.add(sources.section)
-        settings.$enableUnblock
-            .sinkDistinctOnMain { [weak sources] enabled in sources?.setShown(enabled) }
-            .store(in: &bag)
-        buildAppearance()
-        buildStorage()
-        buildGeneral()
-        let sync = SyncSettingsRows(presentingWindow: { [weak self] in self?.view.window })
-        self.sync = sync
-        form.add(sync.section)
-        buildAccount()
-        buildUpdates()
-        buildFooter()
+        switch pane {
+        case .general:
+            buildGeneral()
+            buildUpdates()
+            buildFooter()
+        case .playback:
+            buildPlayback()
+            buildDownloads()
+        case .appearance:
+            buildAppearance()
+        case .lyrics:
+            buildLyrics()
+        case .sources:
+            buildSources()
+        case .account:
+            buildAccount()
+            let sync = SyncSettingsRows(presentingWindow: { [weak self] in self?.view.window })
+            self.sync = sync
+            form.add(sync.section)
+        }
     }
 
     override func viewWillAppear() {
         super.viewWillAppear()
         autoMix?.pageWillAppear()
+    }
+
+    var fittingHeight: CGFloat {
+        form.layoutSubtreeIfNeeded()
+        return ceil(form.stack.fittingSize.height) + FormMetrics.pageInsets.top + FormMetrics.pageInsets.bottom
     }
 
     #if DEBUG
@@ -84,33 +96,32 @@ final class SettingsViewController: NSViewController {
     // MARK: 播放
 
     private func buildPlayback() {
-        let section = FormSection(String(localized: "播放"))
+        let section = FormSection(footer: String(localized: "无损与 Hi-Res 需要黑胶 VIP，否则使用可用音质"))
         section.add(pickerRow(String(localized: "音质"),
                               options: AudioQuality.allCases.map { ($0.displayName, $0) },
                               \.audioQuality, \.$audioQuality))
-        section.add(FormCaptionRow(String(localized: "无损与 Hi-Res 需要黑胶 VIP，未开通时自动回落到可用音质")))
-        section.add(toggleRow(String(localized: "灰色歌曲解锁"), \.enableUnblock, \.$enableUnblock))
-        section.add(FormCaptionRow(String(localized: "无版权或下架歌曲将从已启用音源中匹配播放")))
         form.add(section)
-        buildDownloads()
-    }
 
-    // MARK: 下载 (#256)
+        let autoMix = AutoMixSettingsRows()
+        self.autoMix = autoMix
+        form.add(autoMix.section)
+    }
 
     private func buildDownloads() {
         let section = FormSection(String(localized: "下载"))
         let options: [(String, AudioQuality?)] = [(String(localized: "跟随播放音质"), nil)]
             + AudioQuality.allCases.map { ($0.displayName, $0) }
         section.add(pickerRow(String(localized: "下载音质"), options: options, \.downloadQuality, \.$downloadQuality))
-        section.add(toggleRow(String(localized: "使用第三方音源下载"), \.downloadFromSources, \.$downloadFromSources))
-        section.add(FormCaptionRow(String(localized: "官方无法下载的歌曲，从已启用的音源下载（需开启灰色歌曲解锁）")))
+        section.add(toggleRow(String(localized: "第三方音源下载"),
+                              subtitle: String(localized: "需开启灰色歌曲解锁"),
+                              \.downloadFromSources, \.$downloadFromSources))
         form.add(section)
     }
 
     // MARK: 外观
 
     private func buildAppearance() {
-        let section = FormSection(String(localized: "外观"))
+        let section = FormSection()
         section.add(pickerRow(String(localized: "主题"),
                               options: AppAppearance.allCases.map { ($0.displayName, $0) },
                               \.appearance, \.$appearance))
@@ -124,18 +135,9 @@ final class SettingsViewController: NSViewController {
                                         (NowPlayingMode.classic.displayName, NowPlayingMode.classic)],
                               \.nowPlayingMode, \.$nowPlayingMode,
                               map: { $0 == .vinyl ? .vinyl : .classic }))
-        section.add(toggleRow(String(localized: "点击封面打开专辑"), \.openAlbumOnArtworkClick, \.$openAlbumOnArtworkClick))
-        section.add(toggleRow(String(localized: "显示歌词翻译"), \.showLyricsTranslation, \.$showLyricsTranslation))
-        section.add(toggleRow(String(localized: "逐字歌词（卡拉OK）"), \.verbatimLyrics, \.$verbatimLyrics))
-        section.add(pickerRow(String(localized: "日文歌词读音"),
-                              options: LyricsAnnotation.allCases.map { ($0.displayName, $0) },
-                              \.lyricsAnnotation, \.$lyricsAnnotation))
-        section.add(FormCaptionRow(String(localized: "罗马音在歌词上方另起一行，汉字读音把假名标在汉字正上方；缺少官方罗马音时自动生成读音")))
-        section.add(LyricsFontScaleRow(settings: settings))
-        section.add(toggleRow(String(localized: "显示热搜"), subtitle: String(localized: "在搜索页显示热搜榜"),
-                              \.showHotSearch, \.$showHotSearch))
-
-        section.add(toggleRow(String(localized: "主界面环境色"),
+        section.add(toggleRow(String(localized: "封面链接到专辑"), \.openAlbumOnArtworkClick, \.$openAlbumOnArtworkClick))
+        section.add(toggleRow(String(localized: "显示热搜"), \.showHotSearch, \.$showHotSearch))
+        section.add(toggleRow(String(localized: "环境色"),
                               \.showMainWindowAmbientBackground, \.$showMainWindowAmbientBackground))
         let intensity = AmbientIntensityRow(settings: settings)
         section.add(intensity)
@@ -143,29 +145,46 @@ final class SettingsViewController: NSViewController {
             .sinkDistinctOnMain { [weak intensity] in intensity?.isHidden = !$0 }
             .store(in: &bag)
 
-        section.add(toggleRow(String(localized: "桌面歌词"), \.showDesktopLyrics, \.$showDesktopLyrics))
-        let centered = toggleRow(String(localized: "桌面歌词水平居中"), \.desktopLyricsCentered, \.$desktopLyricsCentered)
-        section.add(centered)
+        form.add(section)
+    }
+
+    private func buildLyrics() {
+        let section = FormSection()
+        section.add(toggleRow(String(localized: "歌词翻译"), \.showLyricsTranslation, \.$showLyricsTranslation))
+        section.add(toggleRow(String(localized: "逐字歌词"), \.verbatimLyrics, \.$verbatimLyrics))
+        section.add(pickerRow(String(localized: "日语读音"),
+                              options: LyricsAnnotation.allCases.map { ($0.displayName, $0) },
+                              \.lyricsAnnotation, \.$lyricsAnnotation))
+        section.add(LyricsFontScaleRow(settings: settings))
+        form.add(section)
+
+        let desktop = FormSection()
+        desktop.add(toggleRow(String(localized: "桌面歌词"), \.showDesktopLyrics, \.$showDesktopLyrics))
+        let centered = toggleRow(String(localized: "水平居中"), \.desktopLyricsCentered, \.$desktopLyricsCentered)
+        desktop.add(centered)
         settings.$showDesktopLyrics
             .sinkDistinctOnMain { [weak centered] in centered?.isHidden = !$0 }
             .store(in: &bag)
-        section.add(FormCaptionRow(String(localized: "在屏幕上悬浮显示当前歌词，可拖动调整位置")))
-        form.add(section)
+        form.add(desktop)
     }
 
-    // MARK: 存储 / 通用
-
-    private func buildStorage() {
-        let section = FormSection(String(localized: "存储"))
-        section.add(FormNavigationRow(String(localized: "存储空间"), symbol: "internaldrive") { [weak self] in
-            self?.settingsNavigation?.push(StorageSpaceViewController())
-        })
+    private func buildSources() {
+        let section = FormSection()
+        section.add(toggleRow(String(localized: "灰色歌曲解锁"),
+                              subtitle: String(localized: "从备用音源播放不可用的歌曲"),
+                              \.enableUnblock, \.$enableUnblock))
         form.add(section)
+        let sources = AudioSourcesSettingsSection { [weak self] page in self?.settingsNavigation?.push(page) }
+        self.sources = sources
+        form.add(sources.section)
+        settings.$enableUnblock
+            .sinkDistinctOnMain { [weak sources] enabled in sources?.setShown(enabled) }
+            .store(in: &bag)
     }
 
     private func buildGeneral() {
-        let section = FormSection(String(localized: "通用"))
-        let menuBar = FormSwitch(accessibilityLabel: String(localized: "在菜单栏显示"))
+        let section = FormSection()
+        let menuBar = FormSwitch(accessibilityLabel: String(localized: "菜单栏播放器"))
         let key = SettingsManager.Keys.menuBarPlayer
         menuBar.isOn = UserDefaults.standard.bool(forKey: key)
         menuBar.onChange = { UserDefaults.standard.set($0, forKey: key) }
@@ -174,7 +193,10 @@ final class SettingsViewController: NSViewController {
             .map { _ in UserDefaults.standard.bool(forKey: key) }
             .sinkDistinctOnMain { [weak menuBar] in menuBar?.isOn = $0 }
             .store(in: &bag)
-        section.add(FormControlRow(String(localized: "在菜单栏显示"), accessory: menuBar))
+        section.add(FormControlRow(String(localized: "菜单栏播放器"), accessory: menuBar))
+        section.add(FormNavigationRow(String(localized: "存储空间"), symbol: "internaldrive") { [weak self] in
+            self?.settingsNavigation?.push(StorageSpaceViewController())
+        })
         section.add(FormNavigationRow(String(localized: "快捷键"), symbol: "keyboard") { [weak self] in
             self?.settingsNavigation?.push(ShortcutSettingsViewController())
         })
@@ -184,7 +206,7 @@ final class SettingsViewController: NSViewController {
     // MARK: 账号
 
     private func buildAccount() {
-        let section = FormSection(String(localized: "账号"))
+        let section = FormSection()
         let current = FormValueRow(String(localized: "当前账号"))
         let logout = FormButton(String(localized: "退出登录"), destructive: true) {
             Task {
@@ -197,7 +219,7 @@ final class SettingsViewController: NSViewController {
         section.add(current)
         section.add(logoutRow)
         section.add(signedOut)
-        account.$profile
+        AccountStore.shared.$profile
             .sinkOnMain { profile in
                 current.value = profile?.nickname ?? ""
                 current.isHidden = profile == nil
@@ -212,8 +234,7 @@ final class SettingsViewController: NSViewController {
 
     private func buildUpdates() {
         let section = FormSection(String(localized: "更新"))
-        section.add(toggleRow(String(localized: "启动时自动检查更新"), \.autoCheckUpdates, \.$autoCheckUpdates))
-        section.add(FormCaptionRow(String(localized: "关闭后启动不再自动弹出更新提示，仍可手动检查更新")))
+        section.add(toggleRow(String(localized: "自动检查更新"), \.autoCheckUpdates, \.$autoCheckUpdates))
         form.add(section)
     }
 

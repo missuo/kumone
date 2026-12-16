@@ -104,6 +104,7 @@ final class MenuBarPlayerController: NSObject, NSPopoverDelegate {
 /// `radio-order:asc|desc` (the open podcast's episode order),
 /// `program-comments:<program id>` (an episode's comments sheet),
 /// `back`, `settings`, `login`, `toast:<text>`;
+/// `settings-pane:<general|playback|appearance|lyrics|sources|account>`,
 /// `settings-push:storage|shortcuts|source[:<id>]`, `settings-back`,
 /// `settings-scroll:<y>`, `source-import:<path.js>`, `login-mode:qr|sms|cookie`,
 /// `automix:on|off`, `unblock:on|off`;
@@ -309,25 +310,34 @@ enum MacShellDebugHooks {
             guard let y = Double(parts.last ?? "") else { return }
             shell?.debugScrollTopPage(to: y)
         case "settings": AppRouter.shared.presentSettings()
+        case "settings-pane":
+            guard parts.count > 1, let pane = SettingsPane(rawValue: parts[1]) else { return }
+            AppDelegate.shared?.debugSettingsNavigation?.select(pane)
         case "settings-push":
             // settings-push:storage|shortcuts|source:<script id>
             guard let navigation = AppDelegate.shared?.debugSettingsNavigation else { return }
             switch parts.count > 1 ? parts[1] : "" {
-            case "storage": navigation.push(StorageSpaceViewController())
-            case "shortcuts": navigation.push(ShortcutSettingsViewController())
+            case "storage":
+                navigation.select(.general)
+                navigation.push(StorageSpaceViewController())
+            case "shortcuts":
+                navigation.select(.general)
+                navigation.push(ShortcutSettingsViewController())
             case "source":
                 let id = parts.count > 2 ? parts[2] : CustomSourceStore.shared.items.first?.id
-                if let id { navigation.push(CustomSourceDetailViewController(scriptID: id)) }
+                if let id {
+                    navigation.select(.sources)
+                    navigation.push(CustomSourceDetailViewController(scriptID: id))
+                }
             default: break
             }
         case "settings-back": AppDelegate.shared?.debugSettingsNavigation?.pop()
         case "automix": SettingsManager.shared.automixEnabled = parts.last == "on"
         case "unblock": SettingsManager.shared.enableUnblock = parts.last == "on"
         case "settings-scroll":
-            // settings-scroll:<y> — scrolls the root settings page.
             guard parts.count > 1, let y = Double(parts[1]),
-                  let root = AppDelegate.shared?.debugSettingsNavigation?.pages.first as? SettingsViewController else { return }
-            root.debugScroll(to: y)
+                  let pane = AppDelegate.shared?.debugSettingsNavigation?.topPage as? SettingsViewController else { return }
+            pane.debugScroll(to: y)
         case "source-import":
             // source-import:<path to a .js script>
             guard parts.count > 1 else { return }
