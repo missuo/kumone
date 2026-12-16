@@ -191,7 +191,7 @@ enum MusicLink: Hashable {
 struct MusicLinkResolver {
     private let session: URLSession
 
-    init(session: URLSession = .shared) {
+    init(session: URLSession = NetworkProxy.sharedSession) {
         self.session = session
     }
 

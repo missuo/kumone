@@ -23,7 +23,7 @@ actor ImageCache {
     }
     private var inflight: [String: Request] = [:]
 
-    init(directory: URL = KumonePaths.imageCache, session: URLSession = .shared,
+    init(directory: URL = KumonePaths.imageCache, session: URLSession = NetworkProxy.sharedSession,
          offlineArtwork: @escaping @Sendable (URL) async -> Data? = { await ImageCache.loadOfflineArtwork(for: $0) }) {
         self.directory = directory
         self.session = session

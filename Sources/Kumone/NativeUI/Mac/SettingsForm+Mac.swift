@@ -11,7 +11,8 @@
 //   `FormValueRow` (`LabeledContent`). Rows are separated by hairlines that
 //   follow visibility: hide a row with `isHidden` and the separators and the
 //   section adjust.
-// - `FormSwitch`, `FormPopUp`, `FormButton`: the controls, with closures.
+// - `FormSwitch`, `FormPopUp`, `FormButton`, `FormTextField`: the controls,
+//   with closures.
 import AppKit
 import Combine
 
@@ -719,6 +720,32 @@ final class FormPopUp<Value: Equatable>: NSPopUpButton {
 
     @objc private func changed() {
         if let value = selectedValue { onSelect?(value) }
+    }
+}
+
+/// A text field in a form row. Reports every edit as the user types, so a
+/// setting does not wait for Return or for focus to leave the field.
+final class FormTextField: NSTextField, NSTextFieldDelegate {
+    var onChange: ((String) -> Void)?
+
+    init(placeholder: String, width: CGFloat = 220, onChange: ((String) -> Void)? = nil) {
+        self.onChange = onChange
+        super.init(frame: .zero)
+        font = FormMetrics.bodyFont
+        controlSize = .regular
+        placeholderString = placeholder
+        delegate = self
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: width).isActive = true
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func controlTextDidChange(_ obj: Notification) {
+        onChange?(stringValue)
     }
 }
 

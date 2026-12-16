@@ -113,7 +113,7 @@ actor OfflineMetadataStore {
     private func fetchArtwork(track: Track) async -> (URL, Data)? {
         guard let original = track.album.picUrl.flatMap(URL.init(string:)),
               let url = track.album.picUrl?.resizedImageURL(640),
-              let (data, response) = try? await URLSession.shared.data(from: url),
+              let (data, response) = try? await NetworkProxy.sharedSession.data(from: url),
               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
         return (original, data)
     }

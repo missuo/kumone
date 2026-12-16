@@ -31,6 +31,7 @@ final class SettingsViewController: NSViewController {
         buildAppearance()
         buildStorage()
         buildGeneral()
+        buildNetwork()
         let sync = SyncSettingsRows(presentingWindow: { [weak self] in self?.view.window })
         self.sync = sync
         form.add(sync.section)
@@ -179,6 +180,61 @@ final class SettingsViewController: NSViewController {
             self?.settingsNavigation?.push(ShortcutSettingsViewController())
         })
         form.add(section)
+    }
+
+    // MARK: 网络
+
+    private func buildNetwork() {
+        let section = FormSection(String(localized: "网络"))
+        let settings = settings
+        let addressField = FormTextField(placeholder: "http://127.0.0.1:7890")
+        addressField.stringValue = settings.httpProxyAddress
+        addressField.isEnabled = settings.httpProxyEnabled
+        addressField.setAccessibilityLabel(String(localized: "代理地址"))
+
+        let status = FormCaptionRow("")
+        let updateStatus: () -> Void = { [weak status, weak settings] in
+            guard let status, let settings else { return }
+            let hint = Self.proxyHint(enabled: settings.httpProxyEnabled, address: settings.httpProxyAddress)
+            status.text = hint.text
+            status.label.textColor = hint.invalid ? .systemRed : .secondaryLabelColor
+        }
+
+        let toggle = FormSwitch(accessibilityLabel: String(localized: "HTTP 代理"))
+        toggle.isOn = settings.httpProxyEnabled
+        toggle.onChange = { [weak settings, weak addressField] isOn in
+            settings?.httpProxyEnabled = isOn
+            addressField?.isEnabled = isOn
+            updateStatus()
+        }
+        addressField.onChange = { [weak settings] value in
+            settings?.httpProxyAddress = value
+            updateStatus()
+        }
+
+        section.add(FormControlRow(
+            String(localized: "HTTP 代理"),
+            subtitle: String(localized: "应用内网络请求使用此 HTTP 代理，关闭时沿用系统代理设置"),
+            accessory: toggle
+        ))
+        section.add(FormControlRow(String(localized: "代理地址"), accessory: addressField))
+        section.add(status)
+        updateStatus()
+        form.add(section)
+    }
+
+    private static func proxyHint(enabled: Bool, address: String) -> (text: String, invalid: Bool) {
+        guard enabled else {
+            return (String(localized: "关闭时网络请求沿用系统代理设置；修改后需重启 Kumone 生效"), false)
+        }
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return (String(localized: "请输入代理地址，例如 http://127.0.0.1:7890"), true)
+        }
+        guard NetworkProxy.endpoint(from: trimmed) != nil else {
+            return (String(localized: "格式应为 http://主机:端口，例如 http://127.0.0.1:7890（不支持代理认证）"), true)
+        }
+        return (String(localized: "支持 HTTP 和 HTTPS 请求，不支持代理认证；修改后需重启 Kumone 生效"), false)
     }
 
     // MARK: 账号

@@ -138,6 +138,7 @@ final class BackgroundDownloadTransport: DownloadTransport {
         config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForRequest = 30
+        NetworkProxy.apply(to: config)
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
         session = URLSession(configuration: config, delegate: delegate, delegateQueue: queue)

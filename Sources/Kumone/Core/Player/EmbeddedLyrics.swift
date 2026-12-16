@@ -128,7 +128,7 @@ enum EmbeddedLyricsReader {
     }
 
     /// The tags at the start of a stream, fetched without the rest of it.
-    static func read(remote url: URL, session: URLSession = .shared) async -> EmbeddedLyrics? {
+    static func read(remote url: URL, session: URLSession = NetworkProxy.sharedSession) async -> EmbeddedLyrics? {
         let found = await read { count in try await fetchPrefix(of: url, count: count, session: session) }
         if let found { return found }
         guard !Task.isCancelled else { return nil }

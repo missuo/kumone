@@ -85,6 +85,7 @@ final class MusicClient: @unchecked Sendable {
         config.httpShouldSetCookies = false
         config.httpCookieAcceptPolicy = .never
         config.timeoutIntervalForRequest = 15
+        NetworkProxy.apply(to: config)
         session = URLSession(configuration: config)
 
         guard persistsCookies else { cookieFileURL = nil; return }

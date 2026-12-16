@@ -114,7 +114,9 @@ final class IOSUpdater: NSObject, ObservableObject {
     // MARK: - Download (non-TrollStore fallback)
 
     private func downloadIPA(from url: URL) async throws -> URL {
-        let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+        let configuration = URLSessionConfiguration.default
+        NetworkProxy.apply(to: configuration)
+        let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
         return try await withCheckedThrowingContinuation { continuation in
             progressContinuation = continuation
             let task = session.downloadTask(with: url)

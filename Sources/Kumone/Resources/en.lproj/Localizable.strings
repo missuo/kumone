@@ -934,3 +934,13 @@
 "歌单、专辑、歌手或歌曲的分享链接" = "Share links to playlists, albums, artists or songs";
 "无法识别这个链接" = "This link isn't recognized";
 "找不到这首歌曲" = "This song can't be found";
+
+/* Network proxy (macOS Settings) */
+"网络" = "Network";
+"HTTP 代理" = "HTTP Proxy";
+"代理地址" = "Proxy Address";
+"应用内网络请求使用此 HTTP 代理，关闭时沿用系统代理设置" = "Send the app's network requests through this HTTP proxy. When off, the system proxy settings are used.";
+"关闭时网络请求沿用系统代理设置；修改后需重启 Kumone 生效" = "When off, network requests use the system proxy settings. Changes take effect after relaunching Kumone.";
+"请输入代理地址，例如 http://127.0.0.1:7890" = "Enter a proxy address, for example http://127.0.0.1:7890";
+"格式应为 http://主机:端口，例如 http://127.0.0.1:7890（不支持代理认证）" = "Use http://host:port, for example http://127.0.0.1:7890 (proxy authentication is not supported)";
+"支持 HTTP 和 HTTPS 请求，不支持代理认证；修改后需重启 Kumone 生效" = "Supports HTTP and HTTPS requests; proxy authentication is not supported. Changes take effect after relaunching Kumone.";

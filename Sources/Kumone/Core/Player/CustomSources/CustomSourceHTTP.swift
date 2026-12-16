@@ -48,6 +48,7 @@ final class CustomSourceHTTPClient: @unchecked Sendable {
         configuration.urlCredentialStorage = nil
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        NetworkProxy.apply(to: configuration)
         session = URLSession(configuration: configuration)
         self.maxResponseBytes = maxResponseBytes
     }

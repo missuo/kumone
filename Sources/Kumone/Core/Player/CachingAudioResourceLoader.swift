@@ -251,6 +251,7 @@ final class CachingAudioResourceLoader: NSObject {
         let configuration = sessionConfiguration
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.urlCache = nil
+        NetworkProxy.apply(to: configuration)
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: delegateQueue)
     }
 

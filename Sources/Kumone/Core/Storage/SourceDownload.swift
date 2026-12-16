@@ -22,7 +22,7 @@ enum SourceDownload {
 
         var request = URLRequest(url: source.url)
         request.timeoutInterval = 60
-        let (temporary, response) = try await URLSession.shared.download(for: request)
+        let (temporary, response) = try await NetworkProxy.sharedSession.download(for: request)
         let fileManager = FileManager.default
         let folder = fileManager.temporaryDirectory.appendingPathComponent("SourceDownloads", isDirectory: true)
         try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)

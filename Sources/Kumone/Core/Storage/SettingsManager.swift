@@ -168,6 +168,8 @@ final class SettingsManager: ObservableObject {
         static let spatialAudioPlayback = "settings.spatialAudioPlayback"
         static let automixStems = "settings.automixStems"
         static let outputDevice = "settings.outputDeviceUID"
+        static let httpProxyEnabled = NetworkProxy.enabledKey
+        static let httpProxyAddress = NetworkProxy.addressKey
         #endif
         static let desktopLyricsCentered = "settings.desktopLyricsCentered"
         static let mainWindowAmbientBackground = "settings.showMainWindowAmbientBackground"
@@ -440,6 +442,19 @@ final class SettingsManager: ObservableObject {
     @Published var outputDeviceUID: String {
         didSet { UserDefaults.standard.set(outputDeviceUID, forKey: Keys.outputDevice) }
     }
+
+    /// Route the app's own network traffic through an HTTP proxy instead of
+    /// the system proxy settings. Read at URLSession creation, so a change
+    /// takes effect after relaunching Kumone.
+    @Published var httpProxyEnabled: Bool {
+        didSet { UserDefaults.standard.set(httpProxyEnabled, forKey: Keys.httpProxyEnabled) }
+    }
+
+    /// `http://host:port` (bare `host:port` is treated as HTTP). Invalid text
+    /// leaves the proxy off; the Settings page names the format.
+    @Published var httpProxyAddress: String {
+        didSet { UserDefaults.standard.set(httpProxyAddress, forKey: Keys.httpProxyAddress) }
+    }
     #endif
 
     /// Lock the desktop-lyrics capsule to the horizontal centre of the screen
@@ -607,6 +622,8 @@ final class SettingsManager: ObservableObject {
         audioCacheLimit = (defaults.object(forKey: Keys.audioCacheLimit) as? Int64)
             ?? Self.defaultAudioCacheLimit
         outputDeviceUID = defaults.string(forKey: Keys.outputDevice) ?? ""
+        httpProxyEnabled = defaults.flag(Keys.httpProxyEnabled, default: false)
+        httpProxyAddress = defaults.string(forKey: Keys.httpProxyAddress) ?? ""
         #endif
         desktopLyricsCentered = defaults.flag(Keys.desktopLyricsCentered, default: false)
         showMainWindowAmbientBackground = defaults.object(
