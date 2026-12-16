@@ -5,19 +5,23 @@ import Combine
 /// Sidebar geometry (`MacSidebarShell`): a fixed panel at the window's
 /// leading edge with the page lying over it.
 enum SidebarMetrics {
-    /// Liquid Glass floats inside the window; earlier sidebars meet its edges.
-    static var inset: CGFloat {
-        if #available(macOS 26.0, *) { return 8 }
-        return 0
+    /// The floating Liquid Glass sidebar is a macOS 26 look specifically.
+    /// macOS 27 returned to the full-height sidebar that meets the window
+    /// edges, like every release before 26 — so `#available(macOS 26, *)`
+    /// alone would wrongly keep the floating panel on 27.
+    static var usesFloatingGlass: Bool {
+        if #available(macOS 27.0, *) { return false }
+        if #available(macOS 26.0, *) { return true }
+        return false
     }
+    /// Liquid Glass floats inside the window only on macOS 26; every other
+    /// release has the sidebar meet its edges.
+    static var inset: CGFloat { usesFloatingGlass ? 8 : 0 }
     /// From the window's leading edge to the page's while the sidebar is
     /// open. The extra `inset` is the gutter between the floating glass panel
     /// and the page, so the page does not cover it (#229).
     static var span: CGFloat { Theme.Layout.sidebarWidth + 2 * inset }
-    static var panelRadius: CGFloat {
-        if #available(macOS 26.0, *) { return 16 }
-        return 0
-    }
+    static var panelRadius: CGFloat { usesFloatingGlass ? 16 : 0 }
     /// From the page's leading edge to its title.
     static let titleInset: CGFloat = 20
     /// Align the back chevron with the system detail-column navigation.
@@ -455,9 +459,10 @@ final class PageColumnView: FlippedView {
 }
 
 /// The fixed sidebar under the window buttons and toggle: Liquid Glass with
-/// a 16pt radius inset 8pt from the window on macOS 26, the `.sidebar`
-/// material with a trailing hairline before it. The list starts below the
-/// toolbar band (`contentTop`); the panel itself runs up under the band.
+/// a 16pt radius inset 8pt from the window on macOS 26 only; every other
+/// release uses the full-height `.sidebar` material with a trailing hairline
+/// before it (macOS 27 included). The list starts below the toolbar band
+/// (`contentTop`); the panel itself runs up under the band.
 final class SidebarPanelView: FlippedView {
     var contentTop: CGFloat = 44 { didSet { if contentTop != oldValue { needsLayout = true } } }
     var allowsInteraction = true
@@ -468,7 +473,8 @@ final class SidebarPanelView: FlippedView {
 
     init(content: NSView) {
         self.content = content
-        if #available(macOS 26.0, *), !GlassBackgroundView.forcesMaterialFallback {
+        if SidebarMetrics.usesFloatingGlass, #available(macOS 26.0, *),
+           !GlassBackgroundView.forcesMaterialFallback {
             let glass = NSGlassEffectView()
             glass.cornerRadius = SidebarMetrics.panelRadius
             background = glass
@@ -492,7 +498,7 @@ final class SidebarPanelView: FlippedView {
         clip.layer?.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
         addSubview(clip)
         clip.addSubview(content)
-        if #unavailable(macOS 26.0) {
+        if !SidebarMetrics.usesFloatingGlass {
             separator.boxType = .separator
             addSubview(separator)
         }
