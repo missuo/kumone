@@ -269,6 +269,8 @@ final class NowPlayingScrubberView: UIView, NowPlayingDragExclusive {
     private var duration: TimeInterval = 0
     private var isDragging = false
     private var dragProgress: TimeInterval = 0
+    private var pressGesture: UILongPressGestureRecognizer!
+    private var panGesture: UIPanGestureRecognizer!
     /// Height: 14 track + 5 + label.
     static let height: CGFloat = 14 + 5 + 13
 
@@ -304,6 +306,8 @@ final class NowPlayingScrubberView: UIView, NowPlayingDragExclusive {
         press.minimumPressDuration = 0
         press.delegate = self
         pan.delegate = self
+        pressGesture = press
+        panGesture = pan
         trackArea.addGestureRecognizer(press)
         trackArea.addGestureRecognizer(pan)
 
@@ -393,7 +397,8 @@ final class NowPlayingScrubberView: UIView, NowPlayingDragExclusive {
         case .began: begin(at: x)
         case .changed: if isDragging { drag(to: x); update() }
         case .ended: end()
-        case .cancelled, .failed: end()
+        case .cancelled, .failed:
+            if panGesture.state != .began && panGesture.state != .changed { end() }
         default: break
         }
     }
@@ -402,8 +407,10 @@ final class NowPlayingScrubberView: UIView, NowPlayingDragExclusive {
         let x = pan.location(in: trackArea).x
         switch pan.state {
         case .began: begin(at: x)
-        case .changed: drag(to: x); update()
-        case .ended, .cancelled, .failed: end()
+        case .changed: if isDragging { drag(to: x); update() }
+        case .ended: end()
+        case .cancelled, .failed:
+            if pressGesture.state != .began && pressGesture.state != .changed { end() }
         default: break
         }
     }

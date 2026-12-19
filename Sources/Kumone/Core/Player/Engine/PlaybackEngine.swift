@@ -1128,6 +1128,7 @@ final class PlaybackEngine: @unchecked Sendable {
     /// from a CBR byte estimate; if the stream cannot seek yet (bitrate still
     /// unknown), the request is ignored — see ProgressiveLoader.seek.
     func seek(deck: Deck, to seconds: TimeInterval) {
+        readMirror.withLock { $0.positions[deck] = seconds }
         queue.async {
             let state = self.deckStates[deck]!
             // The seek's flush window mutes this deck while the chain drains,
