@@ -12,6 +12,7 @@ final class SettingsViewController: NSViewController {
     private var autoMix: AutoMixSettingsRows?
     private var sources: AudioSourcesSettingsSection?
     private var sync: SyncSettingsRows?
+    private var pendingRefit = false
 
     init(pane: SettingsPane) {
         self.pane = pane
@@ -24,6 +25,7 @@ final class SettingsViewController: NSViewController {
 
     override func loadView() {
         view = form
+        form.onContentHeightChange = { [weak self] in self?.scheduleRefit() }
         switch pane {
         case .general:
             buildGeneral()
@@ -54,6 +56,16 @@ final class SettingsViewController: NSViewController {
     var fittingHeight: CGFloat {
         form.layoutSubtreeIfNeeded()
         return ceil(form.stack.fittingSize.height) + FormMetrics.pageInsets.top + FormMetrics.pageInsets.bottom
+    }
+
+    private func scheduleRefit() {
+        guard !pendingRefit else { return }
+        pendingRefit = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.pendingRefit = false
+            self.settingsNavigation?.refitWindow(for: self)
+        }
     }
 
     #if DEBUG

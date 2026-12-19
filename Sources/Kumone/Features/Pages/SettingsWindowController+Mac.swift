@@ -197,19 +197,29 @@ final class SettingsNavigationController: NSViewController, NSToolbarDelegate {
         window?.toolbar?.selectedItemIdentifier = pane.toolbarIdentifier
     }
 
+    func refitWindow(for page: NSViewController) {
+        guard topPage === page else { return }
+        fitWindow()
+    }
+
     private func fitWindow() {
         guard let window else { return }
         let size = SettingsWindowController.contentSize
-        let current = window.contentRect(forFrameRect: window.frame).size
         let topLeft = NSPoint(x: window.frame.minX, y: window.frame.maxY)
+        let current = window.contentRect(forFrameRect: window.frame).size
         if current.width != size.width {
-            window.setContentSize(NSSize(width: size.width, height: current.height))
+            var sized = window.frameRect(forContentRect: NSRect(origin: .zero,
+                                                                size: NSSize(width: size.width, height: current.height)))
+            sized.origin = NSPoint(x: topLeft.x, y: topLeft.y - sized.height)
+            window.setFrame(sized, display: false)
         }
         let height = (topPage as? SettingsViewController)?.fittingHeight ?? size.height
         let fitted = NSSize(width: size.width, height: min(size.height, max(240, height)))
-        guard current != fitted else { return }
-        window.setContentSize(fitted)
-        window.setFrameTopLeftPoint(topLeft)
+        let now = window.contentRect(forFrameRect: window.frame).size
+        guard now != fitted else { return }
+        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: fitted))
+        frame.origin = NSPoint(x: topLeft.x, y: topLeft.y - frame.height)
+        window.setFrame(frame, display: true)
     }
 
     @objc private func goBack() { pop() }

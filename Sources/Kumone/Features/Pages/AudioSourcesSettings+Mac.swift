@@ -38,6 +38,7 @@ final class AudioSourcesSettingsSection {
 
     func setShown(_ shown: Bool) {
         section.isHidden = !shown
+        section.box.rows.forEach { $0.isHidden = !shown }
     }
 }
 
