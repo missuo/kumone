@@ -413,7 +413,7 @@ struct CloudSongItem: Decodable, Hashable, Identifiable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let nested = try? c.decode(PrivateCloud.self, forKey: .privateCloud)
-        simpleSong = try? c.decode(Track.self, forKey: .simpleSong)
+        simpleSong = (try? c.decode(Track.self, forKey: .simpleSong))?.markedAsCloud()
         songId = (try? c.decode(Int.self, forKey: .songId))
             ?? nested?.songId ?? simpleSong?.id ?? 0
         songName = (try? c.decode(String.self, forKey: .songName))

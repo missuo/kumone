@@ -55,6 +55,9 @@ struct CloudSearchTests {
         #expect(model.filteredTracks.map(\.id) == [1])
         model.filter = "uploaded title"
         #expect(model.filteredTracks.map(\.id) == [1])
+        // Cloud-disk tracks must carry `isCloud == true` even when `simpleSong`
+        // itself omits `pc`, so embedded lyrics lookup runs (#265).
+        #expect(model.tracks.first?.isCloud == true)
     }
 
     @Test func aFailedPageKeepsWhatLoadedAndCanBeRetried() async throws {

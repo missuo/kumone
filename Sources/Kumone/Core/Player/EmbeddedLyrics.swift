@@ -129,13 +129,20 @@ enum EmbeddedLyricsReader {
 
     /// The tags at the start of a stream, fetched without the rest of it.
     static func read(remote url: URL, session: URLSession = .shared) async -> EmbeddedLyrics? {
-        let found = await read { count in try await fetchPrefix(of: url, count: count, session: session) }
+        var sawMP4Header = false
+        let found = await read { count in
+            let data = try await fetchPrefix(of: url, count: count, session: session)
+            if data.count >= 8, data.dropFirst(4).prefix(4).elementsEqual([0x66, 0x74, 0x79, 0x70]) {
+                sawMP4Header = true
+            }
+            return data
+        }
         if let found { return found }
         guard !Task.isCancelled else { return nil }
         // MP4 keeps its tags in `moov`, possibly at the far end: let
         // AVFoundation fetch just the boxes it needs.
         let ext = url.pathExtension.lowercased()
-        guard ["m4a", "mp4", "aac", "alac"].contains(ext) else { return nil }
+        guard sawMP4Header || ["m4a", "mp4", "aac", "alac"].contains(ext) else { return nil }
         return await readWithAVFoundation(AVURLAsset(url: url))
     }
 
@@ -312,6 +319,10 @@ enum EmbeddedLyricsReader {
                     if let lrc = synchronisedLyric(frame), let lyrics = EmbeddedLyrics(tagText: lrc) {
                         synced.append(lyrics)
                     }
+                case "TXXX", "TXX":
+                    if let text = userDefinedLyric(frame), let lyrics = EmbeddedLyrics(tagText: text) {
+                        unsynced.append(lyrics)
+                    }
                 default:
                     continue
                 }
@@ -326,6 +337,18 @@ enum EmbeddedLyricsReader {
             let afterDescriptor = terminatedString(frame, from: 4, encoding: encoding).next
             guard afterDescriptor <= frame.count else { return nil }
             return decode(Array(frame[afterDescriptor...]), encoding: encoding)
+        }
+
+        /// `TXXX`: encoding, description, value. Some taggers store lyrics in
+        /// user-defined text frames (`LYRICS`, `UNSYNCEDLYRICS`, etc.).
+        static func userDefinedLyric(_ frame: [UInt8]) -> String? {
+            guard frame.count > 2 else { return nil }
+            let encoding = frame[0]
+            let (description, valueStart) = terminatedString(frame, from: 1, encoding: encoding)
+            guard let description,
+                  FLAC.lyricFields.contains(description.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()),
+                  valueStart < frame.count else { return nil }
+            return decode(Array(frame[valueStart...]), encoding: encoding)
         }
 
         /// `SYLT`: encoding, language, timestamp format, content type,
@@ -468,8 +491,8 @@ enum EmbeddedLyricsReader {
             }
         }
 
-        static let lyricFields: [String] = ["LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS", "UNSYNCED_LYRICS",
-                                            "SYNCEDLYRICS"]
+        static let lyricFields: [String] = ["LYRICS", "LYRIC", "UNSYNCEDLYRICS", "UNSYNCED LYRICS",
+                                            "UNSYNCED_LYRICS", "SYNCEDLYRICS"]
 
         /// The comment block: vendor string, then `KEY=value` comments, all
         /// lengths little-endian.
