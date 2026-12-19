@@ -776,8 +776,12 @@ final class NowPlayingArtworkView: UIControl {
     /// Shrinks to 0.95 while paused (`AppAnimation.bouncy`).
     var scalesWhenPaused = true
     private var albumID: Int?
+    private var radioID: Int?
     /// When set, taps go here instead of opening the album.
     var onTap: (() -> Void)?
+
+    /// Whether tapping this cover performs an action (custom tap, album, or podcast).
+    var canOpenDestination: Bool { onTap != nil || albumID != nil || radioID != nil }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -843,23 +847,34 @@ final class NowPlayingArtworkView: UIControl {
         animator.startAnimation()
     }
 
-    /// The album this cover opens, when `openAlbumOnArtworkClick` is on.
+    /// The album (or podcast, for episodes) this cover opens when
+    /// `openAlbumOnArtworkClick` is on.
     func setAlbum(of track: Track?, opensAlbum: Bool) {
-        if opensAlbum, let album = track?.album, album.id > 0, !album.name.isEmpty {
+        if opensAlbum, let radio = track?.podcastRadioID {
+            albumID = nil
+            radioID = radio
+            isAccessibilityElement = true
+            accessibilityTraits = .button
+            accessibilityLabel = track.map { String(localized: "打开播客：\($0.album.name)") }
+        } else if opensAlbum, let album = track?.album, album.id > 0, !album.name.isEmpty {
             albumID = album.id
+            radioID = nil
             isAccessibilityElement = true
             accessibilityTraits = .button
             accessibilityLabel = String(localized: "打开专辑：\(album.name)")
         } else {
             albumID = nil
+            radioID = nil
             isAccessibilityElement = onTap != nil
             accessibilityLabel = nil
         }
     }
 
-    @objc private func tapped() {
+    @objc func tapped() {
         if let onTap {
             onTap()
+        } else if let radioID {
+            AppRouter.shared.open(.radio(radioID))
         } else if let albumID {
             AppRouter.shared.open(.album(albumID))
         }
