@@ -149,6 +149,17 @@ struct Track: Codable, Hashable, Identifiable {
     /// A podcast episode rather than a song.
     var isProgram: Bool { programID != nil }
 
+    /// Marks a track decoded from a cloud-disk list (`/v1/cloud/get`), where
+    /// cloud metadata may live on the enclosing entry instead of `simpleSong.pc`.
+    func markedAsCloud() -> Track {
+        isCloud ? self : Track(
+            id: id, name: name, artists: artists, album: album, durationMS: durationMS,
+            alias: alias, transNames: transNames, fee: fee, mvID: mvID,
+            trackNo: trackNo, disc: disc, noCopyright: noCopyright, isCloud: true,
+            embeddedPrivilege: embeddedPrivilege, programID: programID, radioID: radioID
+        )
+    }
+
     /// The podcast page an episode's radio links open; nil for songs and for
     /// episodes saved before the podcast was recorded.
     var podcastRadioID: Int? {

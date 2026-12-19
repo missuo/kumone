@@ -153,6 +153,30 @@ private let fakeAudio: [UInt8] = [0xFF, 0xFB, 0x90, 0x64] + [UInt8](repeating: 0
         #expect(lyrics.text == "[00:04.00]old tagger")
     }
 
+    @Test func readsTXXXLyricsFrameAndIgnoresUnrelatedTXXXFrames() throws {
+        let unrelated: [UInt8] = [3] + Array("COMMENT".utf8) + [0] + Array("[00:01.00]not lyrics".utf8)
+        let txxxLyrics: [UInt8] = [3] + Array("LYRICS".utf8) + [0] + Array("[00:02.00]from txxx".utf8)
+        let bytes = tag([frame("TXXX", unrelated, version: 4), frame("TXXX", txxxLyrics, version: 4)], version: 4)
+        guard case .found(let lyrics) = EmbeddedLyricsReader.parse(prefix: Data(bytes), isComplete: true)
+        else { Issue.record("no lyrics found"); return }
+        #expect(lyrics.isTimed)
+        #expect(lyrics.text == "[00:02.00]from txxx")
+    }
+
+    @Test func readsFLACSingularLyricField() async throws {
+        func block(_ type: UInt8, _ body: [UInt8], last: Bool = false) -> [UInt8] {
+            [type | (last ? 0x80 : 0), UInt8(body.count >> 16), UInt8((body.count >> 8) & 0xFF),
+             UInt8(body.count & 0xFF)] + body
+        }
+        func le(_ n: Int) -> [UInt8] { [UInt8(n & 0xFF), UInt8((n >> 8) & 0xFF), UInt8((n >> 16) & 0xFF), 0] }
+        let comment = Array("LYRIC=[00:07.00]singular flac".utf8)
+        let vorbis = le(3) + Array("abc".utf8) + le(1) + le(comment.count) + comment
+        let file = Data(Array("fLaC".utf8) + block(0, [UInt8](repeating: 0, count: 34))
+                        + block(4, vorbis, last: true))
+        let lyrics = await EmbeddedLyricsReader.read { file.prefix($0) }
+        #expect(lyrics?.text == "[00:07.00]singular flac")
+    }
+
     // MARK: Prefix growth
 
     @Test func aTagLongerThanThePrefixAsksForTheRest() throws {
