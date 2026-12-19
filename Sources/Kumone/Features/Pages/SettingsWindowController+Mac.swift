@@ -1,15 +1,11 @@
 #if os(macOS)
 import AppKit
-import Combine
 
-/// The Settings window (⌘,): a fixed 520×620 grouped form, as the SwiftUI
-/// `Settings` scene drew it, with sub-pages (存储空间, 快捷键, a custom
-/// source) pushed in place. The compact titlebar carries the back button and
-/// the page title. Closing the window returns it to the root page.
+/// The Settings window (⌘,) with native toolbar panes and in-place detail pages.
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
-    static let contentSize = NSSize(width: 520, height: 620)
-    let navigation = SettingsNavigationController(root: SettingsViewController())
+    static let contentSize = NSSize(width: 580, height: 520)
+    let navigation = SettingsNavigationController()
 
     init() {
         let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: Self.contentSize),
@@ -18,24 +14,18 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.title = String(localized: "设置")
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
-        window.toolbarStyle = .unifiedCompact
+        window.toolbarStyle = .preference
         window.center()
         super.init(window: window)
         window.delegate = self
-        navigation.attach(to: window)
-        // The saved frame places the window; its size is always the form's,
-        // whatever an older build (or the toolbar) left behind.
         window.setFrameAutosaveName("KumoneSettingsWindow")
-        let top = window.frame.maxY
-        window.setContentSize(Self.contentSize)
-        window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
+        navigation.attach(to: window)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Settings scenes retained their view state when closed; the path was
-    /// reset on close, so reopening shows the root page.
+    /// Reopen the previous pane at its root.
     func windowWillClose(_ notification: Notification) {
         navigation.popToRoot()
     }
@@ -44,20 +34,54 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 /// Its own class so debug snapshots can find it (`snapshot-class:SettingsWindow`).
 final class SettingsWindow: NSWindow {}
 
-/// A page stack inside the Settings window: one page shown at a time, the
-/// window title following the top page, and a back button in the toolbar
-/// while a sub-page is up. Toasts show over the page.
+enum SettingsPane: String, CaseIterable {
+    case general, playback, appearance, lyrics, sources, account
+
+    var title: String {
+        switch self {
+        case .general: String(localized: "通用")
+        case .playback: String(localized: "播放设置")
+        case .appearance: String(localized: "外观")
+        case .lyrics: String(localized: "歌词")
+        case .sources: String(localized: "音源")
+        case .account: String(localized: "账号")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .playback: "play.circle"
+        case .appearance: "circle.lefthalf.filled"
+        case .lyrics: "quote.bubble"
+        case .sources: "waveform"
+        case .account: "person.crop.circle"
+        }
+    }
+
+    var toolbarIdentifier: NSToolbarItem.Identifier { .init(rawValue) }
+}
+
+/// One stack for the current settings pane. The toolbar stays in place
+/// while a detail page provides its own back button.
 @MainActor
 final class SettingsNavigationController: NSViewController, NSToolbarDelegate {
-    private(set) var pages: [NSViewController]
+    private var pages: [NSViewController]
+    private var roots: [SettingsPane: SettingsViewController]
+    private var pane: SettingsPane
     private let container = NSView()
+    private let backRow = NSView()
     private let toasts = ToastOverlayView()
     private weak var window: NSWindow?
-    private var backItem: NSToolbarItem?
-    private static let backIdentifier = NSToolbarItem.Identifier("settings.back")
+    private static let panePreference = "macOSSettingsPane"
     private var titleObservation: NSKeyValueObservation?
 
-    init(root: NSViewController) {
+    init() {
+        let savedPane = UserDefaults.standard.string(forKey: Self.panePreference)
+        let pane = savedPane.flatMap(SettingsPane.init(rawValue:)) ?? .general
+        let root = SettingsViewController(pane: pane)
+        self.pane = pane
+        roots = [pane: root]
         pages = [root]
         super.init(nibName: nil, bundle: nil)
     }
@@ -67,9 +91,26 @@ final class SettingsNavigationController: NSViewController, NSToolbarDelegate {
 
     override func loadView() {
         let view = NSView(frame: NSRect(origin: .zero, size: SettingsWindowController.contentSize))
-        container.frame = view.bounds
-        container.autoresizingMask = [.width, .height]
-        view.addSubview(container)
+        let back = NSButton(title: String(localized: "返回"), target: self, action: #selector(goBack))
+        back.image = NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: nil)
+        back.imagePosition = .imageLeading
+        back.bezelStyle = .inline
+        back.translatesAutoresizingMaskIntoConstraints = false
+        backRow.addSubview(back)
+        NSLayoutConstraint.activate([
+            back.leadingAnchor.constraint(equalTo: backRow.leadingAnchor, constant: FormMetrics.pageInsets.left),
+            back.topAnchor.constraint(equalTo: backRow.topAnchor, constant: 8),
+            back.bottomAnchor.constraint(equalTo: backRow.bottomAnchor),
+        ])
+        let stack = NSStackView(views: [backRow, container])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 0
+        view.addPinned(stack)
+        for row in [backRow, container] {
+            row.translatesAutoresizingMaskIntoConstraints = false
+            row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
         toasts.autoresizingMask = [.width, .height]
         view.addSubview(toasts)
         self.view = view
@@ -85,12 +126,15 @@ final class SettingsNavigationController: NSViewController, NSToolbarDelegate {
 
     func attach(to window: NSWindow) {
         self.window = window
-        let toolbar = NSToolbar(identifier: "KumoneSettingsToolbar")
+        let toolbar = NSToolbar(identifier: "KumoneSettingsPanesToolbar")
         toolbar.delegate = self
-        toolbar.displayMode = .iconOnly
+        toolbar.displayMode = .iconAndLabel
         toolbar.allowsUserCustomization = false
+        toolbar.allowsDisplayModeCustomization = false
+        toolbar.centeredItemIdentifiers = Set(SettingsPane.allCases.map(\.toolbarIdentifier))
         window.toolbar = toolbar
         updateChrome()
+        fitWindow()
     }
 
     func push(_ page: NSViewController) {
@@ -112,11 +156,27 @@ final class SettingsNavigationController: NSViewController, NSToolbarDelegate {
         show(topPage)
     }
 
+    func select(_ pane: SettingsPane) {
+        guard pane != self.pane else {
+            popToRoot()
+            return
+        }
+        for page in pages.reversed() { hide(page) }
+        let root = roots[pane] ?? SettingsViewController(pane: pane)
+        roots[pane] = root
+        pages = [root]
+        self.pane = pane
+        UserDefaults.standard.set(pane.rawValue, forKey: Self.panePreference)
+        show(root)
+    }
+
     private func show(_ page: NSViewController) {
         for child in children where child !== page {
             child.view.removeFromSuperview()
         }
         if page.parent !== self { addChild(page) }
+        backRow.isHidden = pages.count < 2
+        view.layoutSubtreeIfNeeded()
         page.view.frame = container.bounds
         page.view.autoresizingMask = [.width, .height]
         container.addSubview(page.view)
@@ -124,6 +184,7 @@ final class SettingsNavigationController: NSViewController, NSToolbarDelegate {
             MainActor.assumeIsolated { self?.updateChrome() }
         }
         updateChrome()
+        fitWindow()
     }
 
     private func hide(_ page: NSViewController) {
@@ -133,34 +194,62 @@ final class SettingsNavigationController: NSViewController, NSToolbarDelegate {
 
     private func updateChrome() {
         window?.title = topPage.title ?? String(localized: "设置")
-        backItem?.isHidden = pages.count < 2
+        window?.toolbar?.selectedItemIdentifier = pane.toolbarIdentifier
+    }
+
+    func refitWindow(for page: NSViewController) {
+        guard topPage === page else { return }
+        fitWindow()
+    }
+
+    private func fitWindow() {
+        guard let window else { return }
+        let size = SettingsWindowController.contentSize
+        let topLeft = NSPoint(x: window.frame.minX, y: window.frame.maxY)
+        let current = window.contentRect(forFrameRect: window.frame).size
+        if current.width != size.width {
+            var sized = window.frameRect(forContentRect: NSRect(origin: .zero,
+                                                                size: NSSize(width: size.width, height: current.height)))
+            sized.origin = NSPoint(x: topLeft.x, y: topLeft.y - sized.height)
+            window.setFrame(sized, display: false)
+        }
+        let height = (topPage as? SettingsViewController)?.fittingHeight ?? size.height
+        let fitted = NSSize(width: size.width, height: min(size.height, max(240, height)))
+        let now = window.contentRect(forFrameRect: window.frame).size
+        guard now != fitted else { return }
+        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: fitted))
+        frame.origin = NSPoint(x: topLeft.x, y: topLeft.y - frame.height)
+        window.setFrame(frame, display: true)
     }
 
     @objc private func goBack() { pop() }
 
+    @objc private func selectPane(_ sender: NSToolbarItem) {
+        if let pane = SettingsPane(rawValue: sender.itemIdentifier.rawValue) { select(pane) }
+    }
+
     // MARK: NSToolbarDelegate
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.backIdentifier]
+        toolbarDefaultItemIdentifiers(toolbar)
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.backIdentifier]
+        toolbarSelectableItemIdentifiers(toolbar)
+    }
+
+    func toolbarSelectableItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        SettingsPane.allCases.map(\.toolbarIdentifier)
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        guard itemIdentifier == Self.backIdentifier else { return nil }
+        guard let pane = SettingsPane(rawValue: itemIdentifier.rawValue) else { return nil }
         let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-        item.label = String(localized: "返回")
-        item.toolTip = String(localized: "返回")
-        item.image = NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: String(localized: "返回"))
-        item.isNavigational = true
-        item.isBordered = true
+        item.label = pane.title
+        item.image = NSImage(systemSymbolName: pane.symbol, accessibilityDescription: pane.title)
         item.target = self
-        item.action = #selector(goBack)
-        item.isHidden = pages.count < 2
-        backItem = item
+        item.action = #selector(selectPane(_:))
         return item
     }
 

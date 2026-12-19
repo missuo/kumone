@@ -45,6 +45,8 @@ enum FormMetrics {
 final class FormScrollView: NSScrollView {
     let stack = NSStackView()
     private let document = FlippedView()
+    private var lastReportedHeight: CGFloat = 0
+    var onContentHeightChange: (() -> Void)?
 
     init(insets: NSEdgeInsets = FormMetrics.pageInsets) {
         super.init(frame: .zero)
@@ -57,13 +59,23 @@ final class FormScrollView: NSScrollView {
         stack.spacing = FormMetrics.sectionSpacing
         stack.setHuggingPriority(.required, for: .vertical)
         document.translatesAutoresizingMaskIntoConstraints = false
+        document.postsFrameChangedNotifications = true
         document.addPinned(stack, insets: insets)
         documentView = document
+        NotificationCenter.default.addObserver(self, selector: #selector(documentFrameDidChange),
+                                               name: NSView.frameDidChangeNotification, object: document)
         NSLayoutConstraint.activate([
             document.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             document.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
             document.topAnchor.constraint(equalTo: contentView.topAnchor),
         ])
+    }
+
+    @objc private func documentFrameDidChange(_ notification: Notification) {
+        let height = ceil(document.frame.height)
+        guard height != lastReportedHeight else { return }
+        lastReportedHeight = height
+        onContentHeightChange?()
     }
 
     @available(*, unavailable)

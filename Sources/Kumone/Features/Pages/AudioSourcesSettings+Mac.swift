@@ -10,12 +10,10 @@ import UniformTypeIdentifiers
 /// script from a file, a link or pasted text.
 @MainActor
 final class AudioSourcesSettingsSection {
-    let section = FormSection(String(localized: "音源"), footer: CustomSourceImport.footer)
+    let section = FormSection(footer: String(localized: "按顺序匹配歌曲，支持 LX Music 脚本"))
     private let list: AudioSourceListView
-    private let push: (NSViewController) -> Void
 
     init(push: @escaping (NSViewController) -> Void) {
-        self.push = push
         list = AudioSourceListView()
         list.onOpen = { id in push(CustomSourceDetailViewController(scriptID: id)) }
         section.add(FormRow(content: list, insets: NSEdgeInsets()))

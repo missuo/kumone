@@ -251,15 +251,10 @@
 "桌面歌词" = "Desktop Lyrics";
 "主界面环境色" = "Main Window Ambient Color";
 "背景色强度" = "Background Color Intensity";
-"桌面歌词水平居中" = "Center Desktop Lyrics Horizontally";
-"在屏幕上悬浮显示当前歌词，可拖动调整位置" = "Float the current lyric line on screen; drag to reposition";
 "存储" = "Storage";
 "通用" = "General";
 "歌曲缓存" = "Song Cache";
 "图片缓存" = "Image Cache";
-"已占用" = "Used";
-"清理" = "Clear";
-"清除缓存" = "Clear Cache";
 "账号" = "Account";
 "当前账号" = "Signed in as";
 "未登录" = "Not signed in";
@@ -267,10 +262,6 @@
 "启动时自动检查更新" = "Automatically Check for Updates on Launch";
 "关闭后启动不再自动弹出更新提示，仍可手动检查更新" = "When disabled, update prompts won't appear on launch. You can still check for updates manually";
 "装有 TrollStore（巨魔）可在应用内一键自动安装；否则可下载 IPA 用侧载工具重装（登录状态与设置保留）" = "With TrollStore installed, updates can be installed directly in the app. Otherwise, download the IPA and reinstall with a sideloading tool (your sign-in and settings are preserved)";
-"关于" = "About";
-"计算中…" = "Calculating…";
-"0 字节" = "Zero bytes";
-"缓存已清除" = "Cache cleared";
 "歌曲缓存已清除" = "Song cache cleared";
 "图片缓存已清除" = "Image cache cleared";
 "不限" = "Unlimited";
@@ -383,10 +374,8 @@
 /* AutoMix settings (macOS) */
 "让歌曲丝滑衔接，让听感更流畅" = "Seamless transitions for smoother listening";
 "空间音频" = "Spatial Audio";
-"使用系统播放器，支持 AirPods 空间音频；歌曲之间不再无缝衔接。" = "Plays through the system player so AirPods Spatial Audio works; songs no longer play gaplessly.";
 "自动过渡" = "Automatic Transitions";
 "智能顺序" = "Smart Order";
-"按歌曲契合度排序，会增加网络用量。" = "Orders songs for a better match; uses more data.";
 "响度均衡" = "Normalize Loudness";
 "增强过渡" = "Enhanced Transitions";
 "分离人声与伴奏，让衔接更自然。" = "Separates vocals and accompaniment for more natural transitions.";
@@ -565,7 +554,6 @@
 "同步数据需要更新版本的 Kumone" = "Sync data requires a newer version of Kumone";
 "接续需要登录同一账号" = "Sign in to the same account to continue playback";
 "iCloud 账号已更改" = "iCloud account changed";
-"在菜单栏显示" = "Show in Menu Bar";
 "暂无播放" = "Nothing Playing";
 "打开 Kumone" = "Open Kumone";
 "设置…" = "Settings…";
@@ -934,3 +922,22 @@
 "歌单、专辑、歌手或歌曲的分享链接" = "Share links to playlists, albums, artists or songs";
 "无法识别这个链接" = "This link isn't recognized";
 "找不到这首歌曲" = "This song can't be found";
+
+/* macOS Settings panes */
+"播放设置" = "Playback";
+"无损与 Hi-Res 需要黑胶 VIP，否则使用可用音质" = "Lossless and Hi-Res require VIP. Otherwise, the best available quality is used.";
+"第三方音源下载" = "Downloads from Audio Sources";
+"需开启灰色歌曲解锁" = "Requires Unblock Gray Tracks";
+"封面链接到专辑" = "Artwork Opens Album";
+"环境色" = "Ambient Color";
+"歌词翻译" = "Lyrics Translation";
+"逐字歌词" = "Word-by-Word Lyrics";
+"日语读音" = "Japanese Readings";
+"水平居中" = "Center Horizontally";
+"从备用音源播放不可用的歌曲" = "Play unavailable songs from alternative sources";
+"菜单栏播放器" = "Menu Bar Player";
+"自动检查更新" = "Check for Updates Automatically";
+"按顺序匹配歌曲，支持 LX Music 脚本" = "Sources are tried in order. LX Music scripts are supported.";
+"支持 AirPods 空间音频，曲间有停顿" = "Supports AirPods Spatial Audio, with gaps between songs";
+"按衔接效果排序，会增加流量" = "Orders songs by transition fit and uses more data";
+"在已连接的设备上登录此账号" = "Use this account on connected devices";
