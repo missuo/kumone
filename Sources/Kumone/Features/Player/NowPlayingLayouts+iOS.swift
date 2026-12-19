@@ -131,6 +131,7 @@ final class NowPlayingImmersiveLayout: NowPlayingLayoutView {
     private var turntable: TurntableView?
     private var artworkSize: NSLayoutConstraint!
     private var miniLyricsHeight: NSLayoutConstraint!
+    private var currentTrack: Track?
     private var image: UIImage?
     private var lastPageExpanded = true
 
@@ -218,6 +219,9 @@ final class NowPlayingImmersiveLayout: NowPlayingLayoutView {
         player.$currentTrack
             .sinkOnMain { [weak self] track in self?.show(track) }
             .store(in: &bag)
+        settings.$openAlbumOnArtworkClick
+            .sinkDistinctOnMain { [weak self] opens in self?.updateArtworkAction(opensAlbum: opens) }
+            .store(in: &bag)
         player.$isPlaying
             .sinkDistinctOnMain { [weak self] playing in
                 self?.floatingArtwork.setPlaying(true, animated: false)
@@ -231,9 +235,20 @@ final class NowPlayingImmersiveLayout: NowPlayingLayoutView {
 
     override var volumeButton: UIView? { secondary.volume }
 
-    private func show(_ track: Track?) {
+    func show(_ track: Track?) {
+        currentTrack = track
         header.meta.show(track)
+        updateArtworkAction()
         if isVinyl { updateTurntable(playing: player.isPlaying) }
+    }
+
+    private func updateArtworkAction(opensAlbum: Bool? = nil) {
+        guard !isVinyl else { return }
+        let opens = opensAlbum ?? settings.openAlbumOnArtworkClick
+        floatingArtwork.setAlbum(of: currentTrack, opensAlbum: opens)
+        // While lyrics or the queue are up, the cover sits over `header.slot`;
+        // let taps pass through so tapping it still collapses back (#50).
+        floatingArtwork.isUserInteractionEnabled = showsExpanded && floatingArtwork.canOpenDestination
     }
 
     // MARK: Page
@@ -261,6 +276,7 @@ final class NowPlayingImmersiveLayout: NowPlayingLayoutView {
         expanded.isUserInteractionEnabled = expandedShown
         queue.isUserInteractionEnabled = host.showsQueue
         pager.isUserInteractionEnabled = host.showsLyrics && !host.showsQueue
+        updateArtworkAction()
         expanded.accessibilityElementsHidden = !expandedShown
         queue.accessibilityElementsHidden = !host.showsQueue
         pager.accessibilityElementsHidden = !(host.showsLyrics && !host.showsQueue)
@@ -450,6 +466,12 @@ final class NowPlayingClassicCompactLayout: NowPlayingLayoutView {
                 guard let self else { return }
                 self.meta.show(track)
                 self.artwork.setAlbum(of: track, opensAlbum: self.settings.openAlbumOnArtworkClick)
+            }
+            .store(in: &bag)
+        settings.$openAlbumOnArtworkClick
+            .sinkDistinctOnMain { [weak self] opens in
+                guard let self else { return }
+                self.artwork.setAlbum(of: self.player.currentTrack, opensAlbum: opens)
             }
             .store(in: &bag)
         player.$isPlaying.sinkDistinctOnMain { [weak self] playing in self?.artwork.setPlaying(playing, animated: true) }.store(in: &bag)
@@ -763,6 +785,12 @@ final class NowPlayingRegularLayout: NowPlayingLayoutView {
 
         player.$currentTrack
             .sinkOnMain { [weak self] track in DispatchQueue.main.async { self?.show(track) } }
+            .store(in: &bag)
+        settings.$openAlbumOnArtworkClick
+            .sinkDistinctOnMain { [weak self] opens in
+                guard let self else { return }
+                self.artwork.setAlbum(of: self.player.currentTrack, opensAlbum: opens)
+            }
             .store(in: &bag)
         player.$lyrics
             .sinkOnMain { [weak self] _ in DispatchQueue.main.async { self?.updateColumns() } }
