@@ -14,69 +14,44 @@ struct SettingsWindowTests {
         try? await Task.sleep(for: .milliseconds(50))
     }
 
-    @Test func togglingSourcesRefitsWindowHeightAndKeepsTopEdgeAnchored() async throws {
-        _ = NSApplication.shared
-        let settings = SettingsManager.shared
-        let savedUnblock = settings.enableUnblock
-        let savedPane = UserDefaults.standard.string(forKey: "macOSSettingsPane")
-        defer {
-            settings.enableUnblock = savedUnblock
-            if let savedPane { UserDefaults.standard.set(savedPane, forKey: "macOSSettingsPane") }
-            else { UserDefaults.standard.removeObject(forKey: "macOSSettingsPane") }
-        }
-
-        settings.enableUnblock = false
-        let controller = SettingsWindowController()
-        let window = try #require(controller.window)
-        controller.navigation.select(.sources)
-        await settle(window)
-
-        let collapsedHeight = window.contentRect(forFrameRect: window.frame).height
-        let topEdge = window.frame.maxY
-
-        settings.enableUnblock = true
-        await settle(window)
-
-        let expandedHeight = window.contentRect(forFrameRect: window.frame).height
-        #expect(expandedHeight > collapsedHeight)
-        #expect(abs(window.frame.maxY - topEdge) <= 1)
-
-        settings.enableUnblock = false
-        await settle(window)
-
-        let shrunkHeight = window.contentRect(forFrameRect: window.frame).height
-        #expect(shrunkHeight == collapsedHeight)
-        #expect(abs(window.frame.maxY - topEdge) <= 1)
+    private func makeToggleableSection(height: CGFloat = 100) -> (section: FormSection, row: FormRow) {
+        let content = NSView()
+        content.translatesAutoresizingMaskIntoConstraints = false
+        content.heightAnchor.constraint(equalToConstant: height).isActive = true
+        let section = FormSection()
+        let row = FormRow(content: content)
+        section.add(row)
+        row.isHidden = true
+        return (section, row)
     }
 
-    @Test func togglingAutoMixRefitsPlaybackPaneHeight() async throws {
+    @Test func togglingPaneRowsRefitsWindowHeightAndKeepsTopEdgeAnchored() async throws {
         _ = NSApplication.shared
-        let settings = SettingsManager.shared
-        let savedAutoMix = settings.automixEnabled
         let savedPane = UserDefaults.standard.string(forKey: "macOSSettingsPane")
         defer {
-            settings.automixEnabled = savedAutoMix
             if let savedPane { UserDefaults.standard.set(savedPane, forKey: "macOSSettingsPane") }
             else { UserDefaults.standard.removeObject(forKey: "macOSSettingsPane") }
         }
 
-        settings.automixEnabled = false
         let controller = SettingsWindowController()
         let window = try #require(controller.window)
-        controller.navigation.select(.playback)
+        controller.navigation.select(.general)
+        let form = try #require(controller.navigation.topPage.view as? FormScrollView)
+        let extra = makeToggleableSection()
+        form.add(extra.section)
         await settle(window)
 
         let collapsedHeight = window.contentRect(forFrameRect: window.frame).height
         let topEdge = window.frame.maxY
 
-        settings.automixEnabled = true
+        extra.row.isHidden = false
         await settle(window)
 
         let expandedHeight = window.contentRect(forFrameRect: window.frame).height
         #expect(expandedHeight > collapsedHeight)
         #expect(abs(window.frame.maxY - topEdge) <= 1)
 
-        settings.automixEnabled = false
+        extra.row.isHidden = true
         await settle(window)
 
         let shrunkHeight = window.contentRect(forFrameRect: window.frame).height
@@ -86,28 +61,28 @@ struct SettingsWindowTests {
 
     @Test func inactivePaneChangesDoNotResizeCurrentPane() async throws {
         _ = NSApplication.shared
-        let settings = SettingsManager.shared
-        let savedUnblock = settings.enableUnblock
         let savedPane = UserDefaults.standard.string(forKey: "macOSSettingsPane")
         defer {
-            settings.enableUnblock = savedUnblock
             if let savedPane { UserDefaults.standard.set(savedPane, forKey: "macOSSettingsPane") }
             else { UserDefaults.standard.removeObject(forKey: "macOSSettingsPane") }
         }
 
-        settings.enableUnblock = false
         let controller = SettingsWindowController()
         let window = try #require(controller.window)
-        controller.navigation.select(.sources)
-        await settle(window)
-
         controller.navigation.select(.general)
+        let generalForm = try #require(controller.navigation.topPage.view as? FormScrollView)
+        let extra = makeToggleableSection()
+        generalForm.add(extra.section)
         await settle(window)
-        let generalHeight = window.contentRect(forFrameRect: window.frame).height
 
-        settings.enableUnblock = true
+        controller.navigation.select(.lyrics)
         await settle(window)
-        #expect(window.contentRect(forFrameRect: window.frame).height == generalHeight)
+        let lyricsHeight = window.contentRect(forFrameRect: window.frame).height
+
+        extra.row.isHidden = false
+        generalForm.layoutSubtreeIfNeeded()
+        await settle(window)
+        #expect(window.contentRect(forFrameRect: window.frame).height == lyricsHeight)
     }
 
     @Test func hiddenAudioSourcesSectionStaysHiddenAcrossBoxRefresh() {
