@@ -9,9 +9,9 @@ import Combine
 /// list costs tens of milliseconds of window bookkeeping); deeper pages are
 /// out of it but keep their state.
 ///
-/// Push slides the new page in from the trailing edge over a fading one, pop
-/// reverses it (Core Animation transforms, so the hosted pages are not laid
-/// out per frame). The incoming page is laid out before the slide starts,
+/// Push and pop slide adjacent pages using Core Animation transforms, so
+/// the hosted pages are not laid out per frame.
+/// The incoming page is laid out before the slide starts,
 /// and while a slide runs `PageTransition` holds back heavy content updates
 /// (a song list's rows) until it ends, so no frame waits on them. Back: ⌘[ (View menu), the band's chevron, the mouse's back
 /// button, and a two-finger swipe to the right that tracks the fingers.
@@ -30,6 +30,7 @@ final class PageStackController: NSViewController {
     private var eventMonitor: Any?
     private var titleObservation: NSKeyValueObservation?
     private var isSwiping = false
+    private var finishSlide: (() -> Void)?
 
     var canGoBack: Bool { entries.count > 1 }
     var topController: NSViewController? { entries.last?.controller }
@@ -56,6 +57,7 @@ final class PageStackController: NSViewController {
     // MARK: Stack operations
 
     func setRoot(_ controller: NSViewController) {
+        finishSlide?()
         for entry in entries {
             entry.controller.view.isHidden = false
             entry.controller.view.removeFromSuperview()
@@ -69,6 +71,7 @@ final class PageStackController: NSViewController {
 
     func push(_ destination: Destination) {
         guard entries.last?.destination != destination else { return }
+        finishSlide?()
         let controller = DestinationControllers.make(destination)
         let previous = entries.last?.controller
         entries.append(Entry(destination: destination, controller: controller))
@@ -89,6 +92,7 @@ final class PageStackController: NSViewController {
 
     func pop(animated: Bool = true) {
         guard entries.count > 1 else { return }
+        finishSlide?()
         let leaving = entries.removeLast().controller
         let revealed = entries[entries.count - 1].controller
         show(revealed, below: leaving.view)
@@ -136,7 +140,6 @@ final class PageStackController: NSViewController {
             }
         }
         pageView.layer?.transform = CATransform3DIdentity
-        pageView.layer?.opacity = 1
         // Laid out now, inside this transaction, so the slide's first frame
         // does not wait on it (the animation's clock starts at the commit).
         pageView.layoutSubtreeIfNeeded()
@@ -148,57 +151,43 @@ final class PageStackController: NSViewController {
             completion()
             return
         }
-        let width = view.bounds.width
+        let offset = forward ? view.bounds.width : -view.bounds.width
         let duration = 0.3
         let timing = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.3, 1)
+        let animationKey = "pageSlide"
+        var finished = false
+        let finish: () -> Void = { [weak self] in
+            guard !finished else { return }
+            finished = true
+            self?.finishSlide = nil
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            completion()
+            outLayer.transform = CATransform3DIdentity
+            inLayer.removeAnimation(forKey: animationKey)
+            outLayer.removeAnimation(forKey: animationKey)
+            CATransaction.commit()
+            PageTransition.end()
+        }
+        finishSlide = finish
         PageTransition.begin()
         #if DEBUG
         FramePacingProbe.shared.measure(forward ? "push" : "pop", in: view, duration: duration - 0.02)
         #endif
         CATransaction.begin()
-        CATransaction.setCompletionBlock {
-            completion()
-            PageTransition.end()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock(finish)
+        // Keep the transparent pages edge to edge so their content cannot
+        // overlap or fade down to the window background.
+        for (layer, start, end) in [(inLayer, offset, CGFloat.zero), (outLayer, 0, -offset)] {
+            layer.transform = CATransform3DMakeTranslation(end, 0, 0)
+            let slide = CABasicAnimation(keyPath: "transform.translation.x")
+            slide.fromValue = start
+            slide.toValue = end
+            slide.duration = duration
+            slide.timingFunction = timing
+            layer.add(slide, forKey: animationKey)
         }
-        // Forward: the new page enters from the trailing edge over the old,
-        // which drifts back. Back: the mirror image. Pages have no
-        // background of their own, so the fades take turns rather than
-        // cross: the page going away is gone before the other one shows,
-        // and the two never sit half-visible over each other (#255).
-        let movingLayer = forward ? inLayer : outLayer
-        let slide = CABasicAnimation(keyPath: "transform.translation.x")
-        slide.fromValue = forward ? width * 0.35 : 0
-        slide.toValue = forward ? 0 : width * 0.35
-        slide.duration = duration
-        slide.timingFunction = timing
-        slide.fillMode = .both
-        movingLayer.add(slide, forKey: "pageTransition")
-
-        let settledLayer = forward ? outLayer : inLayer
-        let drift = CABasicAnimation(keyPath: "transform.translation.x")
-        drift.fromValue = forward ? 0 : -width * 0.08
-        drift.toValue = forward ? -width * 0.08 : 0
-        drift.duration = duration
-        drift.timingFunction = timing
-        drift.fillMode = .both
-        settledLayer.add(drift, forKey: "pageTransition")
-
-        // Linear in time: out over the first 35%, in from 30% to 80%.
-        let fadeOut = CAKeyframeAnimation(keyPath: "opacity")
-        fadeOut.values = [1, 0, 0]
-        fadeOut.keyTimes = [0, 0.35, 1]
-        fadeOut.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .linear)]
-        fadeOut.duration = duration
-        fadeOut.fillMode = .both
-        outLayer.add(fadeOut, forKey: "pageFade")
-        let fadeIn = CAKeyframeAnimation(keyPath: "opacity")
-        fadeIn.values = [0, 0, 1, 1]
-        fadeIn.keyTimes = [0, 0.3, 0.8, 1]
-        fadeIn.timingFunctions = [CAMediaTimingFunction(name: .linear), CAMediaTimingFunction(name: .easeOut),
-                                  CAMediaTimingFunction(name: .linear)]
-        fadeIn.duration = duration
-        fadeIn.fillMode = .both
-        inLayer.add(fadeIn, forKey: "pageFade")
         CATransaction.commit()
     }
 
@@ -254,7 +243,7 @@ final class PageStackController: NSViewController {
     /// Two-finger swipe right pops, following the fingers. Horizontal
     /// scrollers that can still scroll back keep the gesture.
     private func trackSwipe(_ event: NSEvent) -> Bool {
-        guard event.phase == .began, !isSwiping, canGoBack,
+        guard event.phase == .began, !isSwiping, finishSlide == nil, canGoBack,
               NSEvent.isSwipeTrackingFromScrollEventsEnabled,
               abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY),
               event.scrollingDeltaX > 0, isInsidePages(event) else { return false }
@@ -280,8 +269,7 @@ final class PageStackController: NSViewController {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
                 top.view.layer?.transform = CATransform3DMakeTranslation(progress * width, 0, 0)
-                below.view.layer?.transform = CATransform3DMakeTranslation(-(1 - progress) * width * 0.08, 0, 0)
-                below.view.layer?.opacity = Float(0.4 + 0.6 * progress)
+                below.view.layer?.transform = CATransform3DMakeTranslation((progress - 1) * width, 0, 0)
                 CATransaction.commit()
                 guard isComplete else { return }
                 self.isSwiping = false
@@ -292,7 +280,6 @@ final class PageStackController: NSViewController {
                     below.view.isHidden = true
                 }
                 below.view.layer?.transform = CATransform3DIdentity
-                below.view.layer?.opacity = 1
             }
         }
         return true
