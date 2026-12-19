@@ -338,10 +338,15 @@ final class PlayerService: ObservableObject {
 
     /// Set while the user drags the seek bar so the time observer doesn't fight the thumb.
     var isScrubbing = false
+    /// Held while an asynchronous `AVPlayer.seek` is in flight on `pendingSeekItem`
+    /// so stale periodic time-observer ticks cannot bounce the scrubber back (#267).
+    private weak var pendingSeekItem: AVPlayerItem?
+    private var pendingSeekGeneration = 0
+    private var isSeeking: Bool { pendingSeekItem != nil && pendingSeekItem === engine.currentItem }
 
     /// The playback clock, from whichever player carries the song.
     private func handlePlaybackTick(_ seconds: TimeInterval) {
-        guard !isScrubbing, seconds.isFinite else { return }
+        guard !isScrubbing, !isSeeking, seconds.isFinite else { return }
 
         // Lyrics need this cadence to stay in sync; the cursor itself
         // only publishes when the line actually changes.
@@ -525,6 +530,8 @@ final class PlayerService: ObservableObject {
         progress = seconds
         updateLyricsCursor(at: seconds)
         if usesAutoMixEngine {
+            pendingSeekGeneration += 1
+            pendingSeekItem = nil
             // The engine seeks synchronously; a deck that is not loaded yet
             // starts from `progress` when it is.
             autoMixBackend?.seek(to: seconds)
@@ -533,10 +540,25 @@ final class PlayerService: ObservableObject {
             completion?()
             return
         }
-        engine.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero) { _ in
-            guard let completion else { return }
-            Task { @MainActor in completion() }
+        guard let item = engine.currentItem else {
+            pendingSeekGeneration += 1
+            pendingSeekItem = nil
+            NowPlayingManager.shared.updateElapsed(seconds, rate: isPlaying ? 1 : 0)
+            persistState()
+            completion?()
+            return
+        }
+        pendingSeekGeneration += 1
+        let seekGen = pendingSeekGeneration
+        pendingSeekItem = item
+        engine.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600),
+                    toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                if let self, self.pendingSeekGeneration == seekGen {
+                    self.pendingSeekItem = nil
+                }
+                completion?()
+            }
         }
         NowPlayingManager.shared.updateElapsed(seconds, rate: isPlaying ? 1 : 0)
         persistState()

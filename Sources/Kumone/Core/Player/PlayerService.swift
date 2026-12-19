@@ -464,7 +464,7 @@ final class PlayerService: ObservableObject {
                 // with the mode off it is one optional test, and with it on
                 // there is no second timer to own.
                 self.updateAutoMixPick()
-                guard self.isPlaying, self.isCurrentSourceLoaded, !self.isScrubbing else { return }
+                guard self.isPlaying, self.isCurrentSourceLoaded, !self.isScrubbing, !self.isSeeking else { return }
                 let seconds = self.livePlaybackTime
                 guard seconds.isFinite else { return }
                 if self.usesAVPlayerBackend,
@@ -562,6 +562,11 @@ final class PlayerService: ObservableObject {
 
     /// Set while the user drags the seek bar so the time observer doesn't fight the thumb.
     var isScrubbing = false
+    /// Held while an asynchronous `AVPlayer.seek` is in flight so timer ticks
+    /// cannot snap the scrubber back to the pre-seek position (#267).
+    private weak var pendingSeekItem: AVPlayerItem?
+    private var pendingSeekGeneration = 0
+    private var isSeeking: Bool { usesAVPlayerBackend && pendingSeekItem != nil && pendingSeekItem === avPlayer.currentItem }
 
     // MARK: - Entry points
 
@@ -764,8 +769,21 @@ final class PlayerService: ObservableObject {
                 updateGaplessPrefetch(at: seconds)
             }
             let target = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
+            guard let item = avPlayer.currentItem else {
+                pendingSeekGeneration += 1
+                pendingSeekItem = nil
+                persistState()
+                completion?()
+                return
+            }
+            pendingSeekGeneration += 1
+            let seekGen = pendingSeekGeneration
+            pendingSeekItem = item
             avPlayer.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
                 Task { @MainActor [weak self] in
+                    if let self, self.pendingSeekGeneration == seekGen {
+                        self.pendingSeekItem = nil
+                    }
                     guard let self, self.usesAVPlayerBackend, generation == self.resolveGeneration else {
                         completion?()
                         return
