@@ -25,22 +25,26 @@ final class SearchSuggestionsController {
     var onSearch: ((String) -> Void)?
 
     private weak var field: CapsuleSearchField?
-    private let model = SearchSuggestionsModel()
+    private let model: SearchSuggestionsModel
     private let panel: SuggestionsPanel
     private let listView = SuggestionsListView()
     private var entries: [Entry] = []
     private var highlighted: Int? {
         didSet { listView.highlighted = highlighted }
     }
-    private var text = ""
     private var bag = CancellableBag()
     private var windowObservers: [NSObjectProtocol] = []
 
     static let width: CGFloat = 340
     private static let maxKeywords = 6
 
-    init(field: CapsuleSearchField) {
+    convenience init(field: CapsuleSearchField) {
+        self.init(field: field, model: SearchSuggestionsModel())
+    }
+
+    init(field: CapsuleSearchField, model: SearchSuggestionsModel) {
         self.field = field
+        self.model = model
         panel = SuggestionsPanel(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 100),
                                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isOpaque = false
@@ -73,7 +77,6 @@ final class SearchSuggestionsController {
     // MARK: Input
 
     private func textChanged(_ text: String) {
-        self.text = text
         model.query = text
         highlighted = nil
         rebuild()
@@ -96,7 +99,7 @@ final class SearchSuggestionsController {
                 pick(highlighted)
                 return true
             }
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = model.query.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty, MusicLinkOpener.containsLink(trimmed) {
                 finish()
                 MusicLinkOpener.open(text: trimmed)
@@ -116,7 +119,7 @@ final class SearchSuggestionsController {
     // MARK: Entries
 
     private func rebuild() {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = model.query.trimmingCharacters(in: .whitespacesAndNewlines)
         var next: [Entry] = []
         if !trimmed.isEmpty, MusicLinkOpener.containsLink(trimmed) {
             next.append(.link(trimmed))
@@ -206,6 +209,9 @@ final class SearchSuggestionsController {
 
     private func hide() {
         guard panel.isVisible || panel.parent != nil else { return }
+        // Cancel the lookup and leave queued rebuilds with no query to show.
+        // The field keeps its text for submission and further editing.
+        model.query = ""
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
         highlighted = nil
