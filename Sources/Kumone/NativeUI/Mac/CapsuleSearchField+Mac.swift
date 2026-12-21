@@ -38,7 +38,7 @@ final class CapsuleSearchField: NSView, NSTextFieldDelegate {
     private let trailingInset: CGFloat
     private var bag = CancellableBag()
 
-    init(trailingInset: CGFloat = 8) {
+    init(trailingInset: CGFloat = 8, loadKeyword: @escaping () async throws -> String? = MusicAPI.searchDefaultKeyword) {
         self.trailingInset = trailingInset
         super.init(frame: .zero)
         capsule.wantsLayer = true
@@ -83,7 +83,7 @@ final class CapsuleSearchField: NSView, NSTextFieldDelegate {
         updateColors(animated: false)
 
         Task { @MainActor [weak self] in
-            guard let keyword = try? await MusicAPI.searchDefaultKeyword(), !keyword.isEmpty else { return }
+            guard let keyword = try? await loadKeyword(), !keyword.isEmpty else { return }
             self?.suggestedKeyword = keyword
             self?.applyPlaceholder(showHotSearch: SettingsManager.shared.showHotSearch)
         }
