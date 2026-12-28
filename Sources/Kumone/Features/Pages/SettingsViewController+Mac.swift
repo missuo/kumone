@@ -95,14 +95,15 @@ final class SettingsViewController: NSViewController {
         return row
     }
 
-    private func pickerRow<Value: Equatable>(_ title: String, options: [(title: String, value: Value)],
+    private func pickerRow<Value: Equatable>(_ title: String, subtitle: String? = nil,
+                                             options: [(title: String, value: Value)],
                                              _ value: ReferenceWritableKeyPath<SettingsManager, Value>,
                                              _ publisher: KeyPath<SettingsManager, Published<Value>.Publisher>,
                                              map: @escaping (Value) -> Value = { $0 }) -> FormControlRow {
         let popUp = FormPopUp(options: options) { [settings] in settings[keyPath: value] = $0 }
         popUp.setAccessibilityLabel(title)
         settings[keyPath: publisher].sinkOnMain { [weak popUp] in popUp?.select(map($0)) }.store(in: &bag)
-        return FormControlRow(title, accessory: popUp)
+        return FormControlRow(title, subtitle: subtitle, accessory: popUp)
     }
 
     // MARK: 播放
@@ -137,6 +138,10 @@ final class SettingsViewController: NSViewController {
         section.add(pickerRow(String(localized: "主题"),
                               options: AppAppearance.allCases.map { ($0.displayName, $0) },
                               \.appearance, \.$appearance))
+        section.add(pickerRow(String(localized: "语言"),
+                              subtitle: String(localized: "退出并重新打开 Kumone 后生效"),
+                              options: AppLanguage.allCases.map { ($0.displayName, $0) },
+                              \.language, \.$language))
         // macOS only renders two now-playing layouts — 黑胶 and the regular
         // page; the iOS 沉浸/简洁 options all fall back to the regular page
         // here, so offering four was misleading (#105). Map any non-vinyl

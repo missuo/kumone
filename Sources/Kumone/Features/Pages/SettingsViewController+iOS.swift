@@ -252,6 +252,9 @@ final class SettingsViewController: SettingsListController, UIDocumentPickerDele
         var rows: [SettingsRow] = [
             menu("appearance", String(localized: "主题"), AppAppearance.allCases, selected: settings.appearance,
                  name: \.displayName) { settings.appearance = $0 },
+            menu("language", String(localized: "语言"), AppLanguage.allCases, selected: settings.language,
+                 name: \.displayName) { settings.language = $0 },
+            caption("languageCaption", String(localized: "退出并重新打开 Kumone 后生效")),
             menu("nowPlayingMode", String(localized: "播放页模式"), NowPlayingMode.allCases,
                  selected: settings.nowPlayingMode, name: \.displayName) { settings.nowPlayingMode = $0 },
             menu("landscapeStyle", String(localized: "横屏播放页样式"), LandscapeNowPlayingStyle.allCases,

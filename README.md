@@ -55,7 +55,7 @@ Built with AppKit & UIKit · No third-party server · Sparkle auto-updates
 - 🔍 **Search** — aggregate / songs / artists / albums / playlists, trending keyword placeholder
 - ⌨️ **System integration** — media keys / Control Center (Now Playing), scrobbling, playback queue restored across launches
 - ☁️ **iCloud Sync** — hand off playback progress and queues between Mac and iPhone, sync preferences, and share sign-in sessions; works via iCloud Drive shared folders and natively supports sideloaded builds without central servers (see [documentation](docs/icloud-sync/icloud-sync.md))
-- 🌐 **Localization** — English and Simplified Chinese, following the system language; bilingual release notes in Sparkle updates
+- 🌐 **Localization** — Follows the system language by default. Choose English or Simplified Chinese in Settings → Appearance, then quit and reopen Kumone. Sparkle release notes are bilingual.
 
 ## Installation
 

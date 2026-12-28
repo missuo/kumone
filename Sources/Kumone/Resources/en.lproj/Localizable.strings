@@ -221,6 +221,8 @@
 "无版权或下架歌曲将从已启用音源中匹配播放" = "Unavailable tracks are matched from enabled sources";
 "外观" = "Appearance";
 "主题" = "Theme";
+"语言" = "Language";
+"退出并重新打开 Kumone 后生效" = "Quit and reopen Kumone to apply the change.";
 "跟随系统" = "System";
 "浅色" = "Light";
 "深色" = "Dark";
