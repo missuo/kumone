@@ -35,6 +35,44 @@ enum AudioQuality: String, CaseIterable, Identifiable {
     }
 }
 
+enum AppLanguage: String, CaseIterable {
+    case system
+    case simplifiedChinese = "zh-Hans"
+    case english = "en"
+
+    var displayName: String {
+        switch self {
+        case .system: return String(localized: "跟随系统")
+        case .simplifiedChinese: return "简体中文"
+        case .english: return "English"
+        }
+    }
+
+    // Bundle chooses its localization at launch. Read only the app domain:
+    // the regular defaults lookup also returns the system language list.
+    private static let key = "AppleLanguages"
+
+    static func load(from defaults: UserDefaults, domain: String?) -> AppLanguage {
+        guard let domain,
+              let languages = defaults.persistentDomain(forName: domain)?[key] as? [String],
+              let first = languages.first else { return .system }
+        let language = Locale.Language(identifier: first)
+        switch language.languageCode {
+        case .english: return .english
+        case .chinese where language.script == .hanSimplified: return .simplifiedChinese
+        default: return .system
+        }
+    }
+
+    func save(to defaults: UserDefaults) {
+        if self == .system {
+            defaults.removeObject(forKey: Self.key)
+        } else {
+            defaults.set([rawValue], forKey: Self.key)
+        }
+    }
+}
+
 enum AppAppearance: String, CaseIterable, Identifiable {
     case auto, light, dark
 
@@ -247,6 +285,10 @@ final class SettingsManager: ObservableObject {
 
     @Published var appearance: AppAppearance {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: Keys.appearance) }
+    }
+
+    @Published var language: AppLanguage {
+        didSet { language.save(to: .standard) }
     }
 
     @Published var nowPlayingMode: NowPlayingMode {
@@ -570,6 +612,7 @@ final class SettingsManager: ObservableObject {
         audioCacheSizeMB = normalizedAudioCacheSizeMB
         defaults.set(normalizedAudioCacheSizeMB, forKey: Keys.audioCacheSizeMB)
         appearance = defaults.string(forKey: Keys.appearance).flatMap(AppAppearance.init) ?? .auto
+        language = AppLanguage.load(from: defaults, domain: Bundle.main.bundleIdentifier)
         nowPlayingMode = defaults.string(forKey: Keys.nowPlayingMode).flatMap(NowPlayingMode.init) ?? .immersive
         landscapeNowPlayingStyle = defaults.string(forKey: Keys.landscapeNowPlayingStyle)
             .flatMap(LandscapeNowPlayingStyle.init) ?? .classic

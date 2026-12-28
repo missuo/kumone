@@ -2,11 +2,40 @@ import Foundation
 import Testing
 @testable import KumoneCore
 
-// The hot-search switch (#101) and the lyrics text size (#187). The edits
-// to the shared settings are put back afterwards.
+// The edits to the shared settings are put back afterwards.
 @Suite("Display settings", .serialized)
 @MainActor
 struct DisplaySettingsTests {
+    @Test func languageOverridesAreLocalAndReversible() throws {
+        let domain = "KumoneLanguageTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+
+        #expect(AppLanguage.load(from: defaults, domain: domain) == .system)
+        for (language, identifier) in [(AppLanguage.english, "en"), (.simplifiedChinese, "zh-Hans")] {
+            language.save(to: defaults)
+            #expect(defaults.persistentDomain(forName: domain)?["AppleLanguages"] as? [String] == [identifier])
+            #expect(AppLanguage.load(from: defaults, domain: domain) == language)
+        }
+
+        AppLanguage.system.save(to: defaults)
+        #expect(defaults.persistentDomain(forName: domain)?["AppleLanguages"] == nil)
+        #expect(AppLanguage.load(from: defaults, domain: domain) == .system)
+    }
+
+    @Test func languageRecognizesRegionalOverrides() throws {
+        let domain = "KumoneLanguageTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+
+        defaults.set(["en-GB", "zh-Hans"], forKey: "AppleLanguages")
+        #expect(AppLanguage.load(from: defaults, domain: domain) == .english)
+        defaults.set(["zh-Hans-CN"], forKey: "AppleLanguages")
+        #expect(AppLanguage.load(from: defaults, domain: domain) == .simplifiedChinese)
+        defaults.set(["fr"], forKey: "AppleLanguages")
+        #expect(AppLanguage.load(from: defaults, domain: domain) == .system)
+    }
+
     @Test func lyricsFontScaleStaysWithinItsRange() {
         #expect(SettingsManager.normalizedLyricsFontScale(1) == 1)
         #expect(SettingsManager.normalizedLyricsFontScale(1.25) == 1.25)
